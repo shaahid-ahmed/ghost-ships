@@ -1,0 +1,166 @@
+{
+  "data_provenance": "SYNTHETIC_FIXTURE",
+  "generated_for": "UI iteration U0 (no real AIS data has been processed)",
+  "warning": "Every record below is hand-written for interface development. These are not measurements.",
+  "schema_reference": "src/ghost_ships/common/io.py EVENT_COLS (draft)",
+  "events": [
+    {
+      "event_id": "fixture-gap-001",
+      "alert_id": null,
+      "schema_version": "0.1.0-draft",
+      "detector": "gaps",
+      "detector_version": "0.0.0-unimplemented",
+      "config_hash": "fixture",
+      "source_snapshot": "SYNTHETIC",
+      "run_id": "fixture",
+      "participants": [
+        "367000001"
+      ],
+      "window_start": "2024-01-02T03:10:00Z",
+      "window_end": "2024-01-02T09:40:00Z",
+      "event_date": "2024-01-02",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -70.4121,
+          41.0233
+        ]
+      },
+      "status": "final",
+      "coverage_status": "supported",
+      "evidence_refs": [
+        "silver/heard_at/date=2024-01-02/part-0",
+        "silver/coverage/date=2024-01-02/part-0"
+      ],
+      "evidence": {
+        "gap_minutes": 390,
+        "distinct_peers_per_bin_median": 14,
+        "bins_with_peers_fraction": 0.96,
+        "baseline_windows": 21,
+        "endpoint_separation_km": 6.2,
+        "ingestion_holes": 0
+      },
+      "triage_score": null,
+      "limitations": "Peer reception does not establish reception for this vessel. Route during the gap is unobserved.",
+      "observed_at": null,
+      "emitted_at": null,
+      "synthetic": true
+    },
+    {
+      "event_id": "fixture-gap-002",
+      "alert_id": null,
+      "schema_version": "0.1.0-draft",
+      "detector": "gaps",
+      "detector_version": "0.0.0-unimplemented",
+      "config_hash": "fixture",
+      "source_snapshot": "SYNTHETIC",
+      "run_id": "fixture",
+      "participants": [
+        "367000002"
+      ],
+      "window_start": "2024-01-02T11:00:00Z",
+      "window_end": "2024-01-02T14:05:00Z",
+      "event_date": "2024-01-02",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.0901,
+          40.4455
+        ]
+      },
+      "status": "final",
+      "coverage_status": "unknown",
+      "evidence_refs": [
+        "silver/heard_at/date=2024-01-02/part-3"
+      ],
+      "evidence": {
+        "gap_minutes": 185,
+        "distinct_peers_per_bin_median": 1,
+        "bins_with_peers_fraction": 0.33,
+        "baseline_windows": 2,
+        "endpoint_separation_km": 48.0,
+        "ingestion_holes": 0
+      },
+      "triage_score": null,
+      "limitations": "Sparse peer traffic and weak baseline: not adjudicable. Not an outage claim either.",
+      "observed_at": null,
+      "emitted_at": null,
+      "synthetic": true
+    },
+    {
+      "event_id": "fixture-enc-001",
+      "alert_id": null,
+      "schema_version": "0.1.0-draft",
+      "detector": "encounters",
+      "detector_version": "0.0.0-unimplemented",
+      "config_hash": "fixture",
+      "source_snapshot": "SYNTHETIC",
+      "run_id": "fixture",
+      "participants": [
+        "367000003",
+        "367000004"
+      ],
+      "window_start": "2024-01-02T18:20:00Z",
+      "window_end": "2024-01-02T21:05:00Z",
+      "event_date": "2024-01-02",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -75.8812,
+          36.2044
+        ]
+      },
+      "status": "final",
+      "coverage_status": "supported",
+      "evidence_refs": [
+        "silver/tracks/date=2024-01-02/part-7"
+      ],
+      "evidence": {
+        "min_separation_m": 180,
+        "max_sog_knots": 0.6,
+        "supported_span_hours": 2.75,
+        "max_contact_gap_minutes": 4,
+        "km_from_listed_port": 61.0,
+        "port_layer_coverage": "unknown"
+      },
+      "triage_score": null,
+      "limitations": "Proximity only. Co-drifting, fishing, waiting or tug work are untested alternatives.",
+      "observed_at": null,
+      "emitted_at": null,
+      "synthetic": true
+    },
+    {
+      "event_id": null,
+      "alert_id": "fixture-alert-009",
+      "schema_version": "0.1.0-draft",
+      "detector": "identity",
+      "detector_version": "0.0.0-unimplemented",
+      "config_hash": "fixture",
+      "source_snapshot": "SYNTHETIC",
+      "run_id": "fixture",
+      "participants": [
+        "367000005"
+      ],
+      "window_start": "2024-01-03T02:00:00Z",
+      "window_end": null,
+      "event_date": "2024-01-03",
+      "geometry": null,
+      "status": "provisional",
+      "coverage_status": "not_applicable",
+      "evidence_refs": [
+        "bronze/quarantine/date=2024-01-03/part-1"
+      ],
+      "evidence": {
+        "conflict_type": "same_timestamp_separated_positions",
+        "separation_km": 91.4,
+        "time_delta_seconds": 0,
+        "persistence_observations": 3
+      },
+      "triage_score": null,
+      "limitations": "Two positions at one timestamp is a conflict, not infinite-speed travel and not a proven clone. No single location to map.",
+      "observed_at": null,
+      "emitted_at": null,
+      "synthetic": true
+    }
+  ]
+}
