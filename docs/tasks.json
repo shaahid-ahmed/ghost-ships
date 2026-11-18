@@ -133,7 +133,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "U0 runnable via `make ui`: provenance banner, abstention filters, evidence+limits panel, honesty tests passing. U1 renders a real pilot snapshot: banner states scope, rendered count equals the manifest count, bounded query caps enforced. Follows the honesty requirements in docs/ui_plan.md."
   },
   {
