@@ -1,0 +1,26 @@
+# ghost-ships artifacts: everything under data/ except READMEs
+data/raw/
+data/bronze/
+data/silver/
+data/gold/
+data/checkpoints/
+*.parquet
+*.zip
+*.zst
+data/reference/
+docs/research/
+.pytest_cache/
+.deepeval/
+*.egg-info/
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# secrets: GFW token, mongo creds live here, never commit
+.env
+configs/overrides.yaml

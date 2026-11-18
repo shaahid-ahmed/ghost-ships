@@ -1,0 +1,80 @@
+# DESIGN CONFIG: not yet consumed end-to-end by the skeleton jobs.
+# Thresholds are unvalidated hypotheses. See PLAN.md and docs/thresholds.md.
+config_version: 2
+implementation_status: skeleton
+
+data_root: data # sole base URI; layer paths derive from it, including HDFS profiles
+source_index: "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html"
+source_format: csv.zst
+full_year: 2024
+expected_source_days: 366
+sample_dates: ["2024-01-01", "2024-01-02", "2024-01-03"] # plumbing only
+# Additional calibration/holdout windows must be selected and frozen at M0.
+dev_month: "2024-01"
+partition_cols: ["date"] # H3 is a column, not a directory partition
+h3_resolution: 7 # provisional; choose covering with brute-force parity test
+capacity_reserved_fraction: 0.30
+
+dark_gap_min_minutes: 60
+dark_gap_max_review_hours: 24
+coverage_bin_minutes: 15
+coverage_radius_km: 10
+coverage_max_endpoint_separation_km: 10
+coverage_min_distinct_peers: 5 # exclude the focal vessel
+coverage_min_supported_fraction: 0.80
+coverage_baseline_days: 28
+coverage_min_baseline_windows: 4
+coverage_min_baseline_ratio: 0.50
+coverage_missing_policy: unknown
+
+encounter_max_meters: 500
+encounter_max_knots: 1.0
+encounter_min_hours: 2.0
+encounter_min_km_from_port: 10.0
+encounter_time_tolerance_seconds: 60
+encounter_max_contact_gap_minutes: 5
+encounter_candidate_bin_minutes: 5
+encounter_unknown_port_policy: retain_with_unknown_context
+
+teleport_max_knots: 50.0 # review threshold, NOT physical impossibility
+clone_window_minutes: 10
+clone_min_separation_meters: 50000
+name_change_max_per_year: 5 # exploratory only; not a raw-broadcast count
+identity_churn_enabled: false # provider-corrected fields require provenance review
+
+# No production composite until evidence review; never fit to GFW pseudo-labels.
+composite_enabled: false
+score_weights: {dark: 0.4, encounter: 0.3, spoof: 0.3}
+score_missing_policy: unknown
+
+streaming:
+  required_source: files
+  required_detectors: [gaps, spoof]
+  kafka_enabled: false
+  kafka_topic: ais-raw
+  checkpoint_suffix: checkpoints/live # resolve under data_root; never silently local on cluster
+  watermark_minutes: 15
+  provisional_idle_timeout_minutes: 60
+  max_vessel_state_hours: 48
+  alert_processing_target_s: 60 # evidence-ingest/timer -> durable sink, NOT AIS time
+  state_eviction_policy: emit_censored
+
+validation:
+  gfw_token_env: GFW_TOKEN # process environment; .env is not auto-loaded
+  gfw_dataset_version: null # freeze resolved dated version during M0
+  match_participants: exact_unordered
+  match_assignment: one_to_one
+  time_tolerance_minutes: 15 # compare intervals, not just event start timestamps
+  max_distance_km: 10
+  empty_overlap_policy: not_applicable
+  holdout_flagged_sample_per_detector: 50
+  holdout_unflagged_sample_per_detector: 50
+  reviewers_per_event: 2
+  sampling_seed: 2024
+  promotion_min_adjudicable: null # set before holdout; unset means BLOCKED
+  promotion_max_interval_width: null # set before holdout; unset means BLOCKED
+
+mongo_enabled: false
+mongo_uri_env: MONGO_URI
+mongo_db: ghost_ships
+mongo_collection: events
