@@ -1,0 +1,10 @@
+# Product owner reviews everything by default; lane owners are added at GS-00 kickoff.
+*                           @shaahid-ahmed
+
+# Cross-lane contracts: product-owner review required.
+/PLAN.md                    @shaahid-ahmed
+/AGENTS.md                  @shaahid-ahmed
+/AGENT_RULES.md             @shaahid-ahmed
+/configs/config.yaml        @shaahid-ahmed
+/docs/thresholds.md         @shaahid-ahmed
+/src/ghost_ships/common/    @shaahid-ahmed

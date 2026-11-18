@@ -1,0 +1,81 @@
+# AGENTS.md — how automated agents work in this repository
+
+Ghost Ships is a CS-GY 6513 (Fall 2026) research pipeline over published US AIS data. It
+produces **candidate** anomaly events for human review. It never produces verdicts.
+
+**Read before touching anything:** [`AGENT_RULES.md`](AGENT_RULES.md) (hard boundaries),
+[`PLAN.md`](PLAN.md) (method and gates), [`docs/execution_board.md`](docs/execution_board.md)
+(task ownership), [`docs/course_alignment.md`](docs/course_alignment.md) (who is graded on
+what), [`docs/ui_plan.md`](docs/ui_plan.md) (the UI rung due with each milestone).
+
+## Single source of truth: `docs/tasks.json`
+
+Work is defined once, in [`docs/tasks.json`](docs/tasks.json). The board, `PLAN.md` milestones
+and the GitHub issues are **renders** of it. Therefore:
+
+- Changing scope, acceptance criteria, ownership or dependencies means editing `docs/tasks.json`
+  **and** the board/PLAN text it feeds **and** the issue — in the same PR. Never one alone.
+- Finishing or blocking a task means updating its issue *and* any PLAN/board statement that
+  claimed otherwise, in the same PR. A plan sentence that contradicts reality is a bug.
+- `make sync-check` shows issue drift (`scripts/sync_issues.py`, dry run);
+  `python3 scripts/sync_issues.py --apply` reconciles GitHub to `docs/tasks.json`.
+- `make test` fails if the board stops matching `docs/tasks.json`, if a milestone drops its UI
+  rung, or if these agent docs lose the rule above. The guard is the point: stale docs break CI.
+- Every milestone owes its UI rung (U0–U4). A milestone with no runnable interface is not done.
+
+## People and lanes
+
+| Person | GitHub | Role | Lane |
+|---|---|---|---|
+| Shaahid Ahmed Nadeem | @shaahid-ahmed | **Product owner** — assigns and reassigns all issues, final call on scope | integration / any |
+| Aleena Bosco Kurumthottam | @AleenaBoscoK | contributor | provisional: T1 (Q1 gaps) |
+| Vidyarth Venkateswaran | @vidnyu | contributor | provisional: T2 (Q2 meetings) |
+| Vaishnavi Rathod | _handle TBD_ | contributor | provisional: T3 (Q3 identities) |
+| Seshank Mahadev | _handle TBD_ | contributor | provisional: T5 (Q5 trust + scale) |
+
+Lane assignments are **provisional** until GS-00 kickoff. Issues for people without a known
+handle are assigned to @shaahid-ahmed and reassigned later. Only the product owner changes
+assignment; an agent never reassigns work it was not asked to reassign.
+
+## Working agreement for agents
+
+1. **One issue, one branch, one PR.** Branch name `<lane>/<gs-id>-<slug>`, e.g.
+   `t1/gs-06-coverage-gaps`. Reference the issue (`Closes #12`) in the PR body.
+2. **Never push to `main`.** `main` changes only through a reviewed PR with green checks.
+3. **Stay in your lane.** If a task needs a file another lane owns, open an issue or comment
+   on the existing one instead of editing across lanes. Shared files that always need the
+   owner's review: `configs/config.yaml`, `src/ghost_ships/common/io.py`, `PLAN.md`.
+4. **Thresholds live in config + docs, never in code.** Changing a number means editing
+   `configs/config.yaml` *and* `docs/thresholds.md` in the same commit, with the rationale.
+5. **Tests first for behaviour you claim.** Watch the test fail, then make it pass. Scaffold
+   placeholders must fail loudly (nonzero exit), never print a fake success.
+6. **Run the gate before asking for review:** `make test`. All of it must pass.
+7. **Report honestly.** "Blocked", "unknown" and "not implemented" are acceptable results.
+   Inventing numbers, labels, or output you did not actually produce is the one unforgivable
+   failure here (see `AGENT_RULES.md`).
+
+## Commands
+
+```bash
+make test     # pure-python unit + structural checks; no Java, cluster or network needed
+make setup    # optional dev venv (.venv) — does not provision Spark/HDFS/Kafka
+make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
+```
+
+Batch and streaming entrypoints (`jobs/`), the dashboard, and the downloader are deliberate
+fail-fast stubs until their gate task lands. Do not "fix" them by making them print success.
+
+## Definition of done for a task issue
+
+- Acceptance evidence named in the issue is produced and attached (output, test, or artifact).
+- New behaviour has a test that was observed failing first.
+- Docs updated when a contract, threshold or claim changed.
+- `make test` green; PR opened, linked to the issue, reviewed by the lane owner or the PO.
+- Anything unfinished stated explicitly in the PR body — no silent partials.
+
+## Claim discipline (applies to code comments, docs, PRs and the report)
+
+Say "candidate", "apparent", "unknown". An AIS gap is not proof of intentional disabling; two
+vessels close together is not proof of a transfer; a duplicate identity is not proof of a
+cloned hull; agreement with Global Fishing Watch is external agreement, not ground truth.
+Credit GFW wherever its data appear.
