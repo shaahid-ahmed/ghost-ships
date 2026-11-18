@@ -1,0 +1,57 @@
+# UI/UX ladder — one visible, honest interface per iteration
+
+Rule: **every iteration ships a UI a human can open**, and each one is strictly better than the
+last. The interface is not a final-week deliverable; it is how the team reads its own evidence.
+Owner: T2 (map/UI lane), with the question owners supplying the views they will demo.
+
+## Honesty requirements that outrank visual polish
+
+1. The provenance banner is mandatory and must state exactly what backs the view:
+   `SYNTHETIC FIXTURE`, `PILOT SAMPLE (3 days)`, `DEV MONTH`, or `FULL 2024 (manifest <id>)`.
+2. Abstention is first-class: `supported`, `coverage_drop`, `unknown` and censored records are
+   always visible and filterable. Never hide an `unknown` to make a screen look decisive.
+3. Every event shows its **limits** text and its source refs next to the numbers.
+4. Never render an interpolated path through a gap; show known endpoints only.
+5. No intent, crime or guilt language anywhere in the copy. "Candidate", "apparent", "unknown".
+6. An unscored event shows "unknown (not scored)", never 0.
+7. Global Fishing Watch attribution appears on any view that uses GFW data.
+8. Performance budget: a view never loads more than it can draw — bounded queries, paging and
+   a stated cap, even when the lake holds a full year.
+9. Accessible by default: keyboard-reachable rows, visible focus, labelled controls, works in
+   light and dark, readable without colour alone (status words, not just colour).
+
+## The ladder
+
+| Iteration | Milestone | What ships | Backed by | Acceptance |
+|---|---|---|---|---|
+| **U0** | M0 (done) | `dashboard/u0_review.html` — event table, filters, evidence panel, limits, abstention pills, synthetic banner | hand-written fixture | Opens via `make ui`; banner names the fixture; tests assert the banner, the schema keys and the absence of intent words |
+| **U1** | M1 | Pilot map + table: event markers from the 3-day/dev-month build, basemap, time brush, row↔map linking | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
+| **U2** | M2 | Review workspace: per-detector views, evidence charts (peer-coverage per bin, pair separation over time), two-reviewer labelling with reason codes, side-by-side flagged vs unflagged | dev-month detector output | A reviewer can label 50 events without leaving the UI; labels export with sampling weights for GS-10 |
+| **U3** | M3 | Replay console: live alert feed with provisional → final transitions, the three delay metrics, state/eviction counters, run-manifest page with per-day status | replay + full-year manifests | Alerts appear with correct clock semantics; a censored/evicted alert is visibly marked, not dropped |
+| **U4** | M4 | Demo build: five per-question views matching the presentation slots, bounded full-year extracts, uncertainty read-outs, GFW agreement panel (or its blocker), one-click example tour | full-year gold + evaluation | Demo script runs end to end inside the UI; every number on screen traceable to an artifact |
+
+## Interaction model (stable across iterations so work compounds)
+
+- **List → detail**: a filterable candidate list on the left, evidence on the right. U0 fixes
+  this shape; later iterations add the map above the list and charts inside the detail panel.
+- **Filters** are always the same four axes: detector, coverage status, event status, time.
+- **Every row** carries: detector, participants, window (with "open / right-censored" when
+  `window_end` is null), coverage pill, status.
+- **Every detail panel** carries: ids, position or the reason there is none, triage score or
+  "unknown (not scored)", limits block, evidence key/values, source refs.
+
+## Stack
+
+Plain HTML/CSS/JS with no build step for U0–U1 (reviewable in a PR, zero install, loads from a
+static server). Add a map library at U1 and charts at U2 only if they stay dependency-light and
+work offline; record any dependency in `requirements.txt` or `package.json` with its reason.
+A React rewrite is explicitly out of scope unless the rubric rewards it.
+
+## Run it
+
+```bash
+make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
+```
+
+`dashboard/app.py` stays a fail-fast stub until GS-12 wires the UI to real `gold/` data; the
+static U0 page is the honest stand-in until then.

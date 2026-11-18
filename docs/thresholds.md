@@ -1,0 +1,42 @@
+# Threshold hypotheses and boundary semantics
+
+All thresholds are **unvalidated starting points**, not physical laws or learned
+probabilities. Change config and this document together; freeze before holdout.
+The detailed algorithms, censoring rules and scientific limits are in `../PLAN.md`.
+No helper alone is a complete detector and no real-data results exist yet.
+Gap duration uses all usable MMSI/time receipts, including bad-coordinate reports;
+position QC must not manufacture silence. Detector promotion remains BLOCKED while
+`promotion_min_adjudicable` or `promotion_max_interval_width` are unset. GS-10 fixes
+these evidence-sufficiency criteria before opening holdout labels.
+
+| Config / measure | Initial definition | Calibration and failure checks |
+|---|---|---|
+| `dark_gap_min_minutes` | strictly > 60 min between valid successive observations | Sweep 30/60/120 min; class/region-specific cadence; no claim of deliberate shutdown |
+| `dark_gap_max_review_hours` | <= 24 h for ordinary review; longer retained as unknown/long-gap | No silent truncation; crossing horizon emits censoring evidence |
+| coverage neighborhoods | 10 km endpoints; <= 10 km endpoint separation | Distant endpoints cannot locate the missing vessel; retained as unknown |
+| coverage peers | >= 5 **distinct other** MMSIs per 15-min bin in >= 80% of bins | Exact focal exclusion, repeated messages from one peer, sparse traffic and simultaneous outage controls |
+| baseline | trailing 28 days, >= 4 comparable windows, observed/baseline >= 0.50 | Earlier data only; missing or zero denominator -> unknown, not supported or outage |
+| encounter geometry | <= 500 m, both valid SOG <= 1 kn | Sweep 250/500/1000 m and 0.5/1/2 kn; include cell/time boundaries |
+| temporal support | report separation <= 60 s; contact gaps <= 5 min; sampled span >= 2 h | Sweep temporal tolerance; exact threshold tests; break on unsupported intervals |
+| port context | >= 10 km from listed port points | Sensitivity 5/10/20 km; WPI is not an anchorage oracle; unknown context stays visible |
+| implied speed | > 50 kn with positive elapsed time only | Sweep 30/50/80 kn and vessel classes; bad fix vs persistent track inconsistency |
+| clone candidate | separation >= 50,000 m, absolute time difference <= 10 min | Same-time identical fix -> duplicate; separated fixes -> conflict, not infinite-speed travel |
+| identity churn | > 5 normalized name/type identities per year; disabled by default | Provider correction and legitimate reassignment limit interpretability; no raw-churn claim |
+| composite | disabled; experimental weights 0.4 / 0.3 / 0.3 | Not probability; missing required inputs -> unknown, never zero |
+| stream watermark | 15 min allowed-lateness hypothesis | Idle input, late/reordered data, restart and finite-state tests; not a latency SLA |
+| processing target | <= 60 s from sufficient evidence ingestion/timer to sink ack | Acquisition and finalization delay are reported separately |
+| GFW comparison | exact participant set; interval compatibility with 15-min tolerance; <= 10 km | One-to-one matches; ambiguity excluded; no reference overlap -> N/A; compare stricter tolerances |
+
+## Review protocol
+
+Choose thresholds on calibration slices only, then freeze version/config/input hashes.
+Holdout sampling and uncertainty rules are in PLAN section 7. Reviewers label observed
+patterns, not intent. Report insufficient-evidence fractions instead of removing them
+from the headline without disclosure. Never set a production gate to an arbitrary
+precision target and then tune repeatedly on the same 50 examples until it passes.
+
+| Detector | Frozen version | Reviewed holdout cases | Adjudicable support + interval | Unknown fraction |
+|---|---|---|---|---|
+| gaps | not frozen | not run | not measured | not measured |
+| encounters | not frozen | not run | not measured | not measured |
+| position/identity | not frozen | not run | not measured | not measured |

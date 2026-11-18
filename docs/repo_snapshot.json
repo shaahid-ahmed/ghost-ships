@@ -1,0 +1,79 @@
+[
+  {
+    "repo": "apache/sedona",
+    "api_url": "https://api.github.com/repos/apache/sedona",
+    "retrieved_at_utc": "2026-11-18T16:22:41.501107+00:00",
+    "stars": 2430,
+    "license_spdx": "Apache-2.0",
+    "archived": false,
+    "pushed_at": "2026-11-18T06:37:12Z",
+    "default_branch": "master",
+    "description": "A cluster computing framework for processing large-scale geospatial data"
+  },
+  {
+    "repo": "uber/h3",
+    "api_url": "https://api.github.com/repos/uber/h3",
+    "retrieved_at_utc": "2026-11-18T16:22:41.491676+00:00",
+    "stars": 6748,
+    "license_spdx": "Apache-2.0",
+    "archived": false,
+    "pushed_at": "2026-11-18T16:17:33Z",
+    "default_branch": "master",
+    "description": "Hexagonal hierarchical geospatial indexing system"
+  },
+  {
+    "repo": "duckdb/duckdb",
+    "api_url": "https://api.github.com/repos/duckdb/duckdb",
+    "retrieved_at_utc": "2026-11-18T16:22:41.501245+00:00",
+    "stars": 43162,
+    "license_spdx": "MIT",
+    "archived": false,
+    "pushed_at": "2026-11-18T16:16:19Z",
+    "default_branch": "main",
+    "description": "DuckDB is a high-performance analytical database system"
+  },
+  {
+    "repo": "keplergl/kepler.gl",
+    "api_url": "https://api.github.com/repos/keplergl/kepler.gl",
+    "retrieved_at_utc": "2026-11-18T16:22:41.442964+00:00",
+    "stars": 12101,
+    "license_spdx": "MIT",
+    "archived": false,
+    "pushed_at": "2026-11-18T16:02:50Z",
+    "default_branch": "master",
+    "description": "Kepler.gl is a powerful open source geospatial analysis tool for large-scale data sets."
+  },
+  {
+    "repo": "GlobalFishingWatch/pipe-segment",
+    "api_url": "https://api.github.com/repos/GlobalFishingWatch/pipe-segment",
+    "retrieved_at_utc": "2026-11-18T16:22:41.500929+00:00",
+    "stars": 1,
+    "license_spdx": "Apache-2.0",
+    "archived": false,
+    "pushed_at": "2026-11-12T21:18:00Z",
+    "default_branch": "main",
+    "description": "Dataflow pipeline for running the vessel track segmenter. "
+  },
+  {
+    "repo": "GlobalFishingWatch/pipe-events",
+    "api_url": "https://api.github.com/repos/GlobalFishingWatch/pipe-events",
+    "retrieved_at_utc": "2026-11-18T16:22:41.446545+00:00",
+    "stars": 1,
+    "license_spdx": "Apache-2.0",
+    "archived": false,
+    "pushed_at": "2026-11-03T16:37:27Z",
+    "default_branch": "main",
+    "description": "Pipeline which generates different kinds of vessel events"
+  },
+  {
+    "repo": "Anton-Geo/shadow-fleet-ais-detection",
+    "api_url": "https://api.github.com/repos/Anton-Geo/shadow-fleet-ais-detection",
+    "retrieved_at_utc": "2026-11-18T16:22:41.440342+00:00",
+    "stars": 0,
+    "license_spdx": "MIT",
+    "archived": false,
+    "pushed_at": "2026-04-12T21:02:19Z",
+    "default_branch": "main",
+    "description": "Streaming AIS pipeline for detecting shadow fleet anomalies and ranking vessels with DFSI"
+  }
+]

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://www.fisheries.noaa.gov/inport/item/73064",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 2,
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 3,
+      "url": "https://globalfishingwatch.org/our-apis/documentation/docs/v3/events",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 4,
+      "url": "https://api-doc.globalfishingwatch.org/our-apis/documentation/docs/v3/general-api-doc/data-caveats",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 5,
+      "url": "https://spark.apache.org/docs/3.5.7/structured-streaming-programming-guide.html",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 6,
+      "url": "https://h3geo.org/docs/api/traversal",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 7,
+      "url": "https://github.com/apache/sedona",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 8,
+      "url": "https://github.com/uber/h3",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 9,
+      "url": "https://github.com/duckdb/duckdb",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 10,
+      "url": "https://github.com/keplergl/kepler.gl",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 11,
+      "url": "https://github.com/GlobalFishingWatch/pipe-segment",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 12,
+      "url": "https://github.com/GlobalFishingWatch/pipe-events",
+      "title": "",
+      "accessed": "2026-11-18"
+    },
+    {
+      "id": 13,
+      "url": "https://github.com/Anton-Geo/shadow-fleet-ais-detection",
+      "title": "",
+      "accessed": "2026-11-18"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "collected_at_utc": "2026-11-18",
+  "source": "local coursework directory listing, names only",
+  "course": "CS-GY 6513 Big Data, Fall 2026",
+  "observed_topics": {
+    "assignment1": "Hadoop HDFS and MapReduce",
+    "assignment2": "Spark/pandas over CSV+text (BreadBasket, population, Romeo&Juliet)",
+    "midterm": [
+      "Q1_Hadoop_MapReduce",
+      "Q2_PySpark_UDF",
+      "Q3_Bloom_Filter",
+      "Q4_Word_Count",
+      "Q5_Temperature",
+      "Q6_Population_Joins"
+    ],
+    "hw4": "MongoDB and ChromaDB (vector store) notebooks"
+  },
+  "caveat": "Topic coverage inferred from local file names only; it does not establish the final-project rubric, required technologies, team size or weights."
+}
