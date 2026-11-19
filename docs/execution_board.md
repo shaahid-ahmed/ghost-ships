@@ -1,7 +1,7 @@
 # Execution board
 
-Status: **all implementation tasks remain planned**. Review corrections are not completed
-pipeline tasks. T1–T5 are role labels, not assignments to particular people. GS-00 must
+Status: **GS-02, GS-12 and GS-13 are in progress; remaining tasks are planned**.
+No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 must
 name owners and map the dependency gates to the actual course deadline.
 
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The

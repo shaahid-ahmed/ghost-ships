@@ -1,6 +1,8 @@
 # Ghost Ships — reviewed execution plan
 
-**Status: design revised; pipeline NOT implemented.** This file replaces the original plan.
+**Status: pilot ingestion implemented; analytical pipeline NOT implemented.**
+GS-02 and GS-13 now have measured pilot evidence but remain open. Current acceptance gaps,
+progress and ownership: [implementation progress](docs/implementation_progress.md).
 Review date: November 18, 2026. Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
 Grading-facing view — per-member questions, course-technology coverage, report/demo plan:

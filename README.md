@@ -33,8 +33,8 @@ in Jupyter only after optional dependencies are installed; those files are not a
 ## Not implemented yet
 
 `make sample`, batch and streaming jobs, dashboard, coverage qualification, GFW matching,
-and gold publishing are intentional fail-fast entrypoints. A verified source listing is
-not a downloader. See GS-02 for checksum/retry/decompression requirements.
+and gold publishing are intentional fail-fast entrypoints. A separate working pilot CLI
+is available below; GS-02 remains open for integrated decoder/header validation.
 
 `docker-compose.yml` is an **unverified design example** behind an `unverified` profile,
 not a supported quickstart. No Docker runtime was available during this review. Do not
@@ -47,5 +47,25 @@ HDFS setup is opt-in, requires a working CLI and existing sample, and propagates
 `jobs/` batch/replay entrypoints; `scripts/` setup stubs; `tests/` local safeguards;
 `notebooks/` analysis task notes; `dashboard/` fail-fast placeholder; `data/` ignored lake.
 
-No git repository, remote or GitHub project has been created. No bulk downloads,
-containers, cloud services or full-year computation were started.
+Private repository: `shaahid-ahmed/ghost-ships`. All current issues are temporarily assigned
+ to product owner Shaahid. Three pilot days have been downloaded locally (ignored by git).
+No full-year computation, cluster jobs, containers or cloud services have been started.
+
+## Working ingestion pilot (GS-02, still in progress)
+
+```bash
+python3 scripts/ingest.py --plan 2024-01-01 2024-01-02 2024-01-03
+python3 scripts/ingest.py --fetch 2024-01-01 2024-01-02 2024-01-03 --budget-gib 1
+zstd -t data/raw/ais-2024-01-01.csv.zst data/raw/ais-2024-01-02.csv.zst data/raw/ais-2024-01-03.csv.zst
+python3 scripts/ingest.py --reconcile 2024-01-01 2024-01-02 2024-01-03
+```
+
+The stdlib CLI budgets bytes, retries whole files, checks server lengths, records local
+SHA-256 digests and preserves existing raw files. It is restartable at file granularity,
+**not HTTP-range resumable**. `zstd -t` remains an explicit separate integrity gate; the
+CLI does not yet integrate decompression/header validation. Reconciliation reads manifest
+history rather than rehashing disk; re-run `--fetch` to revalidate existing sizes/hashes.
+The existing `make sample` fail-fast stub is deliberately unchanged until these gaps close.
+
+Measured pilot and next work: [session progress](docs/implementation_progress.md).
+U0 synthetic review UI: `make ui`; U1 real-data map is not yet implemented.

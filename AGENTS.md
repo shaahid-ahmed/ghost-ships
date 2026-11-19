@@ -33,9 +33,10 @@ and the GitHub issues are **renders** of it. Therefore:
 | Vaishnavi Rathod | @vrathod07 | contributor | provisional: T3 (Q3 identities) |
 | Seshank Mahadev | _handle TBD_ | contributor | provisional: T5 (Q5 trust + scale) |
 
-Lane assignments are **provisional** until GS-00 kickoff. Issues for people without a known
-handle are assigned to @shaahid-ahmed and reassigned later. Only the product owner changes
-assignment; an agent never reassigns work it was not asked to reassign.
+Lane assignments are **provisional** until GS-00 kickoff. **Right now every issue is held by
+the product owner** by his decision; the lane column above is the intended hand-out, mirrored
+in `LANE_OWNERS` in `scripts/sync_issues.py`. Only the product owner changes assignment; an
+agent never reassigns work it was not asked to reassign.
 
 ## Working agreement for agents
 
@@ -62,8 +63,11 @@ make setup    # optional dev venv (.venv) — does not provision Spark/HDFS/Kafk
 make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
 ```
 
-Batch and streaming entrypoints (`jobs/`), the dashboard, and the downloader are deliberate
-fail-fast stubs until their gate task lands. Do not "fix" them by making them print success.
+Batch/streaming entrypoints and `dashboard/app.py` remain fail-fast stubs. U0 static UI is
+runnable via `make ui`. `scripts/ingest.py` now downloads a bounded pilot; `make sample` still
+fails until integrated decoder/header validation and reconciliation gaps close (GS-02).
+See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
+Do not bypass a missing gate by making a stub print success.
 
 ## Definition of done for a task issue
 

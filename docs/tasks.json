@@ -24,7 +24,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download."
   },
   {
@@ -147,7 +147,7 @@
       "GS-07",
       "GS-08"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline."
   },
   {

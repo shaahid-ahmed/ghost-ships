@@ -26,12 +26,15 @@ REPO = "shaahid-ahmed/ghost-ships"
 OWNER_HANDLE = "shaahid-ahmed"
 
 # Lane -> GitHub handle. Unknown handles fall back to the product owner (reassign later).
-ASSIGNEES = {
-    "T1": "AleenaBoscoK",   # Aleena — provisional lane
-    "T2": "vidnyu",         # Vidyarth — provisional lane
-    "T3": "vrathod07",      # Vaishnavi — provisional lane
-    "T4": OWNER_HANDLE,     # Shaahid (integration)
-    "T5": OWNER_HANDLE,     # Seshank — handle TBD
+# Product-owner decision (2026-11-18): hold every issue on the PO until kickoff, then hand
+# out lanes. The intended lane owners stay recorded in AGENTS.md and in LANE_OWNERS below.
+ASSIGNEES = {lane: OWNER_HANDLE for lane in ("T1", "T2", "T3", "T4", "T5")}
+LANE_OWNERS = {           # intended owners, applied when the PO reassigns
+    "T1": "AleenaBoscoK",  # Aleena
+    "T2": "vidnyu",        # Vidyarth
+    "T3": "vrathod07",     # Vaishnavi (invite pending)
+    "T4": OWNER_HANDLE,    # Shaahid (integration)
+    "T5": None,            # Seshank — handle unknown
 }
 LABELS = {
     "task": "0366d6",
@@ -51,6 +54,9 @@ def body_for(task: dict, tasks_by_id: dict) -> str:
     return f"""**Source of truth:** [`docs/tasks.json`](../blob/main/docs/tasks.json) → `{task['id']}`.
 Edit the task there (and the board/PLAN it renders into) in the *same* PR as the work; then
 run `make sync-check` so this issue stops drifting.
+
+## Status
+`{task['status']}` — evidence and remaining gates: `docs/implementation_progress.md`.
 
 ## Goal
 {task['title']}
