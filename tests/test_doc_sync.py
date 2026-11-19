@@ -49,8 +49,8 @@ class TestDocSync(unittest.TestCase):
             check_board_matches_tasks(self.tasks, mutated)
 
     def test_checker_catches_drifted_acceptance_text(self):
-        mutated = self.board.replace("| GS-14 | T4 | Execute and reconcile the full 2024 release",
-                                     "| GS-14 | T4 | Execute some of 2024")
+        mutated = self.board.replace("| GS-14 | T1 | Execute and reconcile the full 2024 release",
+                                     "| GS-14 | T1 | Execute some of 2024")
         with self.assertRaisesRegex(ValueError, "drifted"):
             check_board_matches_tasks(self.tasks, mutated)
 

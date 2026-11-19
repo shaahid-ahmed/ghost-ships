@@ -31,7 +31,7 @@
   },
   {
     "id": "GS-03",
-    "owner_role": "T2",
+    "owner_role": "T1",
     "title": "Acquire reference context and terms",
     "depends_on": [
       "GS-00"
@@ -41,7 +41,7 @@
   },
   {
     "id": "GS-04",
-    "owner_role": "T5",
+    "owner_role": "T3",
     "title": "Probe GFW access and comparability",
     "depends_on": [
       "GS-00"
@@ -154,7 +154,7 @@
   },
   {
     "id": "GS-14",
-    "owner_role": "T4",
+    "owner_role": "T1",
     "title": "Execute and reconcile the full 2024 release",
     "depends_on": [
       "GS-10",
@@ -165,7 +165,7 @@
   },
   {
     "id": "GS-15",
-    "owner_role": "T5",
+    "owner_role": "T3",
     "title": "Finish holdout evaluation, demo and report",
     "depends_on": [
       "GS-09",
