@@ -22,6 +22,11 @@ and the GitHub issues are **renders** of it. Therefore:
 - `make test` fails if the board stops matching `docs/tasks.json`, if a milestone drops its UI
   rung, or if these agent docs lose the rule above. The guard is the point: stale docs break CI.
 - Every milestone owes its UI rung (U0–U4). A milestone with no runnable interface is not done.
+- **EVERY PR must update README.md content**, including docs-only, config, test and dependency
+  PRs. Explain the actual changed status, usage, limits or contribution guidance. The required
+  `stdlib-tests` job runs `scripts/check_readme_update.py` against the PR merge base; missing,
+  empty, unchanged and whitespace-only READMEs fail. Reviewers still check semantic accuracy.
+  Do not weaken or bypass this gate. README changes stay in the same PR as the work.
 
 ## People and lanes
 

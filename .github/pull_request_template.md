@@ -14,6 +14,8 @@ acceptance criteria. "It should work" is not evidence. -->
 
 ## Checklist
 
+- [ ] README.md has a relevant content update in this PR (required for EVERY PR; no whitespace-only edits)
+- [ ] README status, commands, limitations and tool claims match the actual implementation
 - [ ] `make test` passes locally (paste the final count above)
 - [ ] New behaviour has a test I watched fail first
 - [ ] Threshold/contract changes touch `configs/config.yaml` + the matching doc in this PR

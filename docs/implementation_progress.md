@@ -8,6 +8,16 @@ administrator enforcement. Force pushes/deletion disabled. Snapshot:
 main_branch_protection.json. No direct test push was attempted, and no PR was merged.
 Repository administrators retain the ability to change settings; agents must not weaken them.
 
+## README-per-PR policy
+
+README now covers working commands, explicit implementation limits, the actual NYU runtime,
+team handles/ownership, course weights and protected-branch workflow. Every PR must update
+its content, including docs-only/config/test/dependency PRs. `scripts/check_readme_update.py`
+is wired into the required `stdlib-tests` job. Eight real-Git-history tests cover positive
+updates, missing changes, deletion, empty/whitespace-only content, uncommitted changes,
+unrelated target-branch edits and unavailable refs. Human review still checks relevance.
+Changes are on the current PR branch until approved and merged; no protection was weakened.
+
 ## Ownership
 
 Product owner Shaahid requested all issues remain assigned to `shaahid-ahmed` during this

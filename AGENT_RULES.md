@@ -58,6 +58,10 @@ academic credit or publish a false accusation about a real vessel.
 - Never hand-edit the board table away from `docs/tasks.json`; re-render it and run
   `make sync-check` before pushing.
 - Never ship a milestone without its UI rung from `docs/ui_plan.md`.
+- Every PR must include a relevant README.md content update in the same PR, even for docs,
+  configuration, test or dependency changes. No missing/empty/whitespace-only updates; the
+  required `stdlib-tests` job includes the merge-base README gate. Review the actual status,
+  usage and limitations for accuracy. Do not bypass or remove this gate to land a PR.
 
 ## 7. Never silently change scope or contracts
 

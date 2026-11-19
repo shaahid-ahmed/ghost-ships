@@ -3,6 +3,9 @@
 Repository governance: `main` has GitHub-enforced PR/review/CI protection including admins;
 force pushes and deletion are disabled. Verified configuration: docs/main_branch_protection.json.
 Every code or plan change lands through an approved PR; do not weaken protection to merge.
+Every PR also updates README.md content in the same PR. The required `stdlib-tests` workflow
+checks this against the PR merge base; reviewers verify accuracy, not just a changed file.
+Merged temporary source branches are automatically deleted by GitHub repository settings.
 
 **Status: pilot ingestion implemented; analytical pipeline NOT implemented.**
 GS-02 and GS-13 now have measured pilot evidence but remain open. Current acceptance gaps,
