@@ -42,7 +42,12 @@ agent never reassigns work it was not asked to reassign.
 
 1. **One issue, one branch, one PR.** Branch name `<lane>/<gs-id>-<slug>`, e.g.
    `t1/gs-06-coverage-gaps`. Reference the issue (`Closes #12`) in the PR body.
-2. **Never push to `main`.** `main` changes only through a reviewed PR with green checks.
+2. **Never push to `main`.** GitHub protection is enabled and read-back verified, including
+   administrators: PR required, one approving review, up-to-date `stdlib-tests` success,
+   stale approvals dismissed and review conversations resolved. Force pushes and deletion
+   are disabled. See docs/main_branch_protection.json. Do not disable protection or use an
+   admin bypass to land work. Repository administrators can change the settings; an agent
+   must not. A PR authored by the PO requires an eligible teammate's approval.
 3. **Stay in your lane.** If a task needs a file another lane owns, open an issue or comment
    on the existing one instead of editing across lanes. Shared files that always need the
    owner's review: `configs/config.yaml`, `src/ghost_ships/common/io.py`, `PLAN.md`.

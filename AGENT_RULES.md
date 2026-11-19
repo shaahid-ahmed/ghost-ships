@@ -29,6 +29,10 @@ academic credit or publish a false accusation about a real vessel.
 - Never make position QC drop a report that still proves the vessel was heard.
 - Never blind-append to gold. Publication is staged, validated, then atomically pointed at.
 - Never rewrite published history: no `git push --force` to `main`, ever.
+- `main` requires a PR, one approving review, up-to-date passing `stdlib-tests`, and resolved
+  conversations. GitHub enforces this for administrators too. No direct pushes, no deletion,
+  no bypass, and no weakening branch protection to merge. Stale approvals require renewal.
+  Live settings were read-back verified; evidence is docs/main_branch_protection.json.
 
 ## 4. Never tune on the evaluation set
 

@@ -1,5 +1,13 @@
 # Implementation progress and handoff
 
+## Main branch governance
+
+GitHub protection for `main` is enabled and read-back verified: PR + one approval,
+up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
+administrator enforcement. Force pushes/deletion disabled. Snapshot:
+main_branch_protection.json. No direct test push was attempted, and no PR was merged.
+Repository administrators retain the ability to change settings; agents must not weaken them.
+
 ## Ownership
 
 Product owner Shaahid requested all issues remain assigned to `shaahid-ahmed` during this

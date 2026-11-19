@@ -1,5 +1,9 @@
 # Ghost Ships — reviewed execution plan
 
+Repository governance: `main` has GitHub-enforced PR/review/CI protection including admins;
+force pushes and deletion are disabled. Verified configuration: docs/main_branch_protection.json.
+Every code or plan change lands through an approved PR; do not weaken protection to merge.
+
 **Status: pilot ingestion implemented; analytical pipeline NOT implemented.**
 GS-02 and GS-13 now have measured pilot evidence but remain open. Current acceptance gaps,
 progress and ownership: [implementation progress](docs/implementation_progress.md).
