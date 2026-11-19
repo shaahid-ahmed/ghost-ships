@@ -417,11 +417,10 @@ M0 must map them to the actual course calendar with integration/report buffer re
 | M0 feasibility | T4 + T5 | Source/runtime/access/capacity sheet, scope and deadline confirmed; **U0** review console runnable |
 | M1 lake | T4 integrates; T1 coverage; T3 evidence | Reconciled pilot, versioned contracts, partition-boundary and rerun parity; **U1** pilot map+table on real snapshot |
 | M2 detector release | T1/T2/T3; T5 review | Candidate logic verified, calibration audit, frozen holdout/parameters; **U2** review workspace used for the labelling itself |
-| M3 scale + replay | T4 integrates; T1/T2/T3 own jobs | All 366 source days accounted for, detector run manifests, replay state/latency/parity; **U3** replay console + manifest view |
+| M3 scale + replay | T4 integrates lake/streaming; T1 owns full-year execution; T1/T2/T3 own detector jobs | All 366 source days accounted for, detector run manifests, replay state/latency/parity; **U3** replay console + manifest view |
 | M4 report + demo | T5 evaluation; T2 map; all review | Holdout uncertainty, GFW availability/overlap, benchmarks, rehearsed per-member demo slots; **U4** demo build with five per-question views |
 
-T4 is integration owner, not the sole data engineer: T1 implements coverage/its state, T2 owns
-spatial enrichment/pairs and map, T3 owns evidence/QC, T5 owns source manifest and evaluation.
+T4 is integration owner, not the sole data engineer: T1 implements coverage/its state + reference + full-year execution, T2 owns spatial enrichment/pairs and map, T3 owns evidence/QC + GFW probe + report/demo, T5 owns evaluation/scale, T4 integrates lake/streaming/capacity and PO duties.
 A schema change requires affected owners' review before merge. Task dependencies and unresolved
 choices are tracked in [execution board](docs/execution_board.md), not left as prose-only TODOs.
 

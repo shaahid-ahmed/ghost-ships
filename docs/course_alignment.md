@@ -55,7 +55,7 @@ upgrade, not the prerequisite. A member is never left with nothing to present.
 | Q2 | How often do two ships stop next to each other far from port, and where? | T2 — ______ | Close-pair candidates on the dev month, brute-force parity on a small window, map of candidates with port-context flags | Year-wide candidate encounters, spatial pattern, confound breakdown | GS-07, GS-12 | 5.2 |
 | Q3 | How many vessel IDs jump impossibly, appear twice at once, or keep changing identity? | T3 — ______ | Implied-speed outliers + same-time conflict evidence on the dev month, with the AVID provenance limitation stated | Year-wide inconsistency rates; identity-churn reported as non-identifiable or provenance-qualified | GS-08 | 5.3 |
 | Q4 | Can the same detectors run on a stream, and how fast is an alert? | T4 — ______ | File replay of a frozen slice: provisional/final gap lifecycle + positional checks, with the three delay metrics separated | Added state/restart/late-data results; Kafka+Avro only if required | GS-09 | 5.4 |
-| Q5 | Do findings agree with an independent source, and where does Spark beat one machine? | T5 — ______ | GFW access/comparability report (even if BLOCKED) + DuckDB vs Spark on one dev-month workload and a small Dask aggregation parity demo | Eligible-subset agreement with both denominators; multi-size, multi-core scaling | GS-10, GS-11 | 5.5, 6 |
+| Q5 | Do findings agree with an independent source, and where does Spark beat one machine? | T3 — ______ (GFW GS-04) + T5 — ______ (scale GS-10/11) | T3: GFW access/comparability report (even if BLOCKED); T5: DuckDB vs Spark on one dev-month workload and a small Dask parity demo | Eligible-subset agreement with both denominators; multi-size, multi-core scaling | GS-04, GS-10, GS-11 | 5.5, 6 |
 
 Roster to map at kickoff: ak12486, vv2466, sn4272, vsr6010, sm13107. Each member owns one
 question end-to-end (detector or study, its tests, its report section, its demo minutes) and
@@ -104,12 +104,12 @@ Once GS-16 fills section 1, reallocate before M2 using this rule, and record the
 
 1. Problem, why AIS makes it a big-data problem, and **what we do not claim** — T4 + all
 2. Data: source release, provenance limits (1-minute filtering, Alaska excluded, AVID identity
-   corrections), reference layers, 366-day manifest — T5
+   corrections), reference layers, 366-day manifest — T1 (GS-03) + T4
 3. Architecture and lake contracts; technology choices with the justification table — T4
 4. Methods per detector, thresholds as hypotheses, abstention rules — T1/T2/T3
-5. Results per question (5.1–5.5), each with counts, unknown fractions and intervals — question owners
-6. Scale study: engines, sizes, cores, failures — T5
-7. Validation and threats to validity: holdout review, GFW eligible subset, confounds — T5
+5. Results per question (5.1–5.5), each with counts, unknown fractions and intervals — question owners (5.1 T1, 5.2 T2, 5.3 T3, 5.4 T4, 5.5 T5+T3)
+6. Scale study: engines, sizes, cores, failures — T5 (GS-11) + T1 (GS-14 full-year)
+7. Validation and threats to validity: holdout review (T5 GS-10), GFW eligible subset (T3 GS-04), confounds — T5/T3
 8. Limitations, what we would do next, and per-member contribution statement — all
 
 ## 6. Demo and presentation plan
