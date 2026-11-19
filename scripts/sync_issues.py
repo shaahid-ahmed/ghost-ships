@@ -179,6 +179,9 @@ def main(argv=None) -> int:
                "--title", spec["title"], "--body", spec["body"]]
         for label in spec["labels"]:
             cmd += ["--add-label", label]
+        # Remove stale role/task labels that are no longer desired
+        for label in {l["name"] for l in issue["labels"]} - set(spec["labels"]):
+            cmd += ["--remove-label", label]
         assignee_drift = [d for d in drift if d.startswith("assignee")]
         if assignee_drift and args.reassign:
             cmd += ["--add-assignee", spec["assignee"]]
