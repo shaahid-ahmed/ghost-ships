@@ -69,6 +69,14 @@ fails until integrated decoder/header validation and reconciliation gaps close (
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 
+## Confirmed course alignment
+
+Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20.
+Follow docs/technology_alignment.md: actual execution evidence, not tool count. Spark/HDFS
+is core; small MapReduce/Dask parity demonstrators are recommended for the named objectives.
+Specific framework mandates, deadline and submission logistics remain GS-16 questions.
+Do not add Kafka/Mongo/vector search solely to claim more technology coverage.
+
 ## Definition of done for a task issue
 
 - Acceptance evidence named in the issue is produced and attached (output, test, or artifact).

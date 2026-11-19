@@ -184,8 +184,8 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
-    "acceptance": "Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
+    "status": "in_progress",
+    "acceptance": "Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
   },
   {
     "id": "GS-17",

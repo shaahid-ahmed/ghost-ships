@@ -5,8 +5,13 @@ GS-02 and GS-13 now have measured pilot evidence but remain open. Current accept
 progress and ownership: [implementation progress](docs/implementation_progress.md).
 Review date: November 18, 2026. Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
+Confirmed weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20
+(435 total), supplied by the PO. [Tool/objective mapping](docs/technology_alignment.md)
+separates implemented code from planned Spark/HDFS and recommended MapReduce/Dask demos.
+Project-specific technology mandates still require confirmation; extra databases/brokers are
+not automatically promoted because the Technologies category has 125 points.
 Grading-facing view — per-member questions, course-technology coverage, report/demo plan:
-[course alignment](docs/course_alignment.md). The rubric itself is still unconfirmed (GS-16).
+[course alignment](docs/course_alignment.md). Weights/objectives are supplied; project-specific mandates and submission rules remain GS-16 inputs.
 Interface ladder — every milestone ships a usable, honest UI that improves on the last:
 [UI plan](docs/ui_plan.md). U0 (synthetic-fixture review console) is already runnable: `make ui`.
 

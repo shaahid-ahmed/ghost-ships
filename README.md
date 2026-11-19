@@ -12,7 +12,8 @@ for review, not proof of wrongdoing. Source limitations are documented in the pl
 - [Execution board](docs/execution_board.md) — role ownership, dependencies and acceptance tests.
 - [Course alignment](docs/course_alignment.md) — per-member question ownership, minimum
   gradeable units, course-technology coverage, report skeleton, demo slots, submission checklist.
-  The Fall 2026 rubric is still unconfirmed: GS-16 must paste it in before effort is reallocated.
+  Grading weights/objectives are now supplied; technology mandates and submission logistics
+  still need confirmation (GS-16). [Tool-to-objective map](docs/technology_alignment.md).
 - [Source/field contract](docs/data_dictionary.md) and [threshold hypotheses](docs/thresholds.md).
 - `docs/repo_snapshot.json` / `docs/sources.json` — dated source and repository evidence.
 

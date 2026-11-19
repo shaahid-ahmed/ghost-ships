@@ -52,7 +52,9 @@ source downloads must not be relabelled as detector findings to make U1 appear c
 
 ## Other gates
 
-GS-00/GS-16 need the actual deadline/rubric and named role approval. GS-01 needs the actual
+GS-16 is now in progress: the PO supplied grading weights and learning objectives, recorded in
+docs/course_alignment.md and docs/technology_alignment.md. GS-00/GS-16 still need the actual
+deadline, project-specific framework mandates, submission rules and named role approval. GS-01 needs the actual
 cluster/toolchain. GS-04 needs authenticated GFW access. None is marked done by this pass.
 
 ## Next implementation order
