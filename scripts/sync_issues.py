@@ -189,6 +189,20 @@ def main(argv=None) -> int:
             print(f"FAILED #{issue['number']}: {res.stderr.strip()}")
         if assignee_drift and not args.reassign:
             print(f"  note: assignee left as-is; re-run with --reassign to apply {spec['assignee']}")
+            continue
+        if assignee_drift and args.reassign:
+            # A pending invitee cannot hold an assignment: `gh` exits 0 and the assignee is
+            # silently dropped. Never leave an issue unowned — fall back to the product owner.
+            check = gh("issue", "view", str(issue["number"]), "--repo", REPO,
+                       "--json", "assignees", check=False)
+            landed = set()
+            if check.returncode == 0:
+                landed = {a["login"] for a in json.loads(check.stdout)["assignees"]}
+            if spec["assignee"] not in landed:
+                gh("issue", "edit", str(issue["number"]), "--repo", REPO,
+                   "--add-assignee", OWNER_HANDLE, check=False)
+                print(f"  warn: @{spec['assignee']} could not be assigned (invite probably "
+                      f"still pending); #{issue['number']} left with @{OWNER_HANDLE}")
     return 0
 
 
