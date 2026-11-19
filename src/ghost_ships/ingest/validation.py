@@ -26,7 +26,8 @@ UTC_PROVENANCE = {
 CATEGORIES = ("valid", "missing", "malformed", "sentinel", "invalid", "format_unavailable")
 
 
-# Candidate AIS patterns, NOT an asserted NOAA null mapping. Never repair raw
+# Candidate AIS patterns, NOT an asserted NOAA 2024 null mapping; frozen policy is flags-only.
+# Authoritative sentinel/code-table verification is carried to GS-05. Never repair raw
 # values. Zero dimensions stay numeric; 2025+ code-table filters are not applied.
 SENTINELS = {"longitude": 181.0, "latitude": 91.0, "sog": 102.3,
              "cog": 360.0, "heading": 511.0}

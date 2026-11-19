@@ -173,7 +173,7 @@
       ],
       "local_bytes": 196492824,
       "parser_version": "ghost-ships-csv-v1",
-      "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/ais-2024-01-01.csv.zst",
+      "path": "data/raw/ais-2024-01-01.csv.zst",
       "position_disposition": {
         "no_receipt": 0,
         "unusable": 0,
@@ -209,7 +209,7 @@
       "sha256": "04e80b2f2896f51a7623e098eb48503b95786c9badf06550ce9e7d418654cb2d",
       "source_manifest": {
         "latest_status": "skipped-existing",
-        "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/_manifest.jsonl",
+        "path": "data/raw/_manifest.jsonl",
         "recorded_etag": "0x8DE89A883C5CAE0",
         "recorded_sha256": "04e80b2f2896f51a7623e098eb48503b95786c9badf06550ce9e7d418654cb2d",
         "remote_identity_rechecked": false
@@ -393,7 +393,7 @@
       ],
       "local_bytes": 198321651,
       "parser_version": "ghost-ships-csv-v1",
-      "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/ais-2024-01-02.csv.zst",
+      "path": "data/raw/ais-2024-01-02.csv.zst",
       "position_disposition": {
         "no_receipt": 0,
         "unusable": 0,
@@ -429,7 +429,7 @@
       "sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
       "source_manifest": {
         "latest_status": "skipped-existing",
-        "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/_manifest.jsonl",
+        "path": "data/raw/_manifest.jsonl",
         "recorded_etag": "0x8DE89A885561B42",
         "recorded_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
         "remote_identity_rechecked": false
@@ -613,7 +613,7 @@
       ],
       "local_bytes": 199607153,
       "parser_version": "ghost-ships-csv-v1",
-      "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/ais-2024-01-03.csv.zst",
+      "path": "data/raw/ais-2024-01-03.csv.zst",
       "position_disposition": {
         "no_receipt": 0,
         "unusable": 0,
@@ -649,7 +649,7 @@
       "sha256": "875bc3159ef4f4b5d62e65de8f319ef72dcb47384d8e04b95145a17cd3ad742a",
       "source_manifest": {
         "latest_status": "skipped-existing",
-        "path": "/Users/shaah/Documents/Fall2026/Big Data/Project/ghost-ships/data/raw/_manifest.jsonl",
+        "path": "data/raw/_manifest.jsonl",
         "recorded_etag": "0x8DE89A888FBB717",
         "recorded_sha256": "875bc3159ef4f4b5d62e65de8f319ef72dcb47384d8e04b95145a17cd3ad742a",
         "remote_identity_rechecked": false

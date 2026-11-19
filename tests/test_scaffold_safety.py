@@ -31,7 +31,8 @@ class TestUnavailableInterfaces(unittest.TestCase):
             stub.chmod(0o755)
             (base / "data/raw").mkdir(parents=True)
             (base / "data/raw/sample.csv").write_text("fixture\n")
-            env = dict(os.environ, PATH=str(base / "bin") + os.pathsep + os.environ["PATH"])
+            env = dict(os.environ, PATH=str(base / "bin") + os.pathsep + os.environ["PATH"],
+                       HDFS_BASE="hdfs://nyu-dataproc-m/user/test/ghost-ships")
             result = subprocess.run(["bash", str(ROOT / "scripts/setup_hdfs.sh"), "--sample"],
                                     cwd=tmp, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 42)
@@ -60,7 +61,23 @@ class TestUnavailableInterfaces(unittest.TestCase):
         text = (ROOT / 'docs/archive/docker-compose.unverified.yml').read_text()
         self.assertEqual(text.count('profiles: ["unverified"]'), 3)
         self.assertNotIn('"8888:8888"', text)
-        self.assertIn('127.0.0.1:27017:27017', text)
+        self.assertIn("127.0.0.1:27017:27017", text)
+
+    def test_hdfs_requires_fully_qualified_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "bin").mkdir()
+            stub = base / "bin/hdfs"
+            stub.write_text("#!/bin/sh\nexit 0\n")
+            stub.chmod(0o755)
+            (base / "data/raw").mkdir(parents=True)
+            (base / "data/raw/sample.csv").write_text("fixture\n")
+            env = dict(os.environ, PATH=str(base / "bin") + os.pathsep + os.environ["PATH"])
+            # No HDFS_BASE and no config.yaml with hdfs:// -> must fail closed
+            result = subprocess.run(["bash", str(ROOT / "scripts/setup_hdfs.sh"), "--sample"],
+                                    cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("hdfs://", result.stderr)
 
     def test_sample_stub_cannot_report_success(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -71,8 +71,8 @@ PySpark over the cluster runtime.
 
 ## Run the bounded ingestion pilot
 
-Network access and sufficient local disk are required. Python handles downloads; the
-separate `zstd -t` validation command requires the zstd CLI.
+Network access and sufficient local disk are required. Python handles downloads and
+integrated `zstd` decode/validation (zstd CLI required).
 
 ```bash
 python3 scripts/ingest.py --plan 2024-01-01 2024-01-02 2024-01-03
@@ -90,7 +90,7 @@ supported. Raw files and manifests stay out of Git; annual download remains gate
 `docs/pilot_verification.json` and `docs/runtime_verification.json`.
 
 `make sample` (`--sample`) remains a fail-closed stub; `make batch-month`/`stream` and `dashboard/app.py` remain intentional fail-fast entrypoints until GS-05/09. `make explore` opens analysis placeholders, not completed analyses.
-`docker-compose.yml` is an unverified design example, not a supported runtime quickstart.
+`docs/archive/docker-compose.unverified.yml` is the archived unverified design example, not a supported runtime quickstart.
 
 ## NYU Dataproc access
 

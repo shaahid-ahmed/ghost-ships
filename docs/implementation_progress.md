@@ -84,11 +84,10 @@ source downloads must not be relabelled as detector findings to make U1 appear c
 GS-16 is now in progress: the PO supplied grading weights and learning objectives, recorded in
 docs/course_alignment.md and docs/technology_alignment.md. GS-00/GS-16 still need the actual
 deadline, project-specific framework mandates, submission rules and named role approval. GS-01
-is now completed with locked runtime verification; GS-02 is completed with frozen pilot verification. GS-04 needs authenticated GFW access. None is marked done by this pass.
+is now completed with locked runtime verification; GS-02 is completed with frozen pilot verification (header/budget/locks/decode) and an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
 
 ## Next implementation order
 
-1. Close GS-02 integrity/reconciliation gaps above, then freeze pilot parse dispositions.
-2. GS-05 typed evidence-preserving bronze and `heard_at` branch; measure Parquet size.
-3. Build U1 from genuinely produced pilot outputs, not hand-written candidate records.
-4. Only after prerequisite evidence, implement detector families and cluster/scale studies.
+1. GS-05 typed evidence-preserving bronze and `heard_at` branch; measure Parquet size (includes explicit sentinel row-quarantine vs fail-closed design).
+2. Build U1 from genuinely produced pilot outputs, not hand-written candidate records.
+3. Only after prerequisite evidence, implement detector families and cluster/scale studies.
