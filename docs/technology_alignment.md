@@ -8,8 +8,10 @@ specify a minimum technology count or require Kafka, MongoDB, ChromaDB or an ML 
 Whether all three named frameworks must appear in THIS project remains an instructor question.
 
 **Implemented now:** Python stdlib downloader/profiling, zstd CLI validation, SHA-256 manifests,
-helper tests, GitHub Actions and synthetic U0 UI. No verified Spark, HDFS, Hadoop, Dask,
-streaming, MongoDB or Kafka analysis has run. Listing a package is not execution evidence.
+helper tests, GitHub Actions and synthetic U0 UI. A real Spark 3.5.3-on-YARN/HDFS roundtrip
+now passed on 100 synthetic integers; see nyu_environment.md. No AIS distributed analysis,
+MapReduce job, Dask, streaming, MongoDB or Kafka analysis has run. Listing a package is not
+execution evidence.
 
 ## Planned architecture
 

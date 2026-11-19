@@ -1,0 +1,52 @@
+{
+  "verified_at_utc": "2026-11-19T00:54:28.941764+00:00",
+  "host": "nyu-dataproc-m",
+  "project": "hpc-dataproc-19b8",
+  "zone": "us-central1-f",
+  "ssh_user": "sn4272_nyu_edu",
+  "connection": "gcloud compute ssh via IAP and OS Login",
+  "versions": {
+    "python": "3.11.2",
+    "java": "11.0.30",
+    "hadoop": "3.3.6",
+    "spark": "3.5.3",
+    "scala": "2.12.18"
+  },
+  "hdfs_home": "/user/sn4272_nyu_edu",
+  "quota_snapshot": {
+    "space_quota_display": "500 G",
+    "remaining_space_quota_display": "499.6 G",
+    "namespace_quota_display": "300 K",
+    "remaining_namespace_quota_display": "298.0 K",
+    "note": "Snapshot before smoke job; storage quota, not approval for a full-year lake or guaranteed compute allocation."
+  },
+  "yarn_running_nodes_observed": 4,
+  "smoke": {
+    "application_id": "application_1788279331828_8374",
+    "state": "FINISHED",
+    "final_state": "SUCCEEDED",
+    "queue": "default",
+    "master": "yarn",
+    "output": "hdfs:///user/sn4272_nyu_edu/ghost-ships/smoke/20261119T004949Z",
+    "rows": 100,
+    "sum_id": 4950,
+    "input_partitions": 2,
+    "requested_executors": 1,
+    "requested_executor_cores": 1,
+    "requested_executor_memory": "1g",
+    "driver_memory": "1g",
+    "dynamic_allocation": false,
+    "output_bytes": 1396,
+    "output_file_replication": 1,
+    "script_sha256": "6750509b7c166a9f8e5974e8f566c9e6d47498543b55efdd20d30d10b820e603",
+    "scope": "Synthetic integer roundtrip; no AIS analysis or speedup claim."
+  },
+  "remaining": [
+    "dependency lock and connector inventory",
+    "clean executor imports of project package",
+    "configured lake/checkpoint URI integration",
+    "pilot AIS bronze processing",
+    "JupyterHub-to-Dataproc linkage",
+    "full-year capacity approval"
+  ]
+}

@@ -3,6 +3,9 @@
 **Status: pilot ingestion implemented; analytical pipeline NOT implemented.**
 GS-02 and GS-13 now have measured pilot evidence but remain open. Current acceptance gaps,
 progress and ownership: [implementation progress](docs/implementation_progress.md).
+NYU SSH and a 100-row Spark/YARN/HDFS roundtrip are verified; actual versions and
+reproduction command: [cluster environment](docs/nyu_environment.md). GS-01 remains open
+for dependency/connector locking and project executor-import/URI checks.
 Review date: November 18, 2026. Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
 Confirmed weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20

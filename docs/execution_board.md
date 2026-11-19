@@ -1,6 +1,6 @@
 # Execution board
 
-Status: **GS-02, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
+Status: **GS-01, GS-02, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
 No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 must
 name owners and map the dependency gates to the actual course deadline.
 

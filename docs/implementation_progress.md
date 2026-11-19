@@ -5,6 +5,16 @@
 Product owner Shaahid requested all issues remain assigned to `shaahid-ahmed` during this
 implementation pass. Intended lanes are in AGENTS.md; no reassignment has been applied.
 
+## GS-01 — in progress, real cluster smoke verified
+
+SSH to NYU Dataproc through IAP/OS Login succeeded. Spark 3.5.3, Scala 2.12.18,
+Hadoop 3.3.6, Python 3.11.2 and Java 11.0.30 were measured. The 100-row synthetic
+Spark/YARN -> HDFS/Parquet -> Spark roundtrip passed, and YARN independently confirmed
+application_1788279331828_8374 FINISHED/SUCCEEDED. Details in nyu_environment.md and
+cluster_verification.json; output is retained. Dependency locks, connector inventory,
+project executor-import tests and configured URI integration still block GS-01 completion.
+JupyterHub linkage remains unverified. No AIS cluster job has run.
+
 ## GS-02 — in progress, not complete
 
 Implemented a stdlib ingestion CLI (`scripts/ingest.py` and `ghost_ships.ingest.download`):
@@ -42,8 +52,9 @@ HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
 `source_manifest.json`. A HEAD response is not a successful full-year download.
 
 The capacity worksheet now has measured compressed storage and one-day expansion inputs.
-Bronze/silver/gold size, shuffle spill, cluster quotas/replication and throughput ranges
-remain unmeasured. Full-year execution is not approved. No annual download was started.
+HDFS home quota is now measured (500 G, 499.6 G remaining at probe time); smoke files use
+replication 1. Bronze/silver/gold size, shuffle spill, per-layer replication policy and
+throughput ranges remain unmeasured. Full-year execution is not approved. No annual download was started.
 
 ## GS-12 — still in progress
 
@@ -54,8 +65,8 @@ source downloads must not be relabelled as detector findings to make U1 appear c
 
 GS-16 is now in progress: the PO supplied grading weights and learning objectives, recorded in
 docs/course_alignment.md and docs/technology_alignment.md. GS-00/GS-16 still need the actual
-deadline, project-specific framework mandates, submission rules and named role approval. GS-01 needs the actual
-cluster/toolchain. GS-04 needs authenticated GFW access. None is marked done by this pass.
+deadline, project-specific framework mandates, submission rules and named role approval. GS-01 has a verified actual cluster smoke run but still needs the
+project dependency/connector lock, packaging and executor-import checks. GS-04 needs authenticated GFW access. None is marked done by this pass.
 
 ## Next implementation order
 

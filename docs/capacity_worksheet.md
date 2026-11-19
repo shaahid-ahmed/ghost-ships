@@ -19,6 +19,11 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
 
+HDFS quota probe (November 19, 2026 UTC): `/user/sn4272_nyu_edu` has `500 G` space
+quota, `499.6 G` remaining and `300 K` namespace quota at measurement time. Tiny smoke
+Parquet files were observed at replication 1. This is not full-year storage approval;
+see [environment evidence](cluster_verification.json).
+
 ## What is still unmeasured (blocks the gate)
 
 | Quantity | Why it matters | How to get it |
@@ -27,7 +32,7 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Silver bytes per day (tracks + `heard_at` + coverage grid) | Adds derived columns and a second layout | build one pilot day (GS-05) |
 | Gold bytes per detector-day | Small, but snapshots are retained | run detectors on the dev month |
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
-| HDFS replication factor and quota | Multiplies every retained layer | `hdfs dfs -count -q`, cluster docs (GS-01) |
+| Per-layer HDFS replication policy | Smoke files have replication 1; future layer policies still need confirmation | `hdfs dfs -stat` on actual layer outputs; GS-01/13 |
 | Throughput (download and convert) | Turns bytes into wall-clock | timed pilot runs |
 
 ## Projection formula (fill from the tables above)

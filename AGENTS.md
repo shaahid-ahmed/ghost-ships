@@ -69,6 +69,15 @@ fails until integrated decoder/header validation and reconciliation gaps close (
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 
+## Verified cluster environment
+
+NYU SSH and Spark-on-YARN/HDFS roundtrip verified: Spark 3.5.3, Scala 2.12.18,
+Hadoop 3.3.6, Python 3.11.2, Java 11.0.30. See docs/nyu_environment.md and
+cluster_verification.json for the real application ID, command, quota snapshot and limits.
+Use the ignored .env.dataproc for connection metadata; never store credentials there.
+GS-01 stays in progress until packaging/locks/connectors and executor imports pass.
+No full-year approval follows from a successful 100-row synthetic smoke job.
+
 ## Confirmed course alignment
 
 Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20.

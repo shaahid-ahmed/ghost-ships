@@ -50,7 +50,9 @@ HDFS setup is opt-in, requires a working CLI and existing sample, and propagates
 
 Private repository: `shaahid-ahmed/ghost-ships`. All current issues are temporarily assigned
  to product owner Shaahid. Three pilot days have been downloaded locally (ignored by git).
-No full-year computation, cluster jobs, containers or cloud services have been started.
+A 100-row synthetic Spark-on-YARN/HDFS smoke job has succeeded on NYU Dataproc.
+[Verified environment and SSH instructions](docs/nyu_environment.md).
+No AIS cluster analysis, full-year computation or project-managed containers/services have started.
 
 ## Working ingestion pilot (GS-02, still in progress)
 
