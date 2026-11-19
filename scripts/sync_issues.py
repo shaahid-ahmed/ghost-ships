@@ -85,6 +85,7 @@ def desired(tasks: list[dict]) -> dict[str, dict]:
             "labels": ["task", f"role:{t['owner_role']}"] + (
                 ["blocked-by-dependency"] if t["depends_on"] else []),
             "assignee": ASSIGNEES.get(t["owner_role"], OWNER_HANDLE),
+            "state": "CLOSED" if t["status"] == "completed" else "OPEN",
         }
     return out
 
@@ -139,11 +140,14 @@ def main(argv=None) -> int:
             drift.append("title")
         if (issue.get("body") or "").strip() != spec["body"].strip():
             drift.append("body")
-        if {l["name"] for l in issue["labels"]} != set(spec["labels"]):
+        managed_labels = {"task", "blocked-by-dependency"} | {f"role:{r}" for r in ["T1","T2","T3","T4","T5"]}
+        if ({l["name"] for l in issue["labels"]} & managed_labels) != set(spec["labels"]):
             drift.append("labels")
         current = {a["login"] for a in issue.get("assignees", [])}
         if current != {spec["assignee"]}:
             drift.append(f"assignee({','.join(sorted(current)) or 'none'}->{spec['assignee']})")
+        if issue.get("state") != spec["state"]:
+            drift.append(f"state({issue.get('state')}->{spec['state']})")
         if drift:
             updates.append((gs, spec, issue, drift))
     managed = set(want)
@@ -172,8 +176,20 @@ def main(argv=None) -> int:
         for label in spec["labels"]:
             cmd += ["--label", label]
         res = gh(*cmd, check=False)
-        print(("created " + res.stdout.strip()) if res.returncode == 0
-              else f"FAILED {gs}: {res.stderr.strip()}")
+        if res.returncode == 0:
+            print("created " + res.stdout.strip())
+            if spec["state"] == "CLOSED":
+                # gh issue create does not support --state, close immediately
+                num = res.stdout.strip().split("/")[-1].split("#")[-1].strip()
+                # Try to parse number from URL, fallback to list
+                try:
+                    n = int(num)
+                except ValueError:
+                    n = None
+                if n is not None:
+                    gh("issue", "close", str(n), "--repo", REPO, check=False)
+        else:
+            print(f"FAILED {gs}: {res.stderr.strip()}")
     for gs, spec, issue, drift in updates:
         cmd = ["issue", "edit", str(issue["number"]), "--repo", REPO,
                "--title", spec["title"], "--body", spec["body"]]
@@ -209,6 +225,14 @@ def main(argv=None) -> int:
                    "--add-assignee", OWNER_HANDLE, check=False)
                 print(f"  warn: @{spec['assignee']} could not be assigned (invite probably "
                       f"still pending); #{issue['number']} left with @{OWNER_HANDLE}")
+        # Handle open/closed state to match task status
+        if f"state({issue.get('state')}->{spec['state']})" in drift:
+            if spec["state"] == "CLOSED":
+                cres = gh("issue", "close", str(issue["number"]), "--repo", REPO, check=False)
+                print(f"  closed #{issue['number']} (task {gs} completed)" if cres.returncode == 0 else f"  FAILED close #{issue['number']}: {cres.stderr.strip()}")
+            else:
+                cres = gh("issue", "reopen", str(issue["number"]), "--repo", REPO, check=False)
+                print(f"  reopened #{issue['number']} (task {gs} now {spec['state']})" if cres.returncode == 0 else f"  FAILED reopen #{issue['number']}: {cres.stderr.strip()}")
     return 0
 
 
