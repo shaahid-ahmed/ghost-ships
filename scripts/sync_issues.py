@@ -83,7 +83,7 @@ def desired(tasks: list[dict]) -> dict[str, dict]:
             "title": f"{t['id']} — {t['title']}",
             "body": body_for(t, by_id),
             "labels": ["task", f"role:{t['owner_role']}"] + (
-                ["blocked-by-dependency"] if t["depends_on"] else []),
+                ["blocked-by-dependency"] if any(by_id[d]["status"] != "completed" for d in t["depends_on"]) else []),
             "assignee": ASSIGNEES.get(t["owner_role"], OWNER_HANDLE),
             "state": "CLOSED" if t["status"] == "completed" else "OPEN",
         }
