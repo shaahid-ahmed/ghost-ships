@@ -124,8 +124,7 @@ hosts and package hashes. This proves runtime packaging—not AIS detector corre
 | Vaishnavi | @vrathod07 | Q3: identity/position evidence |
 | Seshank | @seshxnk14 | Q5: validation and scale |
 
-Lanes are provisional. **All issues currently stay assigned to Shaahid** until he authorizes
-reassignment. Technical lane ownership does not automatically change GitHub assignees.
+Lanes are now **active**: issues are assigned to lane owners (Aleena T1, Vidyarth T2, Vaishnavi T3 pending invite, Shaahid T4, Seshank T5). See `AGENTS.md` and `scripts/sync_issues.py` for the mapping; T3 falls back to the PO until the invite is accepted.
 Read [AGENTS.md](AGENTS.md) and [AGENT_RULES.md](AGENT_RULES.md) before contributing.
 
 1. Work on an issue-linked feature branch; never push directly to `main`.

@@ -8,8 +8,7 @@ the issue tracker match: it creates missing issues, updates drifted titles/bodie
     python3 scripts/sync_issues.py              # dry run: print the diff, change nothing
     python3 scripts/sync_issues.py --apply      # create/update issues (needs: gh auth login)
 
-Assignees: all issues currently remain with the product owner by his instruction.
-LANE_OWNERS records intended contributors only; adding a handle never reassigns work.
+Assignees: lane owners (all contributors now have access; Vaishnavi invite pending falls back to PO).
 """
 from __future__ import annotations
 
@@ -25,17 +24,14 @@ TASKS = ROOT / "docs/tasks.json"
 REPO = "shaahid-ahmed/ghost-ships"
 OWNER_HANDLE = "shaahid-ahmed"
 
-# Lane -> GitHub handle. Unknown handles fall back to the product owner (reassign later).
-# Product-owner decision (2026-11-18): hold every issue on the PO until kickoff, then hand
-# out lanes. The intended lane owners stay recorded in AGENTS.md and in LANE_OWNERS below.
-ASSIGNEES = {lane: OWNER_HANDLE for lane in ("T1", "T2", "T3", "T4", "T5")}
-LANE_OWNERS = {           # intended owners, applied when the PO reassigns
-    "T1": "AleenaBoscoK",  # Aleena
-    "T2": "vidnyu",        # Vidyarth
-    "T3": "vrathod07",     # Vaishnavi (invite pending)
-    "T4": OWNER_HANDLE,    # Shaahid (integration)
-    "T5": "seshxnk14",     # Seshank — intended lane; assignments remain with PO
+ASSIGNEES = {
+    "T1": "AleenaBoscoK",  # Aleena — Q1 gaps
+    "T2": "vidnyu",        # Vidyarth — Q2 meetings + UI
+    "T3": "vrathod07",     # Vaishnavi — Q3 identities (invite pending; fallback to PO)
+    "T4": OWNER_HANDLE,    # Shaahid — integration + cross-cutting
+    "T5": "seshxnk14",     # Seshank — Q5 trust + scale
 }
+LANE_OWNERS = ASSIGNEES  # single source of lane ownership; see AGENTS.md
 LABELS = {
     "task": "0366d6",
     "role:T1": "1d76db", "role:T2": "0e8a16", "role:T3": "5319e7",

@@ -38,10 +38,7 @@ and the GitHub issues are **renders** of it. Therefore:
 | Vaishnavi Rathod | @vrathod07 | contributor | provisional: T3 (Q3 identities) |
 | Seshank Mahadev | @seshxnk14 | contributor | provisional: T5 (Q5 trust + scale) |
 
-Lane assignments are **provisional** until GS-00 kickoff. **Right now every issue is held by
-the product owner** by his decision; the lane column above is the intended hand-out, mirrored
-in `LANE_OWNERS` in `scripts/sync_issues.py`. Only the product owner changes assignment; an
-agent never reassigns work it was not asked to reassign.
+Lane assignments were **activated 2026-11-19** after all handles joined and GS-01/02 completed. Issues are now assigned to their lane owners via `scripts/sync_issues.py` (`ASSIGNEES`). Vaishnavi (@vrathod07) invite is still pending, so T3 issues temporarily fall back to the PO with a warning until acceptance. Only the product owner changes assignment; an agent never reassigns work it was not asked to reassign.
 
 ## Working agreement for agents
 
