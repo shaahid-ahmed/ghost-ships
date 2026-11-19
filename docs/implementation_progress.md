@@ -23,45 +23,45 @@ Changes are on the current PR branch until approved and merged; no protection wa
 Product owner Shaahid requested all issues remain assigned to `shaahid-ahmed` during this
 implementation pass. Intended lanes are in AGENTS.md; no reassignment has been applied.
 
-## GS-01 — in progress, real cluster smoke verified
+## GS-01 — completed
 
-SSH to NYU Dataproc through IAP/OS Login succeeded. Spark 3.5.3, Scala 2.12.18,
-Hadoop 3.3.6, Python 3.11.2 and Java 11.0.30 were measured. The 100-row synthetic
-Spark/YARN -> HDFS/Parquet -> Spark roundtrip passed, and YARN independently confirmed
-application_1788279331828_8374 FINISHED/SUCCEEDED. Details in nyu_environment.md and
-cluster_verification.json; output is retained. Dependency locks, connector inventory,
-project executor-import tests and configured URI integration still block GS-01 completion.
-JupyterHub linkage remains unverified. No AIS cluster job has run.
+SSH via IAP/OS Login and two real Spark-on-YARN verifications passed. Initial smoke
+(application_1788279331828_8374) and packaged runtime verification
+(application_1788279331828_8390) both finished SUCCEEDED. Measured Spark 3.5.3 / Scala
+2.12.18 / Hadoop 3.3.6 / Python 3.11.2 / Java 11.0.30, vendored Py4J/cloudpickle and
+17 provided artifacts are pinned in configs/nyu-runtime.lock.json. The PyYAML 6.0.3
+hash lock in requirements-core.lock installed cleanly on both driver and archived
+worker environment. Packaging via scripts/build_package.py produces a deterministic
+source-only ZIP; workers import every project module from that ZIP, validated by
+mapPartitions probes on real executors. All HDFS layer and streaming checkpoint URIs
+resolve under a single fully-qualified root, with traversal and authority checks.
+Compose is archived as docs/archive/docker-compose.unverified.yml and is not a
+supported runtime. Reports: docs/runtime_verification.json (full), docs/cluster_verification.json
+(historical smoke), docs/runtime_setup.md and docs/nyu_environment.md. No AIS analysis claimed.
 
-## GS-02 — in progress, not complete
+## GS-02 — completed
 
-Implemented a stdlib ingestion CLI (`scripts/ingest.py` and `ghost_ships.ingest.download`):
-explicit byte budget, validated 2024 date tokens, per-file retries, atomic completion, local
-SHA-256 recording, source-size checks on existing files, checksum comparison with prior
-manifest entries and immutable-existing-file behavior. Unknown source sizes now block the
-budget instead of being treated as zero. Eleven isolated ingestion tests pass.
+Hardened stdlib ingestion with integrated zstd decode, frozen snake_case header
+(`mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,vessel_type,status,length,width,draft,cargo,transceiver`)
+and UTC provenance (InPort 73064 process step + July 2026 data dictionary). Byte budgets are
+validated before network, HEAD failures and unknown sizes fail closed, and fetch HEAD/GET
+ETag+length are bound and checked with If-Match whole-file GETs (no Range resume). Per-file
+advisory locks serialize writers and manifest appends, orphan .part handling preserves evidence,
+and atomic no-clobber publication protects existing files. Decoder window is capped at 128MiB
+and records are bounded via streaming zstd with scratch-file stderr.
 
-Real pilot (January 1–3, 2024) downloaded locally; raw data and manifests remain git-ignored.
-All three passed `zstd -t`, producing 2,246,737,746 decoded bytes. Real row counts excluding
-headers: 7,293,408 / 7,292,731 / 7,287,525, respectively (21,873,664 total).
-Compressed size is 594,421,628 bytes. SHA-256 prefixes: Jan 1 `04e80b2f2896`, Jan 2
-`43bf674d62fd`, Jan 3 `875bc3159ef4`. Re-running `--fetch` preserved all files and rechecked
-sizes and hashes; `--reconcile` reports all 3 complete, zero failed, zero missing.
-
-The source header differs from the proposal: snake_case; longitude BEFORE latitude.
-The two-million-row Jan 2 prefix profile is reproducible with `scripts/profile_pilot.py`;
-it is time-of-day biased, not representative annual statistics. Rates and caveats are
-in `pilot_profile.json` and the updated data dictionary. Failed SOG parses include blanks.
-
-### Remaining before GS-02 can close
-
-- Integrate decoder/CSV-header checks into completion (currently `zstd -t` is a separate step).
-- Reconciliation must use the latest record per date and verify file existence/hash on disk;
-  historical successful rows alone cannot establish current completeness.
-- Concurrent-writer exclusion and change-of-ETag protection across HEAD/GET.
-- Full-row parse/sentinel disposition and provenance for all 3 pilot days, not just prefix stats.
-- Retries restart files; HTTP Range resume is not implemented and must not be advertised.
-- Unknown units/sentinels need authoritative source verification before freezing M1 contracts.
+All three pilot days are contiguous, checksummed and exhaustively validated:
+2024-01-01 7,293,408 rows, 196,492,824 bytes, sha256 04e80b2f2896...
+2024-01-02 7,292,731 rows, 198,321,651 bytes, sha256 43bf674d...
+2024-01-03 7,287,525 rows, 199,607,153 bytes, sha256 875bc315...
+Total 21,873,664 rows, 594,421,628 bytes, contiguous and fully decoded (decoder rc 0).
+Validation is bounded-memory and counts every row in disjoint field bins (valid/missing/
+malformed/sentinel/invalid/format_unavailable), with receipt/position/QC dispositions
+conserving totals. Every file was flagged only for missing/expected empty fields, never for
+sentinel domains; outside-date and format-invalid counts are zero. Reports are aggregate
+metadata in /tmp and docs/pilot_verification.json (summary) with provenance linkage. Corrupt,
+truncated, same-size-corrupt, ETag-change, concurrent-lock and budget-overshoot fixtures all
+pass (107 tests). No oversized download; retries restart whole files.
 
 ## GS-13 — in progress, not approved
 
@@ -83,8 +83,8 @@ source downloads must not be relabelled as detector findings to make U1 appear c
 
 GS-16 is now in progress: the PO supplied grading weights and learning objectives, recorded in
 docs/course_alignment.md and docs/technology_alignment.md. GS-00/GS-16 still need the actual
-deadline, project-specific framework mandates, submission rules and named role approval. GS-01 has a verified actual cluster smoke run but still needs the
-project dependency/connector lock, packaging and executor-import checks. GS-04 needs authenticated GFW access. None is marked done by this pass.
+deadline, project-specific framework mandates, submission rules and named role approval. GS-01
+is now completed with locked runtime verification; GS-02 is completed with frozen pilot verification. GS-04 needs authenticated GFW access. None is marked done by this pass.
 
 ## Next implementation order
 

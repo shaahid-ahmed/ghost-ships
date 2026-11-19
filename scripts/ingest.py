@@ -5,9 +5,10 @@
     python3 scripts/ingest.py --fetch 2024-01-01 2024-01-03 --budget-gib 1.5
     python3 scripts/ingest.py --reconcile 2024-01-01 2024-01-02 2024-01-03
 
-Raw files are immutable: an existing file is never re-fetched or overwritten. Nothing is
-marked complete without a byte-count match and a recorded SHA-256. The byte budget is a
-deliberate guard — raising it to pull the full year needs the capacity gate (GS-13) first.
+Raw files are immutable: an existing file is never re-fetched or overwritten. Completion
+requires matching HEAD/GET length and strong ETag, full zstd decode, frozen CSV header/row
+width validation, and SHA-256. Retries restart whole files (no HTTP Range resume). The byte
+budget is deliberate: raising it for the full year needs the capacity gate (GS-13) first.
 """
 from __future__ import annotations
 
@@ -43,18 +44,17 @@ def main(argv=None) -> int:
         return 0
 
     if args.fetch:
-        dl.plan(args.fetch, args.budget_gib)       # refuses before any byte is written
+        planned = dl.plan(args.fetch, args.budget_gib)  # refuses before writing source bytes
         failures = 0
         for date in args.fetch:
-            rec = dl.fetch_one(date, raw)
-            dl.append_manifest(manifest, rec)
+            rec = dl.fetch_one(date, raw, expected_meta=planned["metadata"][date])
             print(f"{rec.status:18} {date}  {rec.local_bytes or 0:>12,} B  "
                   f"sha256={(rec.sha256 or '')[:12]}  {rec.error or ''}")
             failures += rec.status == "failed"
         return 1 if failures else 0
 
     if args.reconcile:
-        rep = dl.reconcile(args.reconcile, dl.read_manifest(manifest))
+        rep = dl.reconcile(args.reconcile, dl.read_manifest(manifest), raw_dir=raw)
         print(json.dumps(rep, indent=2))
         return 0 if rep["is_complete"] else 1
 

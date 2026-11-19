@@ -55,7 +55,9 @@ class TestUnavailableInterfaces(unittest.TestCase):
         self.assertIn("not implemented", result.stderr.lower())
 
     def test_compose_is_not_presented_as_a_default_runtime(self):
-        text = (ROOT / "docker-compose.yml").read_text()
+        self.assertFalse((ROOT / 'docker-compose.yml').exists(),
+                         'unverified Compose must not be a root runtime entrypoint')
+        text = (ROOT / 'docs/archive/docker-compose.unverified.yml').read_text()
         self.assertEqual(text.count('profiles: ["unverified"]'), 3)
         self.assertNotIn('"8888:8888"', text)
         self.assertIn('127.0.0.1:27017:27017', text)

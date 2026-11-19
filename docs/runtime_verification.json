@@ -1,0 +1,150 @@
+{
+  "status": "passed",
+  "scope": "synthetic runtime and packaging verification only",
+  "application_id": "application_1788279331828_8390",
+  "spark_master": "yarn",
+  "driver_host": "nyu-dataproc-m",
+  "versions": {
+    "python": "3.11.2",
+    "spark": "3.5.3",
+    "hadoop": "3.3.6",
+    "java": "11.0.30",
+    "scala": "2.12.18",
+    "py4j": "0.10.9.7",
+    "pyspark_cloudpickle": "2.2.1"
+  },
+  "provided_artifact_sha256": {
+    "/usr/lib/spark/jars/avro-1.11.4.jar": "eeba11b77070b9aa6337d886fdf778f6695f6c4c3dcfd2a02389925c885079fa",
+    "/usr/lib/spark/jars/avro-ipc-1.11.4.jar": "95fb8e9254e02b6093642f70187f412a3d75abc41aa80a4e7eda83cd694c9197",
+    "/usr/lib/spark/jars/avro-mapred-1.11.4.jar": "9da2f2ef253691a5374800615919a57ebcf2d63b5220f6cb9bf020cfd6d3605e",
+    "/usr/lib/spark/jars/hadoop-client-api-3.3.6.jar": "0687063bda90a94474bfb5102c49ec1f12189b7c6a8cd847310027fac1a9a74e",
+    "/usr/lib/spark/jars/hadoop-client-runtime-3.3.6.jar": "9ece60798d6bff864a8975b53c27a26a215f6cb8f4ceac0ba6a589178b6c57a3",
+    "/usr/lib/spark/jars/parquet-column-1.13.1-dataproc-1.0.8.jar": "f61f933dbb8342ed7bfc00220c91633ca094f96ea4cacd67714c2d610b4e8331",
+    "/usr/lib/spark/jars/parquet-common-1.13.1-dataproc-1.0.8.jar": "259494607e299bd7fd3dd1f0ca28ed6140c85ea0c9776ee54772309f4afdcb93",
+    "/usr/lib/spark/jars/parquet-encoding-1.13.1-dataproc-1.0.8.jar": "01be8316a22ea9ce1b50b5a761f1f7a6c5871b2cbf4a6fa1e21c8a54a6af59e4",
+    "/usr/lib/spark/jars/parquet-format-structures-1.13.1-dataproc-1.0.8.jar": "31599a519efba7c5f8be47854ae59bc555e64a5d69aa69bee94c85e12576a769",
+    "/usr/lib/spark/jars/parquet-hadoop-1.13.1-dataproc-1.0.8.jar": "adc172d0f0286a0cca5e0f03f27b4b94f0d17e5e6aee317b962a4182be90d09d",
+    "/usr/lib/spark/jars/parquet-jackson-1.13.1-dataproc-1.0.8.jar": "2cbc99cc785aecd9e2766a3cbd6d9a407738053cf14899bbf0cd700a0e2af3d4",
+    "/usr/lib/spark/jars/scala-library-2.12.18.jar": "e51e6636c003359e106bea4ad99def70e613c290190c8c84f10f9560dd5b00ae",
+    "/usr/lib/spark/jars/spark-core_2.12-3.5.3.jar": "6d6f6f147233da3e91d39dc03d31fd08e51574d051c79b45bddd9f775d05be65",
+    "/usr/lib/spark/jars/spark-sql_2.12-3.5.3.jar": "d838127a9d871da3a3ff4ffcaeee00d0fd2933c1a2d5ca22bcb397975cfe9389",
+    "/usr/lib/spark/python/lib/py4j-0.10.9.7-src.zip": "ecbc5aeafb285aeec0f00c9f479c2e795a21328498eb7b63f57a12144029fc07",
+    "/usr/lib/spark/python/lib/pyspark.zip": "31b4db84db69d0e7b8a67229793868da5c5869f6dd624f92c40b8fafa5ada4dd",
+    "/usr/local/share/google/dataproc/lib/gcs-connector-3.1.16.jar": "3b4a70cd657523af7ab045858e80930a3c6d53f38408ee06d49c848b5d8f3040"
+  },
+  "application_dependency": {
+    "PyYAML": "6.0.3"
+  },
+  "driver_python": "/home/sn4272_nyu_edu/ghost-ships-runtime-gs01/environment/bin/python",
+  "workers": [
+    {
+      "host": "nyu-dataproc-w-0",
+      "python": "3.11.2",
+      "python_executable": "/hadoop/yarn/nm-local-dir/usercache/sn4272_nyu_edu/appcache/application_1788279331828_8390/container_e02_1788279331828_8390_01_000001/environment/bin/python",
+      "yaml": "6.0.3",
+      "yaml_path": "/hadoop/yarn/nm-local-dir/usercache/sn4272_nyu_edu/appcache/application_1788279331828_8390/container_e02_1788279331828_8390_01_000001/environment/lib/python3.11/site-packages/yaml/__init__.py",
+      "modules": {
+        "ghost_ships.benchmark": "./ghost_ships.zip/ghost_ships/benchmark/__init__.py",
+        "ghost_ships.benchmark.run": "./ghost_ships.zip/ghost_ships/benchmark/run.py",
+        "ghost_ships.common": "./ghost_ships.zip/ghost_ships/common/__init__.py",
+        "ghost_ships.common.geo": "./ghost_ships.zip/ghost_ships/common/geo.py",
+        "ghost_ships.common.io": "./ghost_ships.zip/ghost_ships/common/io.py",
+        "ghost_ships.common.runtime": "./ghost_ships.zip/ghost_ships/common/runtime.py",
+        "ghost_ships.common.spark": "./ghost_ships.zip/ghost_ships/common/spark.py",
+        "ghost_ships.detectors": "./ghost_ships.zip/ghost_ships/detectors/__init__.py",
+        "ghost_ships.detectors.dark_gaps": "./ghost_ships.zip/ghost_ships/detectors/dark_gaps.py",
+        "ghost_ships.detectors.encounters": "./ghost_ships.zip/ghost_ships/detectors/encounters.py",
+        "ghost_ships.detectors.scoring": "./ghost_ships.zip/ghost_ships/detectors/scoring.py",
+        "ghost_ships.detectors.spoofing": "./ghost_ships.zip/ghost_ships/detectors/spoofing.py",
+        "ghost_ships.ingest": "./ghost_ships.zip/ghost_ships/ingest/__init__.py",
+        "ghost_ships.ingest.download": "./ghost_ships.zip/ghost_ships/ingest/download.py",
+        "ghost_ships.validation": "./ghost_ships.zip/ghost_ships/validation/__init__.py",
+        "ghost_ships.validation.gfw": "./ghost_ships.zip/ghost_ships/validation/gfw.py"
+      },
+      "paths": {
+        "raw": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/raw",
+        "bronze": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/bronze",
+        "silver": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/silver",
+        "gold": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/gold",
+        "reference": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/reference",
+        "checkpoints": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints",
+        "stream_checkpoint": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints/live"
+      },
+      "package_sha256": "471157a7db107c37addaf98706db515e0c42abfcc4d31fffc04baef6fa4b2848",
+      "partition": 0
+    },
+    {
+      "host": "nyu-dataproc-w-0",
+      "python": "3.11.2",
+      "python_executable": "/hadoop/yarn/nm-local-dir/usercache/sn4272_nyu_edu/appcache/application_1788279331828_8390/container_e02_1788279331828_8390_01_000001/environment/bin/python",
+      "yaml": "6.0.3",
+      "yaml_path": "/hadoop/yarn/nm-local-dir/usercache/sn4272_nyu_edu/appcache/application_1788279331828_8390/container_e02_1788279331828_8390_01_000001/environment/lib/python3.11/site-packages/yaml/__init__.py",
+      "modules": {
+        "ghost_ships.benchmark": "./ghost_ships.zip/ghost_ships/benchmark/__init__.py",
+        "ghost_ships.benchmark.run": "./ghost_ships.zip/ghost_ships/benchmark/run.py",
+        "ghost_ships.common": "./ghost_ships.zip/ghost_ships/common/__init__.py",
+        "ghost_ships.common.geo": "./ghost_ships.zip/ghost_ships/common/geo.py",
+        "ghost_ships.common.io": "./ghost_ships.zip/ghost_ships/common/io.py",
+        "ghost_ships.common.runtime": "./ghost_ships.zip/ghost_ships/common/runtime.py",
+        "ghost_ships.common.spark": "./ghost_ships.zip/ghost_ships/common/spark.py",
+        "ghost_ships.detectors": "./ghost_ships.zip/ghost_ships/detectors/__init__.py",
+        "ghost_ships.detectors.dark_gaps": "./ghost_ships.zip/ghost_ships/detectors/dark_gaps.py",
+        "ghost_ships.detectors.encounters": "./ghost_ships.zip/ghost_ships/detectors/encounters.py",
+        "ghost_ships.detectors.scoring": "./ghost_ships.zip/ghost_ships/detectors/scoring.py",
+        "ghost_ships.detectors.spoofing": "./ghost_ships.zip/ghost_ships/detectors/spoofing.py",
+        "ghost_ships.ingest": "./ghost_ships.zip/ghost_ships/ingest/__init__.py",
+        "ghost_ships.ingest.download": "./ghost_ships.zip/ghost_ships/ingest/download.py",
+        "ghost_ships.validation": "./ghost_ships.zip/ghost_ships/validation/__init__.py",
+        "ghost_ships.validation.gfw": "./ghost_ships.zip/ghost_ships/validation/gfw.py"
+      },
+      "paths": {
+        "raw": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/raw",
+        "bronze": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/bronze",
+        "silver": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/silver",
+        "gold": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/gold",
+        "reference": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/reference",
+        "checkpoints": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints",
+        "stream_checkpoint": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints/live"
+      },
+      "package_sha256": "471157a7db107c37addaf98706db515e0c42abfcc4d31fffc04baef6fa4b2848",
+      "partition": 1
+    }
+  ],
+  "resolved_paths": {
+    "raw": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/raw",
+    "bronze": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/bronze",
+    "silver": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/silver",
+    "gold": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/gold",
+    "reference": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/reference",
+    "checkpoints": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints",
+    "stream_checkpoint": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/smoke/gs01-20261119T040941Z/checkpoints/live"
+  },
+  "batch_rows": 100,
+  "stream_rows": 100,
+  "sum_id": 4950,
+  "checkpoint_metadata_verified": true,
+  "package_sha256": "471157a7db107c37addaf98706db515e0c42abfcc4d31fffc04baef6fa4b2848",
+  "runtime_lock_sha256": "ab4df323963cd877e750a0e863581be8fdc4755c6dc10b356073386ed1d5455c",
+  "yarn_final_state": "SUCCEEDED",
+  "yarn_state": "FINISHED",
+  "verified_at_utc": "2026-11-19T04:16:25.092183+00:00",
+  "environment_archive_sha256": "9c28552e435a878f03e5fb59ba166d260b5a82448644c479c6f2fd366a2f0941",
+  "requirements_core_sha256": "af25217d7187c199de4a16164c04a29dfc82e705502861af468fb88634de580e",
+  "zstd_version_output": [
+    "*** Zstandard CLI (64-bit) v1.5.4, by Yann Collet ***"
+  ],
+  "negative_controls": [
+    {
+      "case": "missing --py-files",
+      "result": "ModuleNotFoundError; expected failure"
+    },
+    {
+      "case": "client driver using executor-only SparkFiles path",
+      "result": "FileNotFoundError; driver config now explicit local paths"
+    },
+    {
+      "case": "authority-less HDFS stream sink",
+      "result": "IllegalArgumentException; NYU verification now requires fully qualified hdfs://NAMENODE/user/... root"
+    }
+  ]
+}

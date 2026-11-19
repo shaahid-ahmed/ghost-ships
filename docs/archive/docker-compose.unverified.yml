@@ -1,4 +1,5 @@
-# UNVERIFIED design example: not a working local stack. GS-01 owns validation.
+# ARCHIVED DESIGN ONLY: excluded from the selected, verified NYU runtime.
+# Not a supported Compose/Kafka/Mongo execution path. Re-enabling requires a new gate.
 # Kafka listeners/connectors and container dependencies still need implementation.
 # No services start by default. Do not use this profile as a verified quickstart.
 name: ghost-ships
