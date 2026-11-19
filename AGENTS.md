@@ -33,12 +33,12 @@ and the GitHub issues are **renders** of it. Therefore:
 | Person | GitHub | Role | Lane |
 |---|---|---|---|
 | Shaahid Ahmed Nadeem | @shaahid-ahmed | **Product owner** — assigns and reassigns all issues, final call on scope | integration / any |
-| Aleena Bosco Kurumthottam | @AleenaBoscoK | contributor | provisional: T1 (Q1 gaps) |
-| Vidyarth Venkateswaran | @vidnyu | contributor | provisional: T2 (Q2 meetings) |
-| Vaishnavi Rathod | @vrathod07 | contributor | provisional: T3 (Q3 identities) |
-| Seshank Mahadev | @seshxnk14 | contributor | provisional: T5 (Q5 trust + scale) |
+| Aleena Bosco Kurumthottam | @AleenaBoscoK | contributor | T1 (Q1 gaps, refs, full-year) |
+| Vidyarth Venkateswaran | @vidnyu | contributor | T2 (Q2 meetings + UI) |
+| Vaishnavi Rathod | @vrathod07 | contributor | T3 (Q3 identities, GFW, report) |
+| Seshank Mahadev | @seshxnk14 | contributor | T5 (Q5 trust + scale: evaluation, bench) |
 
-Lane assignments were **activated 2026-11-19** after all handles joined and GS-01/02 completed. Issues are now assigned to their lane owners via `scripts/sync_issues.py` (`ASSIGNEES`). Vaishnavi (@vrathod07) invite is still pending, so T3 issues temporarily fall back to the PO with a warning until acceptance. Only the product owner changes assignment; an agent never reassigns work it was not asked to reassign.
+Lane assignments were **activated 2026-11-19** after all handles joined and GS-01/02 completed. Issues are now assigned to their lane owners via `scripts/sync_issues.py` (`ASSIGNEES`). Vaishnavi (@vrathod07) is now a collaborator. Only the product owner changes assignment; an agent never reassigns work it was not asked to reassign.
 
 ## Working agreement for agents
 
