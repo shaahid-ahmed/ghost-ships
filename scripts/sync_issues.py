@@ -29,7 +29,7 @@ OWNER_HANDLE = "shaahid-ahmed"
 ASSIGNEES = {
     "T1": "AleenaBoscoK",   # Aleena — provisional lane
     "T2": "vidnyu",         # Vidyarth — provisional lane
-    "T3": OWNER_HANDLE,     # Vaishnavi — handle TBD
+    "T3": "vrathod07",      # Vaishnavi — provisional lane
     "T4": OWNER_HANDLE,     # Shaahid (integration)
     "T5": OWNER_HANDLE,     # Seshank — handle TBD
 }
@@ -104,6 +104,9 @@ def remote_issues() -> list[dict] | None:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--apply", action="store_true", help="write changes to GitHub")
+    ap.add_argument("--reassign", action="store_true",
+                    help="also reconcile assignees to ASSIGNEES (the product owner normally "
+                         "owns assignment, so drift is only reported unless this is set)")
     args = ap.parse_args(argv)
 
     tasks = json.loads(TASKS.read_text())
@@ -136,6 +139,9 @@ def main(argv=None) -> int:
             drift.append("body")
         if {l["name"] for l in issue["labels"]} != set(spec["labels"]):
             drift.append("labels")
+        current = {a["login"] for a in issue.get("assignees", [])}
+        if current != {spec["assignee"]}:
+            drift.append(f"assignee({','.join(sorted(current)) or 'none'}->{spec['assignee']})")
         if drift:
             updates.append((gs, spec, issue, drift))
     managed = set(want)
@@ -166,14 +172,23 @@ def main(argv=None) -> int:
         res = gh(*cmd, check=False)
         print(("created " + res.stdout.strip()) if res.returncode == 0
               else f"FAILED {gs}: {res.stderr.strip()}")
-    for gs, spec, issue, _drift in updates:
+    for gs, spec, issue, drift in updates:
         cmd = ["issue", "edit", str(issue["number"]), "--repo", REPO,
                "--title", spec["title"], "--body", spec["body"]]
         for label in spec["labels"]:
             cmd += ["--add-label", label]
+        assignee_drift = [d for d in drift if d.startswith("assignee")]
+        if assignee_drift and args.reassign:
+            cmd += ["--add-assignee", spec["assignee"]]
+            for login in {a["login"] for a in issue.get("assignees", [])} - {spec["assignee"]}:
+                cmd += ["--remove-assignee", login]
         res = gh(*cmd, check=False)
-        print((f"updated #{issue['number']}") if res.returncode == 0
-              else f"FAILED #{issue['number']}: {res.stderr.strip()}")
+        if res.returncode == 0:
+            print(f"updated #{issue['number']} ({', '.join(drift)})")
+        else:
+            print(f"FAILED #{issue['number']}: {res.stderr.strip()}")
+        if assignee_drift and not args.reassign:
+            print(f"  note: assignee left as-is; re-run with --reassign to apply {spec['assignee']}")
     return 0
 
 
