@@ -22,7 +22,7 @@ if [ -z "$BASE" ]; then
     BASE=$(python3 -c "import yaml; print(yaml.safe_load(open('configs/config.yaml')).get('data_root',''))" 2>/dev/null || true)
   fi
 fi
-if [ -z "$BASE" ] || [[ "$BASE" != hdfs://* ]] || [[ "$BASE" == *"?"* ]] || [[ "$BASE" == *"#"* ]]; then
+if [ -z "$BASE" ] || ! [[ "$BASE" =~ ^hdfs://[^/]+/ ]] || [[ "$BASE" == *"?"* ]] || [[ "$BASE" == *"#"* ]]; then
   printf '%s\n' 'HDFS_BASE must be a fully-qualified hdfs://NAMENODE/... URI (e.g. hdfs://nyu-dataproc-m/user/USER/ghost-ships). Set HDFS_BASE or data_root in configs/config.yaml.' >&2
   exit 2
 fi

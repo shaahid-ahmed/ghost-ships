@@ -78,6 +78,12 @@ class TestUnavailableInterfaces(unittest.TestCase):
                                     cwd=tmp, env=env, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("hdfs://", result.stderr)
+            # Authority-less URI must also fail closed (e.g. hdfs:///ghost-ships)
+            env2 = dict(env, HDFS_BASE="hdfs:///ghost-ships")
+            result2 = subprocess.run(["bash", str(ROOT / "scripts/setup_hdfs.sh"), "--sample"],
+                                     cwd=tmp, env=env2, capture_output=True, text=True)
+            self.assertNotEqual(result2.returncode, 0)
+            self.assertIn("hdfs://", result2.stderr)
 
     def test_sample_stub_cannot_report_success(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -59,7 +59,7 @@
       "GS-03"
     ],
     "status": "planned",
-    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures."
+    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design."
   },
   {
     "id": "GS-06",
