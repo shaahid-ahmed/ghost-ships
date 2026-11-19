@@ -21,9 +21,20 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/check_readme_update.py --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA"
+      - name: Hash-locked core dependency
+        run: |
+          python3 -m pip install -r requirements.txt
+          python3 -m pip check
+      - name: zstd integration prerequisite
+        run: |
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          zstd --version
       - name: Pure Python tests and document contracts
         run: make test
       - name: Python and shell syntax
         run: |
           python3 -m compileall -q src scripts jobs dashboard tests
-          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh
+          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh scripts/prepare_nyu_runtime.sh

@@ -1,0 +1,42 @@
+{
+  "lock_schema_version": 1,
+  "profile": "nyu-core-files",
+  "python": "3.11.2",
+  "java": "11.0.30",
+  "spark": "3.5.3",
+  "hadoop": "3.3.6",
+  "scala": "2.12.18",
+  "py4j": "0.10.9.7",
+  "pyspark_cloudpickle": "2.2.1",
+  "application_dependencies": {
+    "PyYAML": "6.0.3"
+  },
+  "provided_artifact_sha256": {
+    "/usr/lib/spark/jars/avro-1.11.4.jar": "eeba11b77070b9aa6337d886fdf778f6695f6c4c3dcfd2a02389925c885079fa",
+    "/usr/lib/spark/jars/avro-ipc-1.11.4.jar": "95fb8e9254e02b6093642f70187f412a3d75abc41aa80a4e7eda83cd694c9197",
+    "/usr/lib/spark/jars/avro-mapred-1.11.4.jar": "9da2f2ef253691a5374800615919a57ebcf2d63b5220f6cb9bf020cfd6d3605e",
+    "/usr/lib/spark/jars/hadoop-client-api-3.3.6.jar": "0687063bda90a94474bfb5102c49ec1f12189b7c6a8cd847310027fac1a9a74e",
+    "/usr/lib/spark/jars/hadoop-client-runtime-3.3.6.jar": "9ece60798d6bff864a8975b53c27a26a215f6cb8f4ceac0ba6a589178b6c57a3",
+    "/usr/lib/spark/jars/parquet-column-1.13.1-dataproc-1.0.8.jar": "f61f933dbb8342ed7bfc00220c91633ca094f96ea4cacd67714c2d610b4e8331",
+    "/usr/lib/spark/jars/parquet-common-1.13.1-dataproc-1.0.8.jar": "259494607e299bd7fd3dd1f0ca28ed6140c85ea0c9776ee54772309f4afdcb93",
+    "/usr/lib/spark/jars/parquet-encoding-1.13.1-dataproc-1.0.8.jar": "01be8316a22ea9ce1b50b5a761f1f7a6c5871b2cbf4a6fa1e21c8a54a6af59e4",
+    "/usr/lib/spark/jars/parquet-format-structures-1.13.1-dataproc-1.0.8.jar": "31599a519efba7c5f8be47854ae59bc555e64a5d69aa69bee94c85e12576a769",
+    "/usr/lib/spark/jars/parquet-hadoop-1.13.1-dataproc-1.0.8.jar": "adc172d0f0286a0cca5e0f03f27b4b94f0d17e5e6aee317b962a4182be90d09d",
+    "/usr/lib/spark/jars/parquet-jackson-1.13.1-dataproc-1.0.8.jar": "2cbc99cc785aecd9e2766a3cbd6d9a407738053cf14899bbf0cd700a0e2af3d4",
+    "/usr/lib/spark/jars/scala-library-2.12.18.jar": "e51e6636c003359e106bea4ad99def70e613c290190c8c84f10f9560dd5b00ae",
+    "/usr/lib/spark/jars/spark-core_2.12-3.5.3.jar": "6d6f6f147233da3e91d39dc03d31fd08e51574d051c79b45bddd9f775d05be65",
+    "/usr/lib/spark/jars/spark-sql_2.12-3.5.3.jar": "d838127a9d871da3a3ff4ffcaeee00d0fd2933c1a2d5ca22bcb397975cfe9389",
+    "/usr/lib/spark/python/lib/py4j-0.10.9.7-src.zip": "ecbc5aeafb285aeec0f00c9f479c2e795a21328498eb7b63f57a12144029fc07",
+    "/usr/lib/spark/python/lib/pyspark.zip": "31b4db84db69d0e7b8a67229793868da5c5869f6dd624f92c40b8fafa5ada4dd",
+    "/usr/local/share/google/dataproc/lib/gcs-connector-3.1.16.jar": "3b4a70cd657523af7ab045858e80930a3c6d53f38408ee06d49c848b5d8f3040"
+  },
+  "selected_runtime": {
+    "spark_master": "yarn",
+    "storage": "hdfs",
+    "replay_source": "files",
+    "kafka_enabled": false,
+    "mongo_enabled": false,
+    "compose_supported": false
+  },
+  "note": "Cluster-supplied Spark/Hadoop must not be pip-overwritten. Application requirements are hash-locked separately; optional future extras are outside this selected runtime."
+}

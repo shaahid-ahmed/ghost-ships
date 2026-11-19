@@ -1,0 +1,680 @@
+{
+  "budget_bytes": 1073741824,
+  "contiguous": true,
+  "counts_complete": true,
+  "dates": [
+    "2024-01-01",
+    "2024-01-02",
+    "2024-01-03"
+  ],
+  "files": [
+    {
+      "date": "2024-01-01",
+      "decoder": "zstd",
+      "decoder_error": null,
+      "decoder_returncode": 0,
+      "fields": {
+        "base_date_time": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7293408
+        },
+        "call_sign": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 821053,
+          "sentinel": 0,
+          "valid": 6472355
+        },
+        "cargo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2226088,
+          "sentinel": 0,
+          "valid": 5067320
+        },
+        "cog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 1210318,
+          "sentinel": 0,
+          "valid": 6083090
+        },
+        "draft": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 3058798,
+          "sentinel": 0,
+          "valid": 4234610
+        },
+        "heading": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 3825775,
+          "sentinel": 0,
+          "valid": 3467633
+        },
+        "imo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 4319862,
+          "sentinel": 0,
+          "valid": 2973546
+        },
+        "latitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7293408
+        },
+        "length": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 140633,
+          "sentinel": 0,
+          "valid": 7152775
+        },
+        "longitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7293408
+        },
+        "mmsi": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7293408
+        },
+        "sog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 16633,
+          "sentinel": 0,
+          "valid": 7276775
+        },
+        "status": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2443703,
+          "sentinel": 0,
+          "valid": 4849705
+        },
+        "transceiver": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7293408
+        },
+        "vessel_name": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 6942,
+          "sentinel": 0,
+          "valid": 7286466
+        },
+        "vessel_type": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 38105,
+          "sentinel": 0,
+          "valid": 7255303
+        },
+        "width": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 216376,
+          "sentinel": 0,
+          "valid": 7077032
+        }
+      },
+      "format_valid": true,
+      "header": [
+        "mmsi",
+        "base_date_time",
+        "longitude",
+        "latitude",
+        "sog",
+        "cog",
+        "heading",
+        "vessel_name",
+        "imo",
+        "call_sign",
+        "vessel_type",
+        "status",
+        "length",
+        "width",
+        "draft",
+        "cargo",
+        "transceiver"
+      ],
+      "local_bytes": 196492824,
+      "parser_version": "ghost-ships-csv-v1",
+      "path": "data/raw/ais-2024-01-01.csv.zst",
+      "position_disposition": {
+        "no_receipt": 0,
+        "unusable": 0,
+        "usable": 7293408
+      },
+      "qc_disposition": {
+        "flagged": 5517624,
+        "no_flags": 1775784
+      },
+      "receipt_disposition": {
+        "unusable": 0,
+        "usable": 7293408
+      },
+      "row_count": 7293408,
+      "row_disposition": {
+        "format_invalid": 0,
+        "parsed": 7293408
+      },
+      "scan_complete": true,
+      "schema_version": "noaa-ais-2024-snake-case-v1",
+      "sentinel_policy": {
+        "blank": "only the exact empty CSV value is missing; whitespace is not repaired",
+        "code_domains": "2018\u20132024 mapping unconfirmed; no 2025+ code-table filters applied",
+        "interpretation": "candidate AIS patterns; NOAA 2024 source mapping unconfirmed; flags only",
+        "values": {
+          "cog": 360.0,
+          "heading": 511.0,
+          "latitude": 91.0,
+          "longitude": 181.0,
+          "sog": 102.3
+        }
+      },
+      "sha256": "04e80b2f2896f51a7623e098eb48503b95786c9badf06550ce9e7d418654cb2d",
+      "source_manifest": {
+        "latest_status": "skipped-existing",
+        "path": "data/raw/_manifest.jsonl",
+        "recorded_etag": "0x8DE89A883C5CAE0",
+        "recorded_sha256": "04e80b2f2896f51a7623e098eb48503b95786c9badf06550ce9e7d418654cb2d",
+        "remote_identity_rechecked": false
+      },
+      "status": "validated",
+      "time_coverage": {
+        "maximum_utc": "2024-01-01T23:59:59Z",
+        "minimum_utc": "2024-01-01T00:00:00Z",
+        "outside_source_date": 0,
+        "valid_timestamps": 7293408
+      },
+      "utc_provenance": {
+        "dictionary": "https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf",
+        "evidence": "2024 process step: dates exported as UTC strings; docs/data_dictionary.md",
+        "interpretation": "Zone-free YYYY-MM-DD HH:MM:SS strings interpreted as UTC, not local time",
+        "source": "https://www.fisheries.noaa.gov/inport/item/73064"
+      }
+    },
+    {
+      "date": "2024-01-02",
+      "decoder": "zstd",
+      "decoder_error": null,
+      "decoder_returncode": 0,
+      "fields": {
+        "base_date_time": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7292731
+        },
+        "call_sign": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 776803,
+          "sentinel": 0,
+          "valid": 6515928
+        },
+        "cargo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2119911,
+          "sentinel": 0,
+          "valid": 5172820
+        },
+        "cog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 1183688,
+          "sentinel": 0,
+          "valid": 6109043
+        },
+        "draft": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2978307,
+          "sentinel": 0,
+          "valid": 4314424
+        },
+        "heading": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 3755525,
+          "sentinel": 0,
+          "valid": 3537206
+        },
+        "imo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 4238712,
+          "sentinel": 0,
+          "valid": 3054019
+        },
+        "latitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7292731
+        },
+        "length": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 133509,
+          "sentinel": 0,
+          "valid": 7159222
+        },
+        "longitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7292731
+        },
+        "mmsi": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7292731
+        },
+        "sog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 15330,
+          "sentinel": 0,
+          "valid": 7277401
+        },
+        "status": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2334063,
+          "sentinel": 0,
+          "valid": 4958668
+        },
+        "transceiver": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7292731
+        },
+        "vessel_name": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 6161,
+          "sentinel": 0,
+          "valid": 7286570
+        },
+        "vessel_type": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 35190,
+          "sentinel": 0,
+          "valid": 7257541
+        },
+        "width": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 225036,
+          "sentinel": 0,
+          "valid": 7067695
+        }
+      },
+      "format_valid": true,
+      "header": [
+        "mmsi",
+        "base_date_time",
+        "longitude",
+        "latitude",
+        "sog",
+        "cog",
+        "heading",
+        "vessel_name",
+        "imo",
+        "call_sign",
+        "vessel_type",
+        "status",
+        "length",
+        "width",
+        "draft",
+        "cargo",
+        "transceiver"
+      ],
+      "local_bytes": 198321651,
+      "parser_version": "ghost-ships-csv-v1",
+      "path": "data/raw/ais-2024-01-02.csv.zst",
+      "position_disposition": {
+        "no_receipt": 0,
+        "unusable": 0,
+        "usable": 7292731
+      },
+      "qc_disposition": {
+        "flagged": 5463808,
+        "no_flags": 1828923
+      },
+      "receipt_disposition": {
+        "unusable": 0,
+        "usable": 7292731
+      },
+      "row_count": 7292731,
+      "row_disposition": {
+        "format_invalid": 0,
+        "parsed": 7292731
+      },
+      "scan_complete": true,
+      "schema_version": "noaa-ais-2024-snake-case-v1",
+      "sentinel_policy": {
+        "blank": "only the exact empty CSV value is missing; whitespace is not repaired",
+        "code_domains": "2018\u20132024 mapping unconfirmed; no 2025+ code-table filters applied",
+        "interpretation": "candidate AIS patterns; NOAA 2024 source mapping unconfirmed; flags only",
+        "values": {
+          "cog": 360.0,
+          "heading": 511.0,
+          "latitude": 91.0,
+          "longitude": 181.0,
+          "sog": 102.3
+        }
+      },
+      "sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+      "source_manifest": {
+        "latest_status": "skipped-existing",
+        "path": "data/raw/_manifest.jsonl",
+        "recorded_etag": "0x8DE89A885561B42",
+        "recorded_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+        "remote_identity_rechecked": false
+      },
+      "status": "validated",
+      "time_coverage": {
+        "maximum_utc": "2024-01-02T23:59:59Z",
+        "minimum_utc": "2024-01-02T00:00:00Z",
+        "outside_source_date": 0,
+        "valid_timestamps": 7292731
+      },
+      "utc_provenance": {
+        "dictionary": "https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf",
+        "evidence": "2024 process step: dates exported as UTC strings; docs/data_dictionary.md",
+        "interpretation": "Zone-free YYYY-MM-DD HH:MM:SS strings interpreted as UTC, not local time",
+        "source": "https://www.fisheries.noaa.gov/inport/item/73064"
+      }
+    },
+    {
+      "date": "2024-01-03",
+      "decoder": "zstd",
+      "decoder_error": null,
+      "decoder_returncode": 0,
+      "fields": {
+        "base_date_time": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7287525
+        },
+        "call_sign": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 751017,
+          "sentinel": 0,
+          "valid": 6536508
+        },
+        "cargo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2075732,
+          "sentinel": 0,
+          "valid": 5211793
+        },
+        "cog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 1158902,
+          "sentinel": 0,
+          "valid": 6128623
+        },
+        "draft": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2946318,
+          "sentinel": 0,
+          "valid": 4341207
+        },
+        "heading": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 3717731,
+          "sentinel": 0,
+          "valid": 3569794
+        },
+        "imo": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 4202991,
+          "sentinel": 0,
+          "valid": 3084534
+        },
+        "latitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7287525
+        },
+        "length": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 132662,
+          "sentinel": 0,
+          "valid": 7154863
+        },
+        "longitude": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7287525
+        },
+        "mmsi": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7287525
+        },
+        "sog": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 14360,
+          "sentinel": 0,
+          "valid": 7273165
+        },
+        "status": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 2293215,
+          "sentinel": 0,
+          "valid": 4994310
+        },
+        "transceiver": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 0,
+          "sentinel": 0,
+          "valid": 7287525
+        },
+        "vessel_name": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 5003,
+          "sentinel": 0,
+          "valid": 7282522
+        },
+        "vessel_type": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 33040,
+          "sentinel": 0,
+          "valid": 7254485
+        },
+        "width": {
+          "format_unavailable": 0,
+          "invalid": 0,
+          "malformed": 0,
+          "missing": 225188,
+          "sentinel": 0,
+          "valid": 7062337
+        }
+      },
+      "format_valid": true,
+      "header": [
+        "mmsi",
+        "base_date_time",
+        "longitude",
+        "latitude",
+        "sog",
+        "cog",
+        "heading",
+        "vessel_name",
+        "imo",
+        "call_sign",
+        "vessel_type",
+        "status",
+        "length",
+        "width",
+        "draft",
+        "cargo",
+        "transceiver"
+      ],
+      "local_bytes": 199607153,
+      "parser_version": "ghost-ships-csv-v1",
+      "path": "data/raw/ais-2024-01-03.csv.zst",
+      "position_disposition": {
+        "no_receipt": 0,
+        "unusable": 0,
+        "usable": 7287525
+      },
+      "qc_disposition": {
+        "flagged": 5434484,
+        "no_flags": 1853041
+      },
+      "receipt_disposition": {
+        "unusable": 0,
+        "usable": 7287525
+      },
+      "row_count": 7287525,
+      "row_disposition": {
+        "format_invalid": 0,
+        "parsed": 7287525
+      },
+      "scan_complete": true,
+      "schema_version": "noaa-ais-2024-snake-case-v1",
+      "sentinel_policy": {
+        "blank": "only the exact empty CSV value is missing; whitespace is not repaired",
+        "code_domains": "2018\u20132024 mapping unconfirmed; no 2025+ code-table filters applied",
+        "interpretation": "candidate AIS patterns; NOAA 2024 source mapping unconfirmed; flags only",
+        "values": {
+          "cog": 360.0,
+          "heading": 511.0,
+          "latitude": 91.0,
+          "longitude": 181.0,
+          "sog": 102.3
+        }
+      },
+      "sha256": "875bc3159ef4f4b5d62e65de8f319ef72dcb47384d8e04b95145a17cd3ad742a",
+      "source_manifest": {
+        "latest_status": "skipped-existing",
+        "path": "data/raw/_manifest.jsonl",
+        "recorded_etag": "0x8DE89A888FBB717",
+        "recorded_sha256": "875bc3159ef4f4b5d62e65de8f319ef72dcb47384d8e04b95145a17cd3ad742a",
+        "remote_identity_rechecked": false
+      },
+      "status": "validated",
+      "time_coverage": {
+        "maximum_utc": "2024-01-03T23:59:59Z",
+        "minimum_utc": "2024-01-03T00:00:00Z",
+        "outside_source_date": 0,
+        "valid_timestamps": 7287525
+      },
+      "utc_provenance": {
+        "dictionary": "https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf",
+        "evidence": "2024 process step: dates exported as UTC strings; docs/data_dictionary.md",
+        "interpretation": "Zone-free YYYY-MM-DD HH:MM:SS strings interpreted as UTC, not local time",
+        "source": "https://www.fisheries.noaa.gov/inport/item/73064"
+      }
+    }
+  ],
+  "is_complete": true,
+  "receipt_disposition": {
+    "unusable": 0,
+    "usable": 21873664
+  },
+  "scope": "requested files only; no deduplication, detector filtering, or annual inference",
+  "total_bytes": 594421628,
+  "total_rows": 21873664
+}

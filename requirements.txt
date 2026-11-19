@@ -1,9 +1,4 @@
-pyspark>=3.5,<4
-kafka-python>=2.0
-pymongo>=4.0
-h3>=4.0
-pyyaml>=6.0
-requests>=2.31
-folium>=0.15
-pytest>=8.0
-jupyterlab>=4.0
+# Supported core environment: hash-locked; PySpark/Hadoop come from NYU Dataproc.
+# Unselected design extras are listed in requirements-optional.in, not installed by default.
+--require-hashes
+-r requirements-core.lock

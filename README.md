@@ -7,17 +7,15 @@ We study coverage-qualified AIS gaps, sustained vessel proximity and position/id
 inconsistencies in the published MarineCadastre 2024 release. Findings are **candidates for
 review—not proof of intent, illegal activity or physical transfers**.
 
-> **Current stage: pilot ingestion + verified cluster smoke test.** This is not an operational
-> annual-analysis pipeline. This README describes the branch you are viewing; work in a pending
-> PR reaches `main` only after approval, required checks and merge.
+> **Current stage: GS-01 runtime and GS-02 pilot ingestion completed.** Synthetic and pilot ingestion + packaged Spark/YARN execution verified; annual-analysis detectors still pending. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
 
 ## What works today
 
 | Component | Verified result | Still missing |
 |---|---|---|
 | Source inventory | Metadata probe reached all 366 daily files; 83.69 GiB compressed | Full-year bodies have not been downloaded or validated |
-| Pilot ingestion | January 1–3 downloaded, checksummed and separately decoded; 21,873,664 data rows | Integrated decoder/header validation, disk-aware reconciliation, concurrency/ETag protection and complete parse dispositions |
-| NYU execution | SSH through IAP/OS Login; real Spark-on-YARN → HDFS Parquet → Spark roundtrip passed | Project package distribution/import checks, connector inventory and dependency lock |
+| Pilot ingestion | **Completed** — 3/3 contiguous days validated via integrated zstd decode and exhaustive CSV parsing (21,873,664 rows; 594,421,628 bytes; headers frozen; QC/receipt dispositions conserved; budgets and ETag/If-Match binding enforced; locks and no-clobber publication). See `docs/pilot_verification.json` | None for the pilot scope; full-year and Parquet sizing remain GS-05/GS-13 |
+| NYU execution | **Completed** — packaged project ZIP + private venv archived to executors, imports verified on workers, all HDFS layer/checkpoint URIs rooted and checkpoint streaming verified (applications 1788279331828_8374 and _8390 SUCCEEDED). See `docs/runtime_verification.json` | No AIS cluster analysis; JupyterHub linkage not required for selected SSH submission profile |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -42,13 +40,13 @@ NOAA daily .csv.zst
 
 | Tool | Intended role | Execution status |
 |---|---|---|
-| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | Cluster smoke verified; AIS pipeline not implemented |
-| HDFS + Parquet | Distributed typed lake | Tiny cluster write/read verified; AIS lake not built |
+| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); detectors not yet implemented |
+| HDFS + Parquet | Distributed typed lake | **Layer/checkpoint URIs + streaming checkpoint verified** on fully-qualified HDFS root; AIS lake not yet built |
 | Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | Planned; Hadoop runtime detected, no MapReduce job verified |
 | Dask DataFrame | Bounded profiling/aggregation comparator | Recommended course-aligned demo; not installed/pinned/tested for this project |
 | DuckDB | Serious single-machine SQL benchmark | Planned; not installed/pinned/tested for this project |
 | Spark Structured Streaming | Historical replay, late data and checkpointed state | Planned; no live-feed claim |
-| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | Working pilot; remaining integrity limitations listed above |
+| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | **Hardened pilot completed** (bounds-checked budgets, decoded-integrity, per-file locks, manifest consistency, exhaustive parse stats; 107 tests). |
 
 Kafka/Avro and MongoDB are optional unless a project-specific requirement or demonstrated
 need justifies them. Vector search is deferred. We do not add tools merely to increase a
@@ -67,32 +65,32 @@ make ui
 `make ui` serves the synthetic review page at `http://localhost:8000/u0_review.html`;
 stop it with Ctrl+C. Its examples are synthetic, not measured vessel findings.
 
-Optional development dependencies: `make setup` creates `.venv` from `requirements.txt`.
-This is not yet a locked reproducible environment and does not provision Java, Hadoop,
-HDFS or Kafka. Do not install another PySpark over NYU's cluster runtime.
+Locked core dependency: `make setup` creates `.venv` from hash-pinned `requirements-core.lock`
+(PyYAML 6.0.3). Selected extras remain in `requirements-optional.in`. Do not install another
+PySpark over the cluster runtime.
 
 ## Run the bounded ingestion pilot
 
-Network access and sufficient local disk are required. Python handles downloads; the
-separate `zstd -t` validation command requires the zstd CLI.
+Network access and sufficient local disk are required. Python handles downloads and
+integrated `zstd` decode/validation (zstd CLI required).
 
 ```bash
 python3 scripts/ingest.py --plan 2024-01-01 2024-01-02 2024-01-03
 python3 scripts/ingest.py --fetch 2024-01-01 2024-01-02 2024-01-03 --budget-gib 1
-zstd -t data/raw/ais-2024-01-01.csv.zst data/raw/ais-2024-01-02.csv.zst data/raw/ais-2024-01-03.csv.zst
+python3 scripts/verify_pilot.py --raw-dir data/raw --output-dir /tmp/gs02-final --budget-gib 1 --dates 2024-01-01 2024-01-02 2024-01-03
 python3 scripts/ingest.py --reconcile 2024-01-01 2024-01-02 2024-01-03
 ```
 
-The measured pilot occupies 594,421,628 compressed bytes. Downloads retry at **whole-file**
-granularity, use atomic completion and record local SHA-256 digests. Existing files are
-preserved; re-running `--fetch` checks server size and prior manifest hashes.
-**HTTP-range resume is not implemented.** Reconciliation currently reads manifest history;
-it is not proof that every historical successful file still exists unchanged on disk.
-Raw files and local manifests stay out of Git. No annual download before the capacity gate.
+Completed pilot: 21,873,664 rows, 594,421,628 bytes, contiguous, fully validated (decoder rc 0,
+headers frozen, outside-date 0, format-invalid 0). `verify_pilot.py` re-validates current disk,
+conserves receipt/position/QC counts and writes summary to `/tmp`. `reconcile` now re-checks latest
+manifest + current disk hash/size/decode per requested date. Downloads use conditional `If-Match`
+whole-file GETs, per-file locks and no-clobber `link` publication; Range resume is explicitly not
+supported. Raw files and manifests stay out of Git; annual download remains gated. See
+`docs/pilot_verification.json` and `docs/runtime_verification.json`.
 
-`make sample`, `make batch-month`, `make stream` and `dashboard/app.py` remain intentional
-fail-fast entrypoints. `make explore` opens analysis placeholders, not completed analyses.
-`docker-compose.yml` is an unverified design example, not a supported runtime quickstart.
+`make sample` (`--sample`) remains a fail-closed stub; `make batch-month`/`stream` and `dashboard/app.py` remain intentional fail-fast entrypoints until GS-05/09. `make explore` opens analysis placeholders, not completed analyses.
+`docs/archive/docker-compose.unverified.yml` is the archived unverified design example, not a supported runtime quickstart.
 
 ## NYU Dataproc access
 
@@ -110,11 +108,11 @@ Authenticate using your own NYU Google account with `gcloud auth login`. Never c
 passwords, OAuth tokens, private SSH keys or service-account keys. Credentials remain in
 the Google CLI/SSH stores, not `.env`.
 
-The real cluster verification used 100 synthetic integers, 2 partitions and one capped
-executor. YARN application `application_1788279331828_8374` finished **SUCCEEDED**, with
-count 100 and sum 4,950 after the HDFS/Parquet roundtrip. This proves basic execution—not
-AIS correctness, scaling or full-year feasibility. JupyterHub linkage remains unverified.
-[Environment/setup](docs/nyu_environment.md) · [Machine-readable evidence](docs/cluster_verification.json)
+Two independent verifications succeeded: smoke `application_1788279331828_8374` (100 rows, sum 4,950)
+and packaged runtime `application_1788279331828_8390` ( imports, URIs, file-stream checkpoint
+metadata). Both were capped (1 executor, 1 core, 1g). Evidence includes artifact SHA256s, worker
+hosts and package hashes. This proves runtime packaging—not AIS detector correctness.
+[Setup](docs/runtime_setup.md) · [Runtime evidence](docs/runtime_verification.json) · [Historical smoke](docs/cluster_verification.json) · [NYU environment](docs/nyu_environment.md)
 
 ## Team and contribution workflow
 

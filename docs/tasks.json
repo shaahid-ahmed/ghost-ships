@@ -14,8 +14,9 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "in_progress",
-    "acceptance": "On actual cluster run tiny Spark/HDFS job; record Java/Python/Spark/Scala/connectors, dependency lock and package distribution. Validate any retained Compose/Kafka path separately. Resolve all layer/checkpoint URIs from the selected root; clean executor imports must pass."
+    "status": "completed",
+    "acceptance": "On actual cluster run tiny Spark/HDFS job; record Java/Python/Spark/Scala/connectors, dependency lock and package distribution. Validate any retained Compose/Kafka path separately. Resolve all layer/checkpoint URIs from the selected root; clean executor imports must pass.",
+    "completed_at": "2026-11-19T04:30:29.197124+00:00"
   },
   {
     "id": "GS-02",
@@ -24,8 +25,9 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "in_progress",
-    "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download."
+    "status": "completed",
+    "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download.",
+    "completed_at": "2026-11-19T04:30:29.197167+00:00"
   },
   {
     "id": "GS-03",
@@ -57,7 +59,7 @@
       "GS-03"
     ],
     "status": "planned",
-    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures."
+    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design."
   },
   {
     "id": "GS-06",

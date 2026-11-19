@@ -1,0 +1,10 @@
+# Unselected design/development extras, NOT the supported NYU runtime lock.
+# Add an extra to a task-specific hash lock and validate it before enabling that path.
+# Spark is supplied by NYU; never install a pip Spark over the cluster distribution.
+kafka-python>=2.0
+pymongo>=4.0
+h3>=4.0
+requests>=2.31
+folium>=0.15
+pytest>=8.0
+jupyterlab>=4.0
