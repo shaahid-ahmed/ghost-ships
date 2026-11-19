@@ -31,7 +31,7 @@ and the GitHub issues are **renders** of it. Therefore:
 | Aleena Bosco Kurumthottam | @AleenaBoscoK | contributor | provisional: T1 (Q1 gaps) |
 | Vidyarth Venkateswaran | @vidnyu | contributor | provisional: T2 (Q2 meetings) |
 | Vaishnavi Rathod | @vrathod07 | contributor | provisional: T3 (Q3 identities) |
-| Seshank Mahadev | _handle TBD_ | contributor | provisional: T5 (Q5 trust + scale) |
+| Seshank Mahadev | @seshxnk14 | contributor | provisional: T5 (Q5 trust + scale) |
 
 Lane assignments are **provisional** until GS-00 kickoff. **Right now every issue is held by
 the product owner** by his decision; the lane column above is the intended hand-out, mirrored

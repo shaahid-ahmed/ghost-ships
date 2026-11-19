@@ -8,8 +8,8 @@ the issue tracker match: it creates missing issues, updates drifted titles/bodie
     python3 scripts/sync_issues.py              # dry run: print the diff, change nothing
     python3 scripts/sync_issues.py --apply      # create/update issues (needs: gh auth login)
 
-Assignees: contributors with a known handle get their lane's issues; everything else goes to
-the product owner for reassignment (see ASSIGNEES).
+Assignees: all issues currently remain with the product owner by his instruction.
+LANE_OWNERS records intended contributors only; adding a handle never reassigns work.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ LANE_OWNERS = {           # intended owners, applied when the PO reassigns
     "T2": "vidnyu",        # Vidyarth
     "T3": "vrathod07",     # Vaishnavi (invite pending)
     "T4": OWNER_HANDLE,    # Shaahid (integration)
-    "T5": None,            # Seshank — handle unknown
+    "T5": "seshxnk14",     # Seshank — intended lane; assignments remain with PO
 }
 LABELS = {
     "task": "0366d6",
