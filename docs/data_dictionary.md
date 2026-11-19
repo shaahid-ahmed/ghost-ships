@@ -1,34 +1,60 @@
 # Source and field contract
 
-## Verified metadata vs unverified row schema
+## Verified: the real 2024 row schema (GS-02 probe, 2026-11-18)
 
-The official 2024 metadata describes one-minute sampling, exclusion of Alaska,
-and updates of IMO, CallSign, VesselName, Length, Width and VesselType using AVID.
-Treat those attributes as provider-processed, not untouched broadcast identity.[1]
+The official 2024 metadata describes one-minute sampling, exclusion of Alaska, and updates of
+IMO, CallSign, VesselName, Length, Width and VesselType using AVID. Treat those attributes as
+provider-processed, not untouched broadcast identity.[1] The listing holds 366 daily
+`.csv.zst` objects.[2]
 
-The checked source listing has 366 daily `.csv.zst` objects. The snapshot contains
-filenames only; no full source file was downloaded during this review.[2]
+Three contiguous pilot days (2024-01-01..03) were downloaded and checksummed via
+`scripts/ingest.py`; `ais-2024-01-02` was fully decoded. Measurements:
+`docs/pilot_profile.json`, `docs/source_manifest.json`, `docs/capacity_worksheet.md`.
 
-The following is a **candidate mapping** pending a real row/header probe in GS-02.
-Record exact dtype, null/sentinel frequency, units and provenance before M1.
+**The header is snake_case with longitude before latitude** — not the TitleCase mapping the
+proposal assumed. Exact order, 17 columns, CRLF line endings:
 
-| Source field | Normalized meaning | Evidence-preserving treatment |
+```
+mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,
+vessel_type,status,length,width,draft,cargo,transceiver
+```
+
+`base_date_time` is `YYYY-MM-DD HH:MM:SS` with **no zone marker** (UTC per source metadata —
+never infer a local zone). `imo` carries an `IMO` prefix when present.
+
+| Column | Measured on the pilot day | Evidence-preserving treatment |
 |---|---|---|
-| MMSI | string identifier | Validate syntax without coercive repair; invalid -> quarantine |
-| BaseDateTime | UTC event time | Preserve raw value; parse failures explicit; never use wall clock for replay latency |
-| LAT / LON | WGS84 position | Validate finite ranges; preserve suspect points for identity evidence; do not drop inland/coastal points from a coarse land mask |
-| SOG / COG / Heading | speed/course/heading | Establish units/sentinels from source docs and pilot; unknown speed is not zero |
-| VesselName / CallSign / IMO | provider-processed identity | Retain source strings and provider provenance; missing != new identity |
-| VesselType / Status / Cargo | vessel attributes | Profile availability/accuracy; type is context, not proof |
-| Length / Width / Draft | reported/provider dimensions | Profile missingness; no draught detector in required scope |
-| TransceiverClass | expected class indicator | Verify presence; class-specific cadence only where available |
+| `mmsi` | all 9 digits in the 2M-row sample; 12,274 distinct vessels | keep as string; validate syntax without repair; quarantine malformed values with the raw text |
+| `base_date_time` | observed format `YYYY-MM-DD HH:MM:SS`; exhaustive parse validation remains outstanding | preserve the raw string; parse failures are explicit; never diff against replay wall-clock |
+| `longitude`, `latitude` | lat 0.117 .. 85.04, lon -174.26 .. -62.85; only **11 rows above 60 N** in the whole day; no 0,0 | range-check and flag; keep suspect points as identity evidence rather than deleting them |
+| `sog` | 0.23% empty, **4,534 failed numeric parses (including blanks)** in 2M rows, max reported **82.0 kn** | classify the non-numeric values before any speed filter; unknown speed is not 0; a *reported* 77 kn on a class-B pleasure craft is not an implied-speed outlier |
+| `cog` | 16.8% empty | optional feature only |
+| `heading` | **51.5% empty** | cannot be a required input for any detector |
+| `vessel_name` | 0.08% empty | provider-corrected (AVID): churn is not raw broadcast churn |
+| `imo` | **57.8% empty**; 42.2% carry the `IMO` prefix | identity context, never a join key on its own |
+| `call_sign` | 10.6% empty | same |
+| `vessel_type` | 0.5% empty; top codes 31, 37, 52, 30, 70, 36, 60, 80 | self-reported/provider-filled; context, not proof |
+| `status` | **32.1% empty**; top codes 0, 12, 5, 1, 3 | never a filter on its own |
+| `length` / `width` | 1.9% / 3.1% empty | provider-corrected dimensions |
+| `draft` | **40.6% empty** | confirms the draught detector stays out of scope |
+| `cargo` | 29.1% empty | context only |
+| `transceiver` | `A` 73.9% / `B` 26.1% | class-specific cadence expectations (class B reports sparsely) |
 
-Add `source_file`, `source_sha256`, `source_row_key`, `schema_version`, `ingested_at`,
-`date`, `qc_flags`, and duplicate multiplicity. Never key deduplication on MMSI/time
-alone. Preserve identical-duplicate counts and contradictory same-time observations.
-Maintain a `heard_at` timeline using every usable MMSI/time receipt, even when the
-position is invalid; otherwise cleaning can invent gaps. Gold event schema, provisional
-alert IDs vs canonical final IDs, run manifests and censoring are specified in PLAN section 4.
+Per-vessel cadence in the first 2M rows: median **124** reports, p95 **359**. These rates come
+from a time-of-day-biased slice of one winter day — not annual statistics.
+
+Add `source_file`, `source_sha256`, `source_row_key`, `schema_version`, `ingested_at`, `date`,
+`qc_flags`, and duplicate multiplicity. Never key deduplication on MMSI/time alone. Preserve
+identical-duplicate counts and contradictory same-time observations. Maintain a `heard_at`
+timeline using every usable MMSI/time receipt, even when the position is invalid; otherwise
+cleaning can invent gaps. Gold event schema, provisional alert IDs vs canonical final IDs, run
+manifests and censoring are specified in PLAN section 4.
+
+## Volume (measured, see `docs/capacity_worksheet.md`)
+
+83.69 GiB compressed across 366 files; 3.78x decompression ratio; 7,292,731 rows in one day;
+~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Bronze Parquet size
+is still **unmeasured** and is the number the capacity gate turns on.
 
 ## Reference layers: acquisition gates, not already available assets
 
@@ -40,10 +66,8 @@ alert IDs vs canonical final IDs, run manifests and censoring are specified in P
 | Optional anchorage layer | improve port confound | Terms, spatial coverage and independent inspection before adoption |
 | GFW Events API | external algorithm agreement | GS-04: token, versions, pagination, comparable event/identity population; not ground truth |
 
-Do not repeat the proposal's blanket CC0/free/no-account claims without checking each
-actual product. Until terms are recorded, keep reference data and API caches out of git.
-No measured full-year storage number exists; use the M0 capacity worksheet, not a
-compressed-file upper bound or a 365-day estimate.
+Do not repeat the proposal's blanket CC0/free/no-account claims without checking each actual
+product. Until terms are recorded, keep reference data and API caches out of git.
 
 ## Sources
 

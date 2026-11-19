@@ -22,6 +22,11 @@ and the GitHub issues are **renders** of it. Therefore:
 - `make test` fails if the board stops matching `docs/tasks.json`, if a milestone drops its UI
   rung, or if these agent docs lose the rule above. The guard is the point: stale docs break CI.
 - Every milestone owes its UI rung (U0–U4). A milestone with no runnable interface is not done.
+- **EVERY PR must update README.md content**, including docs-only, config, test and dependency
+  PRs. Explain the actual changed status, usage, limits or contribution guidance. The required
+  `stdlib-tests` job runs `scripts/check_readme_update.py` against the PR merge base; missing,
+  empty, unchanged and whitespace-only READMEs fail. Reviewers still check semantic accuracy.
+  Do not weaken or bypass this gate. README changes stay in the same PR as the work.
 
 ## People and lanes
 
@@ -31,17 +36,23 @@ and the GitHub issues are **renders** of it. Therefore:
 | Aleena Bosco Kurumthottam | @AleenaBoscoK | contributor | provisional: T1 (Q1 gaps) |
 | Vidyarth Venkateswaran | @vidnyu | contributor | provisional: T2 (Q2 meetings) |
 | Vaishnavi Rathod | @vrathod07 | contributor | provisional: T3 (Q3 identities) |
-| Seshank Mahadev | _handle TBD_ | contributor | provisional: T5 (Q5 trust + scale) |
+| Seshank Mahadev | @seshxnk14 | contributor | provisional: T5 (Q5 trust + scale) |
 
-Lane assignments are **provisional** until GS-00 kickoff. Issues for people without a known
-handle are assigned to @shaahid-ahmed and reassigned later. Only the product owner changes
-assignment; an agent never reassigns work it was not asked to reassign.
+Lane assignments are **provisional** until GS-00 kickoff. **Right now every issue is held by
+the product owner** by his decision; the lane column above is the intended hand-out, mirrored
+in `LANE_OWNERS` in `scripts/sync_issues.py`. Only the product owner changes assignment; an
+agent never reassigns work it was not asked to reassign.
 
 ## Working agreement for agents
 
 1. **One issue, one branch, one PR.** Branch name `<lane>/<gs-id>-<slug>`, e.g.
    `t1/gs-06-coverage-gaps`. Reference the issue (`Closes #12`) in the PR body.
-2. **Never push to `main`.** `main` changes only through a reviewed PR with green checks.
+2. **Never push to `main`.** GitHub protection is enabled and read-back verified, including
+   administrators: PR required, one approving review, up-to-date `stdlib-tests` success,
+   stale approvals dismissed and review conversations resolved. Force pushes and deletion
+   are disabled. See docs/main_branch_protection.json. Do not disable protection or use an
+   admin bypass to land work. Repository administrators can change the settings; an agent
+   must not. A PR authored by the PO requires an eligible teammate's approval.
 3. **Stay in your lane.** If a task needs a file another lane owns, open an issue or comment
    on the existing one instead of editing across lanes. Shared files that always need the
    owner's review: `configs/config.yaml`, `src/ghost_ships/common/io.py`, `PLAN.md`.
@@ -62,8 +73,28 @@ make setup    # optional dev venv (.venv) — does not provision Spark/HDFS/Kafk
 make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
 ```
 
-Batch and streaming entrypoints (`jobs/`), the dashboard, and the downloader are deliberate
-fail-fast stubs until their gate task lands. Do not "fix" them by making them print success.
+Batch/streaming entrypoints and `dashboard/app.py` remain fail-fast stubs. U0 static UI is
+runnable via `make ui`. `scripts/ingest.py` now downloads a bounded pilot; `make sample` still
+fails until integrated decoder/header validation and reconciliation gaps close (GS-02).
+See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
+Do not bypass a missing gate by making a stub print success.
+
+## Verified cluster environment
+
+NYU SSH and Spark-on-YARN/HDFS roundtrip verified: Spark 3.5.3, Scala 2.12.18,
+Hadoop 3.3.6, Python 3.11.2, Java 11.0.30. See docs/nyu_environment.md and
+cluster_verification.json for the real application ID, command, quota snapshot and limits.
+Use the ignored .env.dataproc for connection metadata; never store credentials there.
+GS-01 stays in progress until packaging/locks/connectors and executor imports pass.
+No full-year approval follows from a successful 100-row synthetic smoke job.
+
+## Confirmed course alignment
+
+Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20.
+Follow docs/technology_alignment.md: actual execution evidence, not tool count. Spark/HDFS
+is core; small MapReduce/Dask parity demonstrators are recommended for the named objectives.
+Specific framework mandates, deadline and submission logistics remain GS-16 questions.
+Do not add Kafka/Mongo/vector search solely to claim more technology coverage.
 
 ## Definition of done for a task issue
 

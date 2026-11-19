@@ -1,0 +1,98 @@
+{
+  "probe": "GS-02 pilot profile",
+  "measured_at_utc": "2026-11-19T00:10:05.028877+00:00",
+  "source_file": "ais-2024-01-02.csv.zst",
+  "source_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+  "compressed_bytes": 198321651,
+  "uncompressed_bytes": 749422127,
+  "compression_ratio": 3.78,
+  "lines_including_header": 7292732,
+  "data_rows": 7292731,
+  "line_terminator": "CRLF",
+  "timestamp_format": "YYYY-MM-DD HH:MM:SS (no zone marker; UTC per source metadata)",
+  "column_order": [
+    "mmsi",
+    "base_date_time",
+    "longitude",
+    "latitude",
+    "sog",
+    "cog",
+    "heading",
+    "vessel_name",
+    "imo",
+    "call_sign",
+    "vessel_type",
+    "status",
+    "length",
+    "width",
+    "draft",
+    "cargo",
+    "transceiver"
+  ],
+  "note_column_order": "longitude precedes latitude; names are snake_case, not the TitleCase assumed in the proposal",
+  "profiled_rows": 2000000,
+  "empty_rate_first_2M_rows": {
+    "sog": 0.0023,
+    "cog": 0.1684,
+    "heading": 0.5145,
+    "vessel_name": 0.0008,
+    "imo": 0.5778,
+    "call_sign": 0.1064,
+    "vessel_type": 0.0048,
+    "status": 0.3209,
+    "length": 0.0187,
+    "width": 0.0309,
+    "draft": 0.4063,
+    "cargo": 0.2914
+  },
+  "unparsable_numeric_first_2M_rows": {
+    "sog": 4534
+  },
+  "mmsi_length_counts": {
+    "9": 2000000
+  },
+  "distinct_mmsi_first_2M_rows": 12274,
+  "reports_per_mmsi_first_2M_rows": {
+    "median": 124,
+    "p95": 359
+  },
+  "transceiver_counts_first_2M_rows": {
+    "A": 1477479,
+    "B": 522521
+  },
+  "lat_range_first_2M_rows": [
+    0.11667,
+    85.04352
+  ],
+  "lon_range_first_2M_rows": [
+    -174.26267,
+    -62.8528
+  ],
+  "rows_with_lat_gt_60_full_day": 11,
+  "zero_zero_positions_first_2M_rows": 0,
+  "max_reported_sog_first_2M_rows": 82.0,
+  "reported_sog_above_60kn_examples": [
+    {
+      "mmsi": "338431299",
+      "t": "2024-01-02 04:12:02",
+      "sog": 77.2,
+      "vessel_type": "37",
+      "transceiver": "B"
+    },
+    {
+      "mmsi": "338202326",
+      "t": "2024-01-02 07:14:50",
+      "sog": 77.3,
+      "vessel_type": "37",
+      "transceiver": "B"
+    }
+  ],
+  "imo_prefixed_rate_first_2M_rows": 0.4222,
+  "caveats": [
+    "Rates come from the first 2,000,000 rows of ONE day, which is time-of-day biased; they are not annual statistics.",
+    "Reported SOG above 60 kn exists in the raw feed for small class-B craft: a reported speed is not an implied-speed outlier, and the 50 kn review threshold must be class-aware (GS-08).",
+    "Latitudes up to 85 N and near-equator rows exist but are rare (11 rows above 60 N in the full day): position QC keeps them as evidence rather than deleting them (GS-05).",
+    "4,534 SOG float parses failed in the sample; this includes blank values, not a disjoint count of nonnumeric nonblank sentinels. Classify before speed filtering; never replace with zero.",
+    "draft is empty in ~41% of sampled rows, confirming the draught detector stays out of scope."
+  ]
+}

@@ -1,7 +1,7 @@
 # Execution board
 
-Status: **all implementation tasks remain planned**. Review corrections are not completed
-pipeline tasks. T1–T5 are role labels, not assignments to particular people. GS-00 must
+Status: **GS-01, GS-02, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
+No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 must
 name owners and map the dependency gates to the actual course deadline.
 
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The
@@ -27,7 +27,7 @@ slots — is in [course alignment](course_alignment.md); the per-iteration inter
 | GS-13 | T4 | Approve measured full-year capacity | GS-01, GS-02, GS-06, GS-07, GS-08 | Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline. |
 | GS-14 | T4 | Execute and reconcile the full 2024 release | GS-10, GS-13 | All 366 expected days accounted for with checksum and detector completion manifests; missing days block full-year claim; boundary contexts/censoring recorded. |
 | GS-15 | T5 | Finish holdout evaluation, demo and report | GS-09, GS-10, GS-11, GS-12, GS-14, GS-16, GS-17 | Two-reviewer holdout outcomes/uncertainty, GFW availability and eligible agreement, measured scaling, limitations and reproducible demo; unfulfilled proposal questions explicitly marked, not declared complete. Report sections, per-member contribution statement and rehearsed demo slots match docs/course_alignment.md. |
-| GS-16 | T5 | Confirm rubric, deliverables and course-technology requirements | GS-00 | Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut. |
+| GS-16 | T5 | Confirm rubric, deliverables and course-technology requirements | GS-00 | Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut. |
 | GS-17 | T2 | Ship UI ladder U2-U4 (review workspace, replay console, demo build) | GS-06, GS-07, GS-08, GS-09, GS-12 | U2: two reviewers complete the GS-10 labelling inside the UI; labels export with sampling weights and reason codes. U3: replay feed shows provisional->final transitions, the three delay metrics, censored/evicted alerts and per-day manifest status. U4: five per-question demo views, bounded full-year extracts, uncertainty read-outs, GFW panel or its recorded blocker; every on-screen number traceable to an artifact. |
 
 ## Open decisions: no silent defaults

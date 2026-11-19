@@ -29,6 +29,10 @@ academic credit or publish a false accusation about a real vessel.
 - Never make position QC drop a report that still proves the vessel was heard.
 - Never blind-append to gold. Publication is staged, validated, then atomically pointed at.
 - Never rewrite published history: no `git push --force` to `main`, ever.
+- `main` requires a PR, one approving review, up-to-date passing `stdlib-tests`, and resolved
+  conversations. GitHub enforces this for administrators too. No direct pushes, no deletion,
+  no bypass, and no weakening branch protection to merge. Stale approvals require renewal.
+  Live settings were read-back verified; evidence is docs/main_branch_protection.json.
 
 ## 4. Never tune on the evaluation set
 
@@ -54,6 +58,10 @@ academic credit or publish a false accusation about a real vessel.
 - Never hand-edit the board table away from `docs/tasks.json`; re-render it and run
   `make sync-check` before pushing.
 - Never ship a milestone without its UI rung from `docs/ui_plan.md`.
+- Every PR must include a relevant README.md content update in the same PR, even for docs,
+  configuration, test or dependency changes. No missing/empty/whitespace-only updates; the
+  required `stdlib-tests` job includes the merge-base README gate. Review the actual status,
+  usage and limitations for accuracy. Do not bypass or remove this gate to land a PR.
 
 ## 7. Never silently change scope or contracts
 

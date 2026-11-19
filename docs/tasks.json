@@ -14,7 +14,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "On actual cluster run tiny Spark/HDFS job; record Java/Python/Spark/Scala/connectors, dependency lock and package distribution. Validate any retained Compose/Kafka path separately. Resolve all layer/checkpoint URIs from the selected root; clean executor imports must pass."
   },
   {
@@ -24,7 +24,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download."
   },
   {
@@ -147,7 +147,7 @@
       "GS-07",
       "GS-08"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline."
   },
   {
@@ -184,8 +184,8 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "planned",
-    "acceptance": "Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
+    "status": "in_progress",
+    "acceptance": "Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
   },
   {
     "id": "GS-17",

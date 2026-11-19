@@ -4,10 +4,30 @@ Purpose: make every graded unit traceable to an owner, an artifact and a gate, a
 of the proposal's five questions answerable **even if the full-year run fails**. Technical
 method stays in [`../PLAN.md`](../PLAN.md); this file is the grading-facing view.
 
-## 1. Rubric inputs that are NOT yet known (GS-16 closes this)
+## 1. Confirmed rubric and remaining inputs (GS-16)
 
-Nothing below may be treated as the real rubric until the team reads the Fall 2026 section's
-syllabus and project brief on Brightspace. Confirm and paste here:
+Source: product owner supplied the grading breakdown and course objectives in chat on
+November 18, 2026. These weights and objectives are confirmed from that supplied text;
+project-specific technology mandates and submission logistics are still unknown.
+
+| Criterion | Points | Share of 435 |
+|---|---:|---:|
+| Technique/Execution | 125 | 28.74% |
+| Technologies | 125 | 28.74% |
+| Report (Analysis, presentation, execution) | 125 | 28.74% |
+| Innovation/Applicability | 40 | 9.20% |
+| Source code/code quality | 20 | 4.60% |
+
+The three 125-point criteria are equally weighted. Technology count is not a stated grading
+criterion: adding a broker or vector database does not automatically earn points.
+See [technology/objective mapping](technology_alignment.md) for planned tools, current
+implementation status and acceptance artifacts per objective.
+
+Confirmed objectives: explain big-data/platform design principles; use/extend analytical
+algorithms; use MapReduce, Apache Spark, Dask and other large-data frameworks; implement
+profiling/cleaning; demonstrate computational reproducibility. The objective names these
+frameworks but does not explicitly say every project must use all of them. GS-16 still
+needs that instructor interpretation and the inputs below:
 
 | Input | Status | Why it changes the plan |
 |---|---|---|
@@ -35,7 +55,7 @@ upgrade, not the prerequisite. A member is never left with nothing to present.
 | Q2 | How often do two ships stop next to each other far from port, and where? | T2 — ______ | Close-pair candidates on the dev month, brute-force parity on a small window, map of candidates with port-context flags | Year-wide candidate encounters, spatial pattern, confound breakdown | GS-07, GS-12 | 5.2 |
 | Q3 | How many vessel IDs jump impossibly, appear twice at once, or keep changing identity? | T3 — ______ | Implied-speed outliers + same-time conflict evidence on the dev month, with the AVID provenance limitation stated | Year-wide inconsistency rates; identity-churn reported as non-identifiable or provenance-qualified | GS-08 | 5.3 |
 | Q4 | Can the same detectors run on a stream, and how fast is an alert? | T4 — ______ | File replay of a frozen slice: provisional/final gap lifecycle + positional checks, with the three delay metrics separated | Added state/restart/late-data results; Kafka+Avro only if required | GS-09 | 5.4 |
-| Q5 | Do findings agree with an independent source, and where does Spark beat one machine? | T5 — ______ | GFW access/comparability report (even if BLOCKED) + DuckDB vs Spark on one dev-month workload | Eligible-subset agreement with both denominators; multi-size, multi-core scaling | GS-10, GS-11 | 5.5, 6 |
+| Q5 | Do findings agree with an independent source, and where does Spark beat one machine? | T5 — ______ | GFW access/comparability report (even if BLOCKED) + DuckDB vs Spark on one dev-month workload and a small Dask aggregation parity demo | Eligible-subset agreement with both denominators; multi-size, multi-core scaling | GS-10, GS-11 | 5.5, 6 |
 
 Roster to map at kickoff: ak12486, vv2466, sn4272, vsr6010, sm13107. Each member owns one
 question end-to-end (detector or study, its tests, its report section, its demo minutes) and
@@ -60,7 +80,7 @@ after GS-16.
 | Kafka + Avro | Only if the rubric requires a broker/serialization component; replaces the file source | Topic with Avro-encoded records feeding the same query | File replay, labelled as not a live feed |
 | MongoDB (HW4 topic) | Event materialization for the map: geospatial query by bbox/time with a 2dsphere index | Idempotent upsert + read-back count equal to the gold manifest | Serve Parquet directly to the map |
 | ChromaDB / vector store (HW4 topic) | **Optional triage only**: nearest-neighbour lookup over fixed-length movement-feature vectors to find tracks resembling an already-flagged one | k-NN result for one flagged vessel, with a written statement that similarity is not evidence | Cut first; it answers no proposal question |
-| Dask / single-node baseline | Q5 fairness: DuckDB (primary) as the serious single-machine comparison | Same workload, same materialized output, timing table | Spark-only timings, which cannot support a speedup claim |
+| Dask DataFrame / single-machine comparison | Recommended course-aligned Q5 comparator: bounded profiling and distinct-peer aggregation on exactly the same Parquet/input population as Spark; DuckDB remains the primary serious single-machine SQL baseline in the existing benchmark plan | Materialized outputs exactly equal, worker/core/memory caps, cold/warm timings and spill; no cross-partition lag unless boundary state is handled | Spark-only timing cannot support a cross-engine speedup claim; instructor must confirm whether Dask is mandatory |
 
 ## 4. Effort follows the confirmed weights
 
@@ -69,12 +89,16 @@ Once GS-16 fills section 1, reallocate before M2 using this rule, and record the
 - **Report/analysis-weighted rubric** → freeze detectors at M2 as planned and spend M3–M4 on
   uncertainty, figures and writing; prefer three solid months over a rushed year only with
   explicit instructor approval (see PLAN section 8).
-- **Technology-coverage-weighted rubric** → promote Kafka/Avro, MongoDB and the vector store
-  from optional to scheduled, each with its section-3 minimal demo, before extra detector tuning.
+- **Technologies (125/435)** → prioritize genuine Spark/HDFS execution and small MapReduce
+  and Dask parity demonstrations aligned to the named learning objective. Do not promote
+  Kafka/Avro, MongoDB or a vector store merely to pad the stack. Their mandatory status
+  requires instructor confirmation; ChromaDB is the first cut, not a default deliverable.
 - **Scale/performance-weighted rubric** → prioritise GS-13/GS-14 (full-year execution) and
   GS-11 (multi-size, multi-core measurements) over the optional stream extensions.
-- **Individual-contribution grading** → every member's commits, their test files and their
-  report section must be attributable; pair-programmed work is co-signed in the commit message.
+- **Individual-contribution grading** → record who actually implemented/reviewed each artifact
+  in the contribution ledger and report. Current PO instruction sets Git authorship to Shaahid;
+  Git author alone is not evidence of who performed academic work. Never invent contributions
+  or conceal assistance; confirm course AI/collaboration and contribution policies in GS-16.
 
 ## 5. Report skeleton (owners mirror section 2)
 
@@ -114,5 +138,5 @@ demo an unrun path live.
 - [ ] Each question's results with counts, unknown fractions, intervals; no bare percentages
 - [ ] Every technology claim in section 3 backed by its minimal demo artifact
 - [ ] GFW attribution and third-party data terms respected; no redistributed data in the repo
-- [ ] Per-member contribution statement; commits attributable to their owners
+- [ ] Accurate per-member contribution/assistance statement; Git author policy distinguished from actual academic contributions
 - [ ] Backup demo recording; slides exported to PDF

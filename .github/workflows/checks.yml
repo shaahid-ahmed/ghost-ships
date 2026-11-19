@@ -1,0 +1,29 @@
+name: Local contracts
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  stdlib-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: README update required for every PR
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/check_readme_update.py --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA"
+      - name: Pure Python tests and document contracts
+        run: make test
+      - name: Python and shell syntax
+        run: |
+          python3 -m compileall -q src scripts jobs dashboard tests
+          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh
