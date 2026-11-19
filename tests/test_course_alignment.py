@@ -58,7 +58,7 @@ class TestCourseAlignment(unittest.TestCase):
             validate_alignment(mutated, self.valid)
 
     def test_rubric_inputs_are_still_marked_unknown(self):
-        self.assertGreaterEqual(self.text.count("**unknown**"), 6)
+        self.assertGreaterEqual(self.text.count("**unknown**"), 3)
         self.assertIn("GS-16", self.text)
 
     def test_every_course_technology_row_has_a_fallback(self):

@@ -6,9 +6,7 @@ method stays in [`../PLAN.md`](../PLAN.md); this file is the grading-facing view
 
 ## 1. Confirmed rubric and remaining inputs (GS-16)
 
-Source: product owner supplied the grading breakdown and course objectives in chat on
-November 18, 2026. These weights and objectives are confirmed from that supplied text;
-project-specific technology mandates and submission logistics are still unknown.
+Source: product owner supplied the grading breakdown (125/125/125/40/20) and objectives on 2026-11-18; deadline (2026-11-29), deliverable (full runnable demo from deployed site), team size (5), stack/signed scope and instructor approval confirmed by owner on 2026-11-19 (GS-00). Remaining: project weight in final grade, individual-contribution grading, checkpoint dates.
 
 | Criterion | Points | Share of 435 |
 |---|---:|---:|
@@ -32,9 +30,9 @@ needs that instructor interpretation and the inputs below:
 | Input | Status | Why it changes the plan |
 |---|---|---|
 | Project weight in final grade | **unknown** | Sets how much time the report/demo deserve vs. extra engineering |
-| Required vs. optional technologies | **unknown** | Decides whether Kafka/Avro, MongoDB and a vector store are mandatory |
-| Team size rule | **unknown** | A publicly posted 2025 section of this course states "Project: 30% (team of 3 students)"; this proposal has 5 members, so the section's rule must be confirmed, not assumed |
-| Deliverable formats and due dates | **unknown** | Report length/format, slide deck, demo mode (live vs. recorded), code submission channel |
+| Required vs. optional technologies | **confirmed: as decided (signed scope)** | Stack and signed scope are as decided per owner 2026-11-19; instructor approved — no re-decision; see technology_alignment for required/optional |
+| Team size rule | **confirmed: 5 (proposal)** | Team of 5 confirmed in proposal (handles: shaahid-ahmed, AleenaBoscoK, vidnyu, vrathod07, seshxnk14); instructor approved as stated 2026-11-19 |
+| Deliverable formats and due dates | **confirmed: Nov 29, full runnable demo from deployed site** | Per proposal and owner confirmation 2026-11-19: hard deadline 2026-11-29, deliverable is full runnable demo from deployed site (not local-only) |
 | Individual-contribution grading | **unknown** | Whether each member is graded on their own question, a peer review, or only the team artifact |
 | Checkpoint/progress submissions | **unknown** | Could force an earlier freeze than our M2 gate |
 

@@ -1,6 +1,6 @@
 # Execution board
 
-Status: **GS-01 and GS-02 completed; GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
+Status: **GS-00, GS-01 and GS-02 completed; GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
 No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 must
 name owners and map the dependency gates to the actual course deadline.
 
@@ -39,7 +39,7 @@ slots — is in [course alignment](course_alignment.md); the per-iteration inter
 | What cluster/storage resources are allocated? | T4 / GS-01, GS-13 | Scheduler quota, HDFS replication and measured capacity |
 | Are MapReduce, Kafka, Avro and Mongo mandatory? | T4 / GS-00 | Rubric decision; required components cannot be silently removed |
 | Can we query and compare GFW in the study footprint? | T5 / GS-04 | Authenticated pilot and comparable population; blockers explicitly escalated |
-| Which reference mask distinguishes ports/anchorages? | T2 / GS-03 | Coverage/terms inspection; WPI-only interpretation limited |
+| Which reference mask distinguishes ports/anchorages? | T1 / GS-03 | Coverage/terms inspection; WPI-only interpretation limited |
 | What baseline windows and spatial covering are defensible? | T1 / GS-06, T2 / GS-07 | Calibrated prior-only coverage and brute-force boundary parity |
 | Which split/labels/thresholds are frozen? | T5 / GS-10 | Unseen holdout, review rubric, minimum adjudicable count, interval-width/usefulness criteria and config hash before evaluation |
 | What if the full year cannot fit? | T4 / GS-13, team/instructor / GS-00 | Explicit revised-scope approval; partial data stay labeled partial |
