@@ -1,8 +1,7 @@
 # Execution board
 
 Status: **GS-00, GS-01 and GS-02 completed; GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
-No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 must
-name owners and map the dependency gates to the actual course deadline.
+No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 completed 2026-11-19: deadline 2026-11-29, 5-person team, stack/signed scope instructor-approved; calendar mapped above (M1 11-22, M2 11-25, M3 11-27, M4 11-29).
 
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The
 grading view — per-member question ownership, course-technology coverage, report and demo

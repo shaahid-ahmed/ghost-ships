@@ -409,8 +409,7 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline is unknown: these are dependency gates, **not a claim that five weeks remain**.
-M0 must map them to the actual course calendar with integration/report buffer reserved.
+The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from deployed site. Calendar (2026-11-19 baseline, 10 days remain): **M0** 11-19 done (scope/deadline signed), **M1 lake** 11-22, **M2 detectors+U2** 11-25, **M3 full-year+U3** 11-27, **M4 report+U4 demo/rehearsal** 11-29. Buffer reserved in M3-M4; any slip requires explicit revised-scope approval.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|
