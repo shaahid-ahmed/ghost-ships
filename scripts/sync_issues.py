@@ -8,7 +8,7 @@ the issue tracker match: it creates missing issues, updates drifted titles/bodie
     python3 scripts/sync_issues.py              # dry run: print the diff, change nothing
     python3 scripts/sync_issues.py --apply      # create/update issues (needs: gh auth login)
 
-Assignees: lane owners (all contributors now have access; Vaishnavi invite pending falls back to PO).
+Assignees: lane owners (all 5 collaborators now have access).
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ OWNER_HANDLE = "shaahid-ahmed"
 ASSIGNEES = {
     "T1": "AleenaBoscoK",  # Aleena — Q1 gaps
     "T2": "vidnyu",        # Vidyarth — Q2 meetings + UI
-    "T3": "vrathod07",     # Vaishnavi — Q3 identities (invite pending; fallback to PO)
+    "T3": "vrathod07",     # Vaishnavi — Q3 identities
     "T4": OWNER_HANDLE,    # Shaahid — integration + cross-cutting
     "T5": "seshxnk14",     # Seshank — Q5 trust + scale
 }

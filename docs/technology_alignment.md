@@ -5,7 +5,7 @@
 The product owner supplied the grading breakdown and five learning objectives on November
 18, 2026. They total 435 points; weights are recorded in course_alignment.md. These do NOT
 specify a minimum technology count or require Kafka, MongoDB, ChromaDB or an ML model.
-Whether all three named frameworks must appear in THIS project remains an instructor question.
+Stack as decided and instructor-approved per GS-00 (2026-11-19): Spark/HDFS required, MapReduce and Dask parity are course-recommended demos, Kafka/Mongo/vector search optional unless a project-specific mandate is recorded — no re-decision without approval.
 
 **Implemented now:** Python stdlib downloader/profiling, zstd CLI validation, SHA-256 manifests,
 helper tests, GitHub Actions and synthetic U0 UI. A real Spark 3.5.3-on-YARN/HDFS roundtrip
