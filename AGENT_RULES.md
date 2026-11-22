@@ -77,7 +77,7 @@ academic credit or publish a false accusation about a real vessel.
   or reassigning issues you were not asked to touch.
 - No cluster jobs that consume shared quota beyond what the issue authorises; no bulk download
   of the full year before the capacity gate (GS-13) passes.
-- No public hosting of a live detection service, and no exposing Kafka/Mongo beyond localhost.
+- No public hosting of a live detection service, and no exposing Kafka/Mongo beyond localhost. A static results demo from the deployed site (precomputed Parquet/gold artifacts + UI) is allowed — it is not a live feed.
 - Do not install or add a dependency without recording it in `requirements.txt` plus the
   reason in the PR.
 

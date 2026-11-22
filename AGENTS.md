@@ -17,8 +17,8 @@ and the GitHub issues are **renders** of it. Therefore:
   **and** the board/PLAN text it feeds **and** the issue — in the same PR. Never one alone.
 - Finishing or blocking a task means updating its issue *and* any PLAN/board statement that
   claimed otherwise, in the same PR. A plan sentence that contradicts reality is a bug.
-- `make sync-check` shows issue drift (`scripts/sync_issues.py`, dry run);
-  `python3 scripts/sync_issues.py --apply` reconciles GitHub to `docs/tasks.json`.
+- `make sync-check` shows issue drift (`scripts/sync_issues.py`, dry run — compares managed labels `task/role/blocked` and open/closed state);
+  `python3 scripts/sync_issues.py --apply --reassign` reconciles GitHub to `docs/tasks.json` (edits title/body/labels/assignee and closes/reopens to match `tasks.json` `status`).
 - `make test` fails if the board stops matching `docs/tasks.json`, if a milestone drops its UI
   rung, or if these agent docs lose the rule above. The guard is the point: stale docs break CI.
 - Every milestone owes its UI rung (U0–U4). A milestone with no runnable interface is not done.
@@ -82,15 +82,14 @@ NYU SSH and Spark-on-YARN/HDFS roundtrip verified: Spark 3.5.3, Scala 2.12.18,
 Hadoop 3.3.6, Python 3.11.2, Java 11.0.30. See docs/nyu_environment.md and
 cluster_verification.json for the real application ID, command, quota snapshot and limits.
 Use the ignored .env.dataproc for connection metadata; never store credentials there.
-GS-01 stays in progress until packaging/locks/connectors and executor imports pass.
-No full-year approval follows from a successful 100-row synthetic smoke job.
+GS-01 completed 2026-11-19 (packaging/locks/URI + executor imports verified on YARN; apps 1788279331828_8374/_8390). No full-year approval follows from a successful 100-row synthetic smoke job.
 
 ## Confirmed course alignment
 
 Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20.
 Follow docs/technology_alignment.md: actual execution evidence, not tool count. Spark/HDFS
 is core; small MapReduce/Dask parity demonstrators are recommended for the named objectives.
-Specific framework mandates, deadline and submission logistics remain GS-16 questions.
+Specific framework mandates remain GS-16; deadline 2026-11-29 and deployed demo are confirmed via GS-00 (team size, stack, scope instructor-approved). Remaining GS-16: project weight, individual grading, checkpoints.
 Do not add Kafka/Mongo/vector search solely to claim more technology coverage.
 
 ## Definition of done for a task issue
