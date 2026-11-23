@@ -63,6 +63,30 @@ metadata in /tmp and docs/pilot_verification.json (summary) with provenance link
 truncated, same-size-corrupt, ETag-change, concurrent-lock and budget-overshoot fixtures all
 pass (107 tests). No oversized download; retries restart whole files.
 
+## GS-03 — in progress (T1)
+
+Reference-layer tooling is implemented: `scripts/fetch_reference.py` and
+`ghost_ships.reference.layers` acquire or register the NGA World Port Index, NOAA OCM
+Anchorages, Natural Earth 1:10m coastline and Marine Regions EEZ v12 into the git-ignored
+`data/reference/`, measure CRS/footprint/version from the files, and write metadata-only
+`docs/reference_layers.json`. Unknown coverage is an explicit `unknown` state, including
+missing layers, positions outside a footprint and antimeridian-crossing footprints.
+22 offline tests cover measurement, NAD83 vs WGS 84, unreadable formats, no-clobber
+registration, atomic fetch, GeoPackage extents (including antimeridian wrap) and honest not-acquired reporting.
+
+Acquired 2026-11-23 (3 of 4), measured from the files themselves:
+- NOAA OCM Anchorages: GeoPackage, EPSG:4269 (NAD83), 679 indexed areas; footprint from the
+  spatial index wraps the antimeridian (Guam 144.6 E to the US Virgin Islands 64.9 W, 13.4-60.7 N).
+- Natural Earth 1:10m coastline: version 5.0.0-pre9 (from VERSION.txt), EPSG:4326.
+- Marine Regions World EEZ v12: shapefile, EPSG:4326, CC BY 4.0 attribution recorded.
+
+BLOCKED: NGA World Port Index. msi.nga.mil returns HTTP 503 "under maintenance"; its direct
+`apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv both return HTML
+error pages, which the register step now rejects before copying. WPI stays `not_acquired`, so port
+context is `unknown` everywhere until it is acquired. Next: retry NGA; if still down when GS-07
+needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
+GS-03 stays in progress until a port layer is acquired.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:

@@ -56,18 +56,19 @@ manifests and censoring are specified in PLAN section 4.
 ~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Bronze Parquet size
 is still **unmeasured** and is the number the capacity gate turns on.
 
-## Reference layers: acquisition gates, not already available assets
+## Reference layers (GS-03, see [reference_layers.md](reference_layers.md))
 
-| Layer | Intended use | GS-03 acceptance evidence |
+| Layer | Intended use | Status and limits |
 |---|---|---|
-| NGA World Port Index | distance to listed ports | Real download/version/license; missing/small ports and anchorages acknowledged |
-| Marine Regions EEZ | geographic context | Version/attribution/CRS; boundary validity; not a proxy for radio coverage |
-| Natural Earth | display/coastline context | Version/resolution; no authoritative inland-water rejection |
-| Optional anchorage layer | improve port confound | Terms, spatial coverage and independent inspection before adoption |
+| NGA World Port Index (Pub 150) | distance to listed ports | public domain; manual download; listed ports only, not an anchorage mask |
+| NOAA OCM Anchorages (InPort 48849) | designated anchorage confound | CC0; US designated areas only (33 CFR + ENCs); informal anchoring not represented; NAD83 |
+| Natural Earth 1:10m coastline | display/coastline context | public domain; no authoritative inland-water or nearshore rejection |
+| Marine Regions World EEZ v12 | geographic context | CC BY 4.0 with attribution; EEZ includes internal/archipelagic waters; not a coverage proxy |
 | GFW Events API | external algorithm agreement | GS-04: token, versions, pagination, comparable event/identity population; not ground truth |
 
-Do not repeat the proposal's blanket CC0/free/no-account claims without checking each actual
-product. Until terms are recorded, keep reference data and API caches out of git.
+Acquisition state, checksums, measured CRS and footprints are in `reference_layers.json`. Outside
+an acquired footprint the context is `unknown`, never "far from port". Keep reference data and
+API caches out of git.
 
 ## Sources
 

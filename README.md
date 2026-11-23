@@ -16,6 +16,7 @@ review—not proof of intent, illegal activity or physical transfers**.
 | Source inventory | Metadata probe reached all 366 daily files; 83.69 GiB compressed | Full-year bodies have not been downloaded or validated |
 | Pilot ingestion | **Completed** — 3/3 contiguous days validated via integrated zstd decode and exhaustive CSV parsing (21,873,664 rows; 594,421,628 bytes; headers frozen; QC/receipt dispositions conserved; budgets and ETag/If-Match binding enforced; locks and no-clobber publication). See `docs/pilot_verification.json` | None for the pilot scope; full-year and Parquet sizing remain GS-05/GS-13 |
 | NYU execution | **Completed** — packaged project ZIP + private venv archived to executors, imports verified on workers, all HDFS layer/checkpoint URIs rooted and checkpoint streaming verified (applications 1788279331828_8374 and _8390 SUCCEEDED). See `docs/runtime_verification.json` | No AIS cluster analysis; JupyterHub linkage not required for selected SSH submission profile |
+| Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance (port context stays `unknown`). See `docs/reference_layers.md` |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -168,6 +169,7 @@ Deadline 2026-11-29, team size 5, stack/signed scope and instructor approval con
 - [Task board](docs/execution_board.md) / [task source](docs/tasks.json): scope, dependencies and acceptance.
 - [Course alignment](docs/course_alignment.md) / [tool mapping](docs/technology_alignment.md): grading evidence.
 - [UI ladder](docs/ui_plan.md): U0 synthetic → U1 pilot → U2 review → U3 replay → U4 final demo.
+- [Reference layers](docs/reference_layers.md) (GS-03): ports, anchorages, coastline, EEZ; licences and unknown-coverage rule.
 - [Data dictionary](docs/data_dictionary.md), [threshold hypotheses](docs/thresholds.md),
   [pilot profile](docs/pilot_profile.json) and [capacity worksheet](docs/capacity_worksheet.md).
 - [Review findings](docs/plan_review.md), [source ledger](docs/sources.json) and
