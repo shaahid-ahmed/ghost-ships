@@ -1,0 +1,259 @@
+"""GS-03 reference layers: measured metadata, explicit unknown coverage. No network."""
+import io
+import json
+import math
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ghost_ships.reference import layers as ref  # noqa: E402
+
+WGS84_PRJ = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,'
+             '298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
+NAD83_PRJ = ('GEOGCS["GCS_North_American_1983",DATUM["D_North_American_1983",SPHEROID['
+             '"GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
+
+
+def shp_header(xmin, ymin, xmax, ymax, shape_type=3):
+    head = struct.pack(">i", 9994) + b"\0" * 20 + struct.pack(">i", 50)
+    head += struct.pack("<ii", 1000, shape_type) + struct.pack("<4d", xmin, ymin, xmax, ymax)
+    return head + struct.pack("<4d", 0, 0, 0, 0)
+
+
+def make_zip(path, members):
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    return path
+
+
+class TestLayerSpecs(unittest.TestCase):
+    def test_every_layer_records_terms_and_limits(self):
+        self.assertEqual(set(ref.LAYERS), {"wpi", "anchorages", "coastline", "eez"})
+        for name, spec in ref.LAYERS.items():
+            with self.subTest(layer=name):
+                for key in ("title", "publisher", "source_page", "license", "attribution", "use"):
+                    self.assertTrue(str(spec[key]).strip(), key)
+                self.assertIn(spec["download_mode"], {"fetch", "manual"})
+                self.assertGreaterEqual(len(spec["limitations"]), 2)
+                if spec["download_mode"] == "fetch":
+                    self.assertTrue(spec["download_url"].startswith("https://"))
+
+    def test_anchorage_layer_states_what_it_cannot_see(self):
+        text = " ".join(ref.LAYERS["anchorages"]["limitations"]).lower()
+        self.assertIn("informal", text)
+        self.assertIn("unknown", text)
+
+
+class TestInspection(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def test_shapefile_footprint_crs_and_version_are_measured(self):
+        z = make_zip(self.tmp / "ne.zip", {
+            "ne_10m_coastline.shp": shp_header(-180, -85.2, 180, 83.6),
+            "ne_10m_coastline.prj": WGS84_PRJ,
+            "ne_10m_coastline.VERSION.txt": "5.1.1\n"})
+        info = ref.inspect_file(z)
+        self.assertEqual(info["measured_bbox"], [-180.0, -85.2, 180.0, 83.6])
+        self.assertEqual(info["measured_crs"], "EPSG:4326 (WGS 84)")
+        self.assertEqual(info["measured_version"], "5.1.1")
+        self.assertEqual(info["footprint_source"], "measured:shp_header")
+        self.assertEqual(info["format"], "shapefile")
+
+    def test_nad83_is_not_reported_as_wgs84(self):
+        z = make_zip(self.tmp / "anch.zip", {"a/Anchorage.shp": shp_header(-160, 17, 145, 60, 5),
+                                            "a/Anchorage.prj": NAD83_PRJ})
+        self.assertEqual(ref.inspect_file(z)["measured_crs"], "EPSG:4269 (NAD83)")
+
+    def test_unrecognised_prj_is_flagged_not_guessed(self):
+        z = make_zip(self.tmp / "x.zip", {"x.shp": shp_header(0, 0, 1, 1),
+                                         "x.prj": 'PROJCS["Some_Local_Grid"]'})
+        self.assertTrue(ref.inspect_file(z)["measured_crs"].startswith("unrecognised"))
+
+    def test_geodatabase_footprint_is_marked_declared_not_measured(self):
+        z = make_zip(self.tmp / "g.zip", {"Anchorage.gdb/a00000001.gdbtable": b"\0" * 40})
+        info = ref.inspect_file(z)
+        self.assertEqual(info["format"], "file_geodatabase")
+        self.assertIsNone(info["measured_bbox"])
+        self.assertIsNone(info["footprint_source"])
+
+    def test_geopackage_extent_and_crs_are_measured(self):
+        import sqlite3
+        gpkg = self.tmp / "Anchorage.gpkg"
+        con = sqlite3.connect(gpkg)
+        con.execute("CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER, organization TEXT,"
+                    " organization_coordsys_id INTEGER, definition TEXT)")
+        con.execute("CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT, identifier TEXT,"
+                    " min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)")
+        con.execute("INSERT INTO gpkg_spatial_ref_sys VALUES ('NAD83', 4269, 'EPSG', 4269, 'GEOGCS[NAD83]')")
+        con.execute("INSERT INTO gpkg_contents VALUES ('Anchorage','features','Anchorage',-158.1,17.9,-64.5,48.9,4269)")
+        con.commit(); con.close()
+        z = make_zip(self.tmp / "Anchorage.zip", {"Anchorage.gpkg": gpkg.read_bytes()})
+        info = ref.inspect_file(z)
+        self.assertEqual(info["format"], "geopackage")
+        self.assertEqual(info["measured_bbox"], [-158.1, 17.9, -64.5, 48.9])
+        self.assertEqual(info["measured_crs"], "EPSG:4269 (NAD83)")
+        self.assertEqual(info["footprint_source"], "measured:gpkg_contents")
+
+    def test_geopackage_without_contents_extent_uses_spatial_index_and_wraps(self):
+        import sqlite3
+        gpkg = self.tmp / "Anchorage.gpkg"
+        con = sqlite3.connect(gpkg)
+        con.execute("CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER, organization TEXT,"
+                    " organization_coordsys_id INTEGER, definition TEXT)")
+        con.execute("CREATE TABLE gpkg_contents (table_name TEXT, data_type TEXT, identifier TEXT,"
+                    " min_x REAL, min_y REAL, max_x REAL, max_y REAL, srs_id INTEGER)")
+        con.execute("CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT,"
+                    " geometry_type_name TEXT, srs_id INTEGER)")
+        con.execute("CREATE TABLE rtree_Anchorage_shape (id INTEGER, minx REAL, maxx REAL, miny REAL, maxy REAL)")
+        con.execute("INSERT INTO gpkg_spatial_ref_sys VALUES ('NAD83', 4269, 'EPSG', 4269, '')")
+        con.execute("INSERT INTO gpkg_contents VALUES ('Anchorage','features','A',NULL,NULL,NULL,NULL,4269)")
+        con.execute("INSERT INTO gpkg_geometry_columns VALUES ('Anchorage','shape','MULTIPOLYGON',4269)")
+        con.executemany("INSERT INTO rtree_Anchorage_shape VALUES (?,?,?,?,?)", [
+            (1, -159.7, -157.0, 19.0, 22.0),   # Hawaii
+            (2, -124.0, -70.0, 25.0, 48.0),    # CONUS
+            (3, 144.6, 145.6, 13.4, 15.0)])    # Guam
+        con.commit(); con.close()
+        z = make_zip(self.tmp / "Anchorage.zip", {"Anchorage.gpkg": gpkg.read_bytes()})
+        info = ref.inspect_file(z)
+        self.assertEqual(info["footprint_source"], "measured:gpkg_rtree")
+        self.assertEqual(info["measured_bbox"], [144.6, 13.4, -70.0, 48.0])  # wraps across 180
+        rec = {"status": "acquired", "footprint": info["measured_bbox"]}
+        self.assertEqual(ref.coverage_status(rec, 45.0, 10.0), "unknown")  # Europe is not covered
+        self.assertEqual(ref.coverage_status(rec, 21.0, -158.0), "in_footprint")
+
+    def test_wrapped_extent_keeps_plain_box_when_no_dateline_crossing(self):
+        self.assertEqual(ref.lon_extent([(-80, -70), (-60, -50)]), (-80, -50))
+        self.assertEqual(ref.lon_extent([(170, 175), (-178, -170)]), (170, -170))
+
+    def test_csv_port_footprint_is_measured(self):
+        p = self.tmp / "UpdatedPub150.csv"
+        p.write_text("World Port Index Number,Main Port Name,Latitude,Longitude\n"
+                     "1,A,40.7,-74.0\n2,B,-33.9,151.2\n3,C,,\n")
+        info = ref.inspect_file(p)
+        self.assertEqual(info["format"], "csv")
+        self.assertEqual(info["rows"], 3)
+        self.assertEqual(info["rows_without_coordinates"], 1)
+        self.assertEqual(info["measured_bbox"], [-74.0, -33.9, 151.2, 40.7])
+
+    def test_csv_without_coordinate_columns_fails_loudly(self):
+        p = self.tmp / "bad.csv"
+        p.write_text("name,x\nA,1\n")
+        with self.assertRaisesRegex(ValueError, "latitude"):
+            ref.inspect_file(p)
+
+
+class TestCoverage(unittest.TestCase):
+    def record(self, bbox, status="acquired"):
+        return {"status": status, "footprint": bbox}
+
+    def test_missing_or_unacquired_layer_is_unknown(self):
+        self.assertEqual(ref.coverage_status(None, 40.0, -74.0), "unknown")
+        self.assertEqual(ref.coverage_status(self.record([-80, 30, -70, 45], "not_acquired"), 40, -74), "unknown")
+        self.assertEqual(ref.coverage_status(self.record(None), 40, -74), "unknown")
+
+    def test_outside_footprint_or_bad_position_is_unknown_not_far_from_port(self):
+        rec = self.record([-80, 30, -70, 45])
+        self.assertEqual(ref.coverage_status(rec, 40, -74), "in_footprint")
+        self.assertEqual(ref.coverage_status(rec, 10, -74), "unknown")
+        self.assertEqual(ref.coverage_status(rec, math.nan, -74), "unknown")
+        self.assertEqual(ref.coverage_status(rec, 91, -74), "unknown")
+
+    def test_dateline_crossing_footprint(self):
+        rec = self.record([144, 13, -64, 61])  # west > east: wraps across 180
+        self.assertEqual(ref.coverage_status(rec, 20, 170), "in_footprint")
+        self.assertEqual(ref.coverage_status(rec, 20, -150), "in_footprint")
+        self.assertEqual(ref.coverage_status(rec, 20, 0), "unknown")
+
+
+class TestRegisterAndReport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.ref_dir = self.tmp / "data/reference"
+
+    def test_register_copies_without_touching_source_and_never_overwrites(self):
+        src = self.tmp / "UpdatedPub150.csv"
+        src.write_text("Latitude,Longitude\n1,2\n")
+        before = src.read_bytes()
+        rec = ref.register("wpi", src, self.ref_dir, retrieved_at="2026-11-23T00:00:00Z")
+        self.assertEqual(rec["status"], "acquired")
+        self.assertRegex(rec["sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(src.read_bytes(), before)
+        self.assertTrue((self.ref_dir / "wpi" / src.name).exists())
+        src.write_text("Latitude,Longitude\n3,4\n")  # different content, same name
+        with self.assertRaisesRegex(FileExistsError, "different"):
+            ref.register("wpi", src, self.ref_dir, retrieved_at="2026-11-23T00:00:00Z")
+
+    def test_error_page_is_rejected_before_it_reaches_the_reference_dir(self):
+        src = self.tmp / "WPI.zip"
+        src.write_text("<!DOCTYPE html><html>Under maintenance</html>")
+        with self.assertRaisesRegex(ValueError, "unsupported"):
+            ref.register("wpi", src, self.ref_dir, retrieved_at="t")
+        self.assertFalse((self.ref_dir / "wpi" / "WPI.zip").exists())
+
+    def test_register_records_the_actual_download_source(self):
+        src = self.tmp / "UpdatedPub150.csv"
+        src.write_text("Latitude,Longitude\n1,2\n")
+        mirror = "https://mirror.example/updatedpub150.csv"
+        rec = ref.register("wpi", src, self.ref_dir, retrieved_at="t", source=mirror)
+        self.assertEqual(rec["source"], mirror)
+        report = ref.build_report([rec], generated_at="t")
+        self.assertEqual(report["layers"]["wpi"]["source"], mirror)
+
+    def test_unknown_layer_is_rejected(self):
+        with self.assertRaises(KeyError):
+            ref.register("roads", self.tmp / "x.csv", self.ref_dir, retrieved_at="t")
+
+    def test_fetch_refuses_manual_layers(self):
+        with self.assertRaisesRegex(ValueError, "manual"):
+            ref.fetch("eez", self.ref_dir, opener=lambda *a, **k: None)
+
+    def test_fetch_is_atomic_and_registers(self):
+        body = io.BytesIO()
+        with zipfile.ZipFile(body, "w") as archive:
+            archive.writestr("ne_10m_coastline.shp", shp_header(-180, -85, 180, 83))
+            archive.writestr("ne_10m_coastline.prj", WGS84_PRJ)
+        payload = body.getvalue()
+
+        class Resp(io.BytesIO):
+            status = 200
+            headers = {"Content-Length": str(len(payload))}
+            def __enter__(self): return self
+            def __exit__(self, *a): self.close()
+
+        rec = ref.fetch("coastline", self.ref_dir, opener=lambda req, timeout=None: Resp(payload),
+                        retrieved_at="2026-11-23T00:00:00Z")
+        self.assertEqual(rec["status"], "acquired")
+        self.assertEqual(rec["measured_crs"], "EPSG:4326 (WGS 84)")
+        self.assertFalse(list((self.ref_dir / "coastline").glob("*.part")))
+
+    def test_report_marks_unacquired_layers_without_inventing_measurements(self):
+        report = ref.build_report([], generated_at="2026-11-23T00:00:00Z")
+        for name in ref.LAYERS:
+            row = report["layers"][name]
+            self.assertEqual(row["status"], "not_acquired")
+            self.assertIsNone(row["sha256"])
+            self.assertIsNone(row["footprint"])
+
+    def test_committed_reference_doc_is_consistent(self):
+        doc = json.loads((ROOT / "docs/reference_layers.json").read_text())
+        self.assertEqual(set(doc["layers"]), set(ref.LAYERS))
+        for name, row in doc["layers"].items():
+            with self.subTest(layer=name):
+                self.assertTrue(row["license"] and row["attribution"])
+                if row["status"] == "acquired":
+                    self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
+                    self.assertTrue(row["footprint_source"])
+                else:
+                    self.assertIsNone(row["sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main()

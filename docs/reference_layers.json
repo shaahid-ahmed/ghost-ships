@@ -1,0 +1,153 @@
+{
+  "coverage_states": [
+    "in_footprint",
+    "unknown"
+  ],
+  "generated_at": "2026-11-23T22:53:04Z",
+  "layers": {
+    "anchorages": {
+      "attribution": "Office for Coastal Management, Anchorages, https://www.fisheries.noaa.gov/inport/item/48849.",
+      "bytes": 1971766,
+      "declared_crs": "EPSG:4269 (NAD83) per InPort metadata",
+      "download_mode": "fetch",
+      "file": "Anchorage.zip",
+      "footprint": [
+        144.623703,
+        13.444555,
+        -64.919983,
+        60.666672
+      ],
+      "footprint_source": "measured:gpkg_rtree",
+      "format": "geopackage",
+      "license": "CC0 1.0 Universal (public domain dedication)",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "limitations": [
+        "Designated anchorage areas only (33 CFR Parts 110/150/165/166 and NOAA ENCs); informal anchoring, lightering and waiting areas are not represented.",
+        "Inland lake anchorages were excluded by the publisher.",
+        "US waters only: outside the footprint, anchorage context is unknown, not absent.",
+        "Publisher lists no planned maintenance; areas changed after 2023-10 are missing.",
+        "NAD83 and WGS 84 differ by metres, negligible against km-scale thresholds but recorded rather than ignored."
+      ],
+      "measured_crs": "EPSG:4269 (NAD83)",
+      "method": "fetch",
+      "outside_footprint": "unknown",
+      "publisher": "NOAA Office for Coastal Management",
+      "retrieved_at": "2026-11-23T22:46:02Z",
+      "rows": null,
+      "rows_without_coordinates": null,
+      "sha256": "fe57327e318089ffadc430e39b779bef82705f7cdcf1d04b114ae8324b664860",
+      "source": "https://marinecadastre.gov/downloads/data/mc/Anchorage.zip",
+      "source_page": "https://www.fisheries.noaa.gov/inport/item/48849",
+      "status": "acquired",
+      "title": "Anchorages (NOAA InPort 48849)",
+      "use": "designated anchorage areas as a waiting/anchoring confound for GS-07",
+      "version": "2023-10-25 (InPort publication date)",
+      "version_source": "declared"
+    },
+    "coastline": {
+      "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
+      "bytes": 3069451,
+      "declared_crs": "EPSG:4326 (WGS 84)",
+      "download_mode": "fetch",
+      "file": "ne_10m_coastline.zip",
+      "footprint": [
+        -180.0,
+        -85.221938,
+        180.0,
+        83.634101
+      ],
+      "footprint_source": "measured:shp_header",
+      "format": "shapefile",
+      "license": "Public domain",
+      "license_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+      "limitations": [
+        "1:10,000,000 generalisation: not authoritative for nearshore or inland-water validity, so it must never be used to reject AIS positions.",
+        "Coastline only: no harbour, river or estuary detail."
+      ],
+      "measured_crs": "EPSG:4326 (WGS 84)",
+      "method": "fetch",
+      "outside_footprint": "unknown",
+      "publisher": "Natural Earth (NACIS)",
+      "retrieved_at": "2026-11-23T22:46:02Z",
+      "rows": null,
+      "rows_without_coordinates": null,
+      "sha256": "bfa04cdbcbef07ef90dfca1dabb48062eca29900a113df0f389303e255484017",
+      "source": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_coastline.zip",
+      "source_page": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-coastline/",
+      "status": "acquired",
+      "title": "Natural Earth 1:10m coastline",
+      "use": "display and coarse coastline context only",
+      "version": "5.0.0-pre9",
+      "version_source": "measured:VERSION.txt"
+    },
+    "eez": {
+      "attribution": "Flanders Marine Institute (2023). Maritime Boundaries Geodatabase: Maritime Boundaries and Exclusive Economic Zones (200NM), version 12. Available online at https://www.marineregions.org/.",
+      "bytes": 125685195,
+      "declared_crs": "EPSG:4326 (WGS 84)",
+      "download_mode": "manual",
+      "file": "World_EEZ_v12_20231025.zip",
+      "footprint": [
+        -180.0,
+        -62.788342,
+        180.0,
+        86.994005
+      ],
+      "footprint_source": "measured:shp_header",
+      "format": "shapefile",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "limitations": [
+        "Marine Regions EEZs include internal and archipelagic waters, a deviation from the UNCLOS EEZ definition.",
+        "Not for legal or navigational use; geographic context only, never a proxy for AIS receiver coverage."
+      ],
+      "measured_crs": "EPSG:4326 (WGS 84)",
+      "method": "manual",
+      "outside_footprint": "unknown",
+      "publisher": "Flanders Marine Institute (VLIZ), Marine Regions",
+      "retrieved_at": "2026-11-23T22:53:04Z",
+      "rows": null,
+      "rows_without_coordinates": null,
+      "sha256": "99070a41d4552b56f712edf568e8186e24a4cfd81a2c6baac3baceb65271f3a9",
+      "source": "https://www.marineregions.org/downloads.php",
+      "source_page": "https://www.marineregions.org/downloads.php",
+      "status": "acquired",
+      "title": "Marine Regions World EEZ v12",
+      "use": "geographic context for maps and report figures",
+      "version": "v12 (2023-10-25)",
+      "version_source": "declared"
+    },
+    "wpi": {
+      "attribution": "World Port Index (Pub 150), National Geospatial-Intelligence Agency.",
+      "bytes": null,
+      "declared_crs": null,
+      "download_mode": "manual",
+      "file": null,
+      "footprint": null,
+      "footprint_source": null,
+      "format": null,
+      "license": "US Government work; public domain in the US (17 U.S.C. 105)",
+      "license_url": null,
+      "limitations": [
+        "Lists major ports and terminals only; small harbours, marinas and informal anchorages are missing.",
+        "Point locations: harbour extent is not represented, so distance-to-port is distance to a single listed point.",
+        "Not an anchorage mask: 'far from a listed port' does not mean offshore."
+      ],
+      "measured_crs": null,
+      "method": null,
+      "outside_footprint": "unknown",
+      "publisher": "National Geospatial-Intelligence Agency (NGA), Maritime Safety Information",
+      "retrieved_at": null,
+      "rows": null,
+      "rows_without_coordinates": null,
+      "sha256": null,
+      "source": null,
+      "source_page": "https://msi.nga.mil/Publications/WPI",
+      "status": "not_acquired",
+      "title": "World Port Index (Pub 150)",
+      "use": "distance to listed ports (GS-07 port-context flag)",
+      "version": null,
+      "version_source": null
+    }
+  },
+  "scope": "metadata only; reference files are git-ignored under data/reference/"
+}
