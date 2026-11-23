@@ -87,6 +87,20 @@ context is `unknown` everywhere until it is acquired. Next: retry NGA; if still 
 needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
 GS-03 stays in progress until a port layer is acquired.
 
+## GS-06 — in progress (T1)
+
+Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
+semantics in [q1_coverage_gaps.md](q1_coverage_gaps.md). 22 synthetic-fixture tests cover the
+strict threshold, bad-coordinate receipts staying heard, focal exclusion, distinct peers, prior-only
+weekly baseline, sparse traffic, simultaneous local outage, missing source days, far/no-position
+endpoints, long gaps, right-censoring, chunked-vs-global parity, stable config-bound IDs and
+fail-closed config. Mutation checks confirmed the key tests fail when focal exclusion, the strict
+threshold, prior-only baseline or heard_at preservation is broken. No AIS gap results exist yet.
+
+Open: Spark job on the GS-05 lake with parity against this oracle, real pilot runs, injected-omission
+controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
+prior weeks, so the Q1 dev window must be February or later with January loaded.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
