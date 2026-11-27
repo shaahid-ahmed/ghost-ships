@@ -145,6 +145,50 @@ at this new probe (shared, time-dependent). True bronze/silver/gold retained siz
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
 Full-year execution is **not approved**; no annual download was started.
 
+## GS-07 — in progress (T2), synthetic fixtures only
+
+A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
+- Slow-fix screening with a reason recorded for every audited row.
+- Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
+  queries the exact bounding box of its spherical cap, so poles and the antimeridian are
+  covered, and `ceil(tolerance / bin)` time bins on each side.
+- An exact haversine/time predicate with canonical pairs.
+- Contact stitching that splits when the unsupported gap exceeds `encounter_max_contact_gap_minutes`.
+- Window carry state: tail fixes and `open` (right-censored) segments.
+- Bucket-size, comparison and pair-count profiles. Crowded buckets are never capped.
+
+`tests/test_close_pairs.py` has 27 tests on synthetic fixtures:
+- The covering matches an independent brute-force oracle exactly across the equator, mid and
+  high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges, and
+  time-bin edges. It also matches with tolerance wider than one bin and with a 5 km radius.
+- Inclusive threshold tests.
+- Contact-break and sparse-sample (no bridging) fixtures.
+- Day-windowed output equals single-pass output across midnight.
+- A 200-vessel single bucket returns all 19,900 pairs.
+
+Each of 11 deliberate mutations made the suite fail:
+- no dateline wrap
+- same time bin only
+- one adjacent bin only
+- same cell only
+- no cos(lat) widening
+- no polar cap
+- never break contact
+- drop the boundary tail
+- double-count carried pairs
+- finalise at window end
+- loosened distance
+
+Still open:
+- No real AIS data has been run, because the GS-05 lake does not exist yet.
+- No Spark implementation and no cluster run.
+- No bucket profile of real dense traffic.
+- No stable event IDs (GS-05 contract).
+- Port context is `unknown` on every segment (GS-03: WPI blocked).
+- No sensitivity sweep.
+
+Nothing here measures detector accuracy, and a candidate segment is proximity only.
+
 ## GS-12 — still in progress
 
 U0 synthetic-fixture review page exists. No real gold snapshot or U1 map exists. Pilot
