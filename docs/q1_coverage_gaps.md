@@ -50,6 +50,63 @@ or intent. `coverage_drop` is an observed drop, not a confirmed receiver outage.
   PLAN mentions left/right censoring, so this is recorded here for review.
 - `coverage_drop` takes precedence over `supported` when traffic is far below baseline.
 
+## Bounded real-data run (interim, no lake)
+
+`python3 scripts/q1_pilot_run.py [--write-doc]` (`ghost_ships.detectors.q1_pilot`) runs this
+reference detector on real NOAA daily files while the GS-05 lake does not exist. Scope: one
+evaluation day (default Monday 2024-02-05) and the same weekday 1-4 weeks earlier as baseline,
+in one region (`ny_bight`: 40.20-40.90 N, 74.30-73.30 W, plus a margin equal to
+`coverage_radius_km`). Every input file is re-verified (size, SHA-256, full decode) first; an
+unverified baseline day is an ingestion hole.
+
+Kept: on the evaluation day every receipt of each vessel seen with a valid position in the core
+region (anywhere, with or without position, so heard_at is complete), plus positioned receipts of
+anyone in the margin box; on baseline days, positioned receipts in the margin box only. Counted:
+closed gaps that start on the evaluation day with both endpoints in the core region. Gaps on other
+days, with an endpoint outside the core, or without endpoint positions are reported as excluded.
+Event rows (vessel identifiers) stay in git-ignored `data/gold/q1_pilot/<run>/`; the committed
+`q1_pilot_summary.json` holds aggregate counts only.
+
+Limits: one day and one receiver-dense, port-heavy region is a pilot, not a dev month or a
+representative sample; pure Python, not the Spark pipeline; gaps that began before the first
+receipt of the day are not seen.
+
+## First real-data result: 2024-02-05, New York Bight (pilot)
+
+Aggregate record: [q1_pilot_summary.json](q1_pilot_summary.json). Inputs: 5 verified NOAA daily
+files (Mondays 2024-01-08/15/22/29 as baseline, 2024-02-05 evaluated), 36.3M rows read,
+1.21M receipts kept, 386 vessels seen in the core region on the evaluation day. Run time 304 s.
+
+| Closed gaps starting 2024-02-05, both endpoints in core | Count |
+|---|---:|
+| `supported` | 89 (62 vessels; one vessel has 9) |
+| `coverage_drop` | 0 |
+| `unknown` | 5 (4 `sparse_peers`, 1 `endpoints_far_apart`) |
+| Excluded: an endpoint outside the core region | 25 |
+| Right-censored (still silent at the end of the loaded window) | 98 |
+
+**Reading it.** 80 of the 89 supported gaps begin and end less than 100 m apart: stationary
+vessels in or near the port that went silent for hours (median 204 min) while a median of about
+87 other vessels within 10 km were heard at normal levels (observed/baseline about 1.08). So in
+this receiver-dense harbour, `supported` correctly says reception was fine for nearby peers, but
+it mostly describes vessels at berth or anchor going quiet, which has ordinary explanations
+(transmitter off or low power at the dock, local shadowing at a berth, small craft). It is not
+evidence of concealment. No `coverage_drop` on this day is expected for a dense, well-covered
+area. The 2,127 other-day events are artefacts of loading only same-weekday baseline days (gaps
+spanning unloaded days) and are excluded by construction.
+
+**Worked examples** (vessel identifiers withheld; event IDs trace to the git-ignored run):
+- *Supported, stationary* (`51acda34…`): 204 min silence, endpoints 2 m apart, 157-186 distinct
+  peers in every one of 15 bins, baseline mean 155 over 4 weeks (ratio 1.12).
+- *Supported, moving* (`95769bd9…`): 89 min, endpoints 1.4 km apart, 16-24 peers per bin,
+  ratio 0.95.
+- *Unknown, sparse* (`b8b97b0e…`): 60 min, only 3-5 peers per bin (2 of 5 bins reach 5), so the
+  detector abstains even though the baseline exists.
+
+**Implications for Q1.** Report results split by stationary vs moving endpoints, and use the
+GS-03 anchorage layer (and ports once available) as context before discussing any gap. A second
+region away from a major port would show whether `supported` behaves differently offshore.
+
 ## Not done
 
 Spark implementation on the GS-05 lake, global-vs-partitioned parity on real pilot data, the

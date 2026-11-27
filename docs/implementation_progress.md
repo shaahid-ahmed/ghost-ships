@@ -95,9 +95,14 @@ strict threshold, bad-coordinate receipts staying heard, focal exclusion, distin
 weekly baseline, sparse traffic, simultaneous local outage, missing source days, far/no-position
 endpoints, long gaps, right-censoring, chunked-vs-global parity, stable config-bound IDs and
 fail-closed config. Mutation checks confirmed the key tests fail when focal exclusion, the strict
-threshold, prior-only baseline or heard_at preservation is broken. No AIS gap results exist yet.
+threshold, prior-only baseline or heard_at preservation is broken.
 
-Open: Spark job on the GS-05 lake with parity against this oracle, real pilot runs, injected-omission
+First real-data pilot (2024-02-05, New York Bight, 4 same-weekday baseline days, raw files via
+`scripts/q1_pilot_run.py`): 94 counted gaps, 89 supported / 0 coverage_drop / 5 unknown, 98
+right-censored; 80 of 89 supported gaps are stationary (endpoints < 100 m apart). Details and
+caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
+
+Open: Spark job on the GS-05 lake with parity against this oracle, more days/regions, injected-omission
 controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
