@@ -17,12 +17,16 @@ review—not proof of intent, illegal activity or physical transfers**.
 | Pilot ingestion | **Completed** — 3/3 contiguous days validated via integrated zstd decode and exhaustive CSV parsing (21,873,664 rows; 594,421,628 bytes; headers frozen; QC/receipt dispositions conserved; budgets and ETag/If-Match binding enforced; locks and no-clobber publication). See `docs/pilot_verification.json` | None for the pilot scope; full-year and Parquet sizing remain GS-05/GS-13 |
 | NYU execution | **Completed** — packaged project ZIP + private venv archived to executors, imports verified on workers, all HDFS layer/checkpoint URIs rooted and checkpoint streaming verified (applications 1788279331828_8374 and _8390 SUCCEEDED). See `docs/runtime_verification.json` | No AIS cluster analysis; JupyterHub linkage not required for selected SSH submission profile |
 | Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance (port context stays `unknown`). See `docs/reference_layers.md` |
+| GS-05 evidence adapter | Partial stdlib row contract: raw fields, stable physical row keys and `heard_at` receipts survive bad positions; 10 tests and an actual-source 1,000-row prefix checked. See `docs/gs05_evidence_contract.md` | No Parquet lake or persisted quarantine/snapshot; GS-03 port layer still pending |
+| GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet conversion locally: 7,292,731 rows / 204,129,962 B; see `docs/capacity_worksheet.md` | Not typed bronze, YARN throughput, replicated storage, silver/gold, or annual approval |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
 No AIS detector analysis has run on the cluster. Coverage-qualified gap extraction,
 close-pair analysis, identity evidence, streaming replay, GFW matching, evaluation and
-full-year publication remain implementation work. See the
+full-year publication remain implementation work. **The original November 22 lake and
+November 25 detector gates were missed; the November 29 deployed-demo deadline has not
+moved.** No unapproved reduced scope or annual result is claimed. See the
 [execution board](docs/execution_board.md) and [measured progress](docs/implementation_progress.md).
 
 ## Architecture and technology choices

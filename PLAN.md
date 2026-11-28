@@ -409,7 +409,7 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from deployed site. Calendar (2026-11-19 baseline, 10 days remain): **M0** 11-19 done (scope/deadline signed), **M1 lake** 11-22, **M2 detectors+U2** 11-25, **M3 full-year+U3** 11-27, **M4 report+U4 demo/rehearsal** 11-29. Buffer reserved in M3-M4; any slip requires explicit revised-scope approval.
+The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-11-27, M1/M2 have missed their exit gates and M3 is not verified; these dates are missed targets, not completed milestones.** GS-05 has a partial row adapter only; GS-13 capacity is not approved. Do not silently claim all 366 days or reduce scope. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|

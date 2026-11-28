@@ -5,8 +5,9 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. No direct test push was attempted, and no PR was merged.
-Repository administrators retain the ability to change settings; agents must not weaken them.
+main_branch_protection.json. PRs #19, #20, #21, #25 and #26 have merged through
+review/CI; this GS-05 row-adapter change remains on its feature branch until reviewed
+and merged.
 
 ## README-per-PR policy
 
@@ -20,8 +21,9 @@ Changes are on the current PR branch until approved and merged; no protection wa
 
 ## Ownership
 
-Product owner Shaahid requested all issues remain assigned to `shaahid-ahmed` during this
-implementation pass. Intended lanes are in AGENTS.md; no reassignment has been applied.
+Active lane assignments were merged in PR #21. Shaahid owns T4 integration
+(GS-05, GS-09 and GS-13); T1 owns GS-03 and GS-06. The GitHub issue assignee,
+not the obsolete PO-hold sprint note, is the current assignment.
 
 ## GS-01 — completed
 
@@ -87,6 +89,18 @@ context is `unknown` everywhere until it is acquired. Next: retry NGA; if still 
 needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
 GS-03 stays in progress until a port layer is acquired.
 
+## GS-05 — in progress, prerequisite GS-03 not yet complete
+
+A pure-Python row adapter now preserves raw values, source-row identity and `heard_at`
+receipts separately from positions; wrong-width and unusable-identity/time rows are marked
+for quarantine, and unrecoverable CSV syntax still fails the day closed. Ten focused tests
+pass, and a checked actual-source prefix of 1,000 rows produced 1,000 distinct physical
+keys and receipts. See [partial contract](gs05_evidence_contract.md) for exact scope.
+This is **not** a Parquet lake, full-day run, permanent quarantine sink or capacity approval.
+GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
+row-contract work can proceed. Reauthentication of the NYU GCP session is required before
+further YARN/HDFS capacity measurements.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
@@ -94,9 +108,14 @@ HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
 `source_manifest.json`. A HEAD response is not a successful full-year download.
 
 The capacity worksheet now has measured compressed storage and one-day expansion inputs.
-HDFS home quota is now measured (500 G, 499.6 G remaining at probe time); smoke files use
-replication 1. Bronze/silver/gold size, shuffle spill, per-layer replication policy and
-throughput ranges remain unmeasured. Full-year execution is not approved. No annual download was started.
+On November 27 a local Mac/PyArrow *raw-string-only* Parquet probe of the complete Jan 2
+file produced 7,292,731 rows in 204,129,962 B (19.71 s local). That is not the typed
+bronze or cluster throughput; see [worksheet](capacity_worksheet.md) for limitations.
+HDFS/YARN reauthentication failed non-interactively, so no new cluster job ran.
+HDFS quota is a dated snapshot (500 G, 499.6 G remaining on Nov 19); smoke files use
+replication 1. True bronze/silver/gold retained size, shuffle spill, per-layer replication
+and cluster throughput remain unmeasured. Full-year execution is not approved.
+No annual download was started.
 
 ## GS-12 — still in progress
 
@@ -105,10 +124,11 @@ source downloads must not be relabelled as detector findings to make U1 appear c
 
 ## Other gates
 
-GS-16 is now in progress: the PO supplied grading weights and learning objectives, recorded in
-docs/course_alignment.md and docs/technology_alignment.md. GS-00/GS-16 still need the actual
-deadline, project-specific framework mandates, submission rules and named role approval. GS-01
-is now completed with locked runtime verification; GS-02 is completed with frozen pilot verification (header/budget/locks/decode) and an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
+GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
+for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
+with locked runtime verification; GS-02 completed with frozen pilot verification and
+an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
+carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
 
 ## Next implementation order
 

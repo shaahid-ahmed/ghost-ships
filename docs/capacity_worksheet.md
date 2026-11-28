@@ -18,6 +18,15 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Rows in one day | **7,292,731** | full decode line count |
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
+| Raw-string Parquet *probe* on one full pilot day | **204,129,962 B / 7,292,731 rows in 19.71 s** (Jan 2) | Local macOS Python 3.12.10 / PyArrow 24.0.0; 17 source columns as strings, zstd ParquetWriter batches of 50,000; source SHA `43bf674d...`; output SHA `75d4bbd...`; **not** GS-05 typed bronze, YARN, HDFS or cluster throughput |
+
+The raw-string probe stored its Parquet file only under ignored `data/bronze/` and checked
+its row count by reading Parquet metadata. It measures one layout for one winter day,
+**not** the retention cost of QC flags, row keys, receipt/quarantine branches, silver,
+gold, snapshots, spill or the year. Its 19.71 s local-Mac timing cannot be used as a
+cluster or download-speed estimate. The exact experimental script is retained in local
+scratch (`gs13_raw_parquet_probe.py`, SHA-256 `8384377ef2f3c44481e404d8d98fd9ed44e60099065fff32c67bac98910251eb`),
+not shipped as an application dependency; rerun needs PyArrow 24.0.0 separately.
 
 HDFS quota probe (November 19, 2026 UTC): `/user/sn4272_nyu_edu` has `500 G` space
 quota, `499.6 G` remaining and `300 K` namespace quota at measurement time. Tiny smoke
