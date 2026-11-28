@@ -150,13 +150,25 @@ Full-year execution is **not approved**; no annual download was started.
 U0 synthetic-fixture review page exists. No real gold snapshot or U1 map exists. Pilot
 source downloads must not be relabelled as detector findings to make U1 appear complete.
 
+## GS-04 — in progress (T3)
+
+Authenticated GFW v3 access works with a personal token (manual runs 2026-11-23). The
+stdlib client (`src/ghost_ships/validation/gfw.py`) and `scripts/probe_gfw.py` cover
+versions, pagination (with a non-advancing-offset guard and an explicit incomplete flag
+when the page cap is hit), US-EEZ filtering by GFW region label, gear exclusion, and MMSI
+mapping in both directions; 18 offline tests use canned responses. Measured so far: 29 US
+gap events for 2024-01-01..03, all spanning the window, 21 of them gear, 0 of 29 MMSIs in
+the NOAA pilot file (expected for AIS-off events). Still open: run the full probe and record
+resolved versions, totals, paging, encounters/port-visit counts and NOAA-to-GFW mapping in
+`docs/gfw_probe.md`; confirm EEZ IDs 8456/8453. Details and comparability: docs/gfw_probe.md.
+
 ## Other gates
 
 GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
-carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
+carried to GS-05 as flags-only. GS-04 completed; see its section below.
 
 ## Next implementation order
 

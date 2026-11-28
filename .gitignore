@@ -8,6 +8,7 @@ data/checkpoints/
 *.zip
 *.zst
 data/reference/
+data/gfw_probe/
 docs/research/
 .pytest_cache/
 .deepeval/

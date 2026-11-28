@@ -20,6 +20,7 @@ review—not proof of intent, illegal activity or physical transfers**.
 | GS-05 evidence adapter | Partial stdlib row contract plus PO-approved **planned** GS-07 handoff: valid positioned fixes in `silver/positions`, invalid-position receipts in `silver/heard_at`; T2 derives H3. In-memory projection tested (14 adapter tests); see `docs/silver_positions_contract.md` | Neither silver branch is persisted yet; no typed bronze Parquet, conflict-grouping stage or snapshot publisher; GS-03 port layer still pending |
 | GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet: local PyArrow 204,129,962 B; **Spark/YARN/HDFS 170,169,578 B at replication 1, 7,292,731 read-back rows, application `_8979` SUCCEEDED**; see `docs/cluster_capacity_probe.json` | Not typed bronze, representative seasonal throughput, replicated snapshots/spill, silver/gold, or annual approval |
 | Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels; Spark job on the lake not done. See `docs/q1_coverage_gaps.md` |
+| GFW access probe (GS-04) | **In progress** — authenticated v3 access works; stdlib client + `scripts/probe_gfw.py` (versions, paging, US-EEZ filter, MMSI mapping) with offline tests. 29 US gap events for 2024-01-01..03, all spanning the window. See `docs/gfw_probe.md` | Full probe run: resolved versions, totals, encounters/port visits, NOAA→GFW mapping; GS-10 matching |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -98,6 +99,21 @@ supported. Raw files and manifests stay out of Git; annual download remains gate
 
 `make sample` (`--sample`) remains a fail-closed stub; `make batch-month`/`stream` and `dashboard/app.py` remain intentional fail-fast entrypoints until GS-05/09. `make explore` opens analysis placeholders, not completed analyses.
 `docs/archive/docker-compose.unverified.yml` is the archived unverified design example, not a supported runtime quickstart.
+
+## Run the GFW access probe (GS-04)
+
+Requires your own GFW API token in the process environment (never commit it or `.env`),
+network access, and at least one NOAA pilot file in `data/raw/` for the MMSI checks.
+
+```bash
+export GFW_TOKEN=...
+python3 scripts/probe_gfw.py --start 2024-01-01 --end 2024-01-04
+```
+
+The client always sends a custom `User-Agent` (Cloudflare refuses default client signatures).
+It writes aggregate counts to `data/gfw_probe/summary.json` and caches raw responses
+beside it; `data/gfw_probe/` is gitignored. A missing token or refused access exits 2 and is
+recorded as BLOCKED, never as zero events. GFW events are algorithm output, not ground truth.
 
 ## NYU Dataproc access
 
