@@ -1,0 +1,130 @@
+# Q1 coverage-qualified gaps (GS-06): reference semantics
+
+Owner: T1. Code: `src/ghost_ships/detectors/coverage_gaps.py` (single-node reference, also the
+oracle the Spark job must match). Tests: `tests/test_coverage_gaps.py`. Thresholds are read from
+`configs/config.yaml` (see [thresholds](thresholds.md)); a missing key fails closed. Synthetic
+fixtures plus one bounded real-data pilot (below); no lake or Spark results yet.
+
+## Pipeline, exactly
+
+1. **heard_at timeline.** Every receipt with a usable MMSI and time is a heard point, even if
+   its position is unusable. Same-second receipts collapse to one point (order-independent):
+   identical fixes are one observation; two different valid fixes for one MMSI at one second are
+   a conflict, so the point stays heard but no position is chosen. Position QC never removes a
+   heard point, so it cannot manufacture silence.
+2. **Gap.** Consecutive heard points more than `dark_gap_min_minutes` apart (strictly greater).
+   Endpoint positions are the positions of those two heard points; the route between them is
+   unobserved and never drawn (geometry is a two-point MultiPoint, or null with a reason).
+3. **Abstention checks** (any one makes the gap `unknown`, reasons recorded):
+   `long_gap` (> `dark_gap_max_review_hours`), `ingestion_hole` (a source day in the gap is not a
+   validated input), `endpoint_conflict` (contradictory same-second fixes at an endpoint; geometry
+   is null), `endpoint_no_position`, `endpoints_far_apart`
+   (> `coverage_max_endpoint_separation_km`), `insufficient_baseline`, `zero_baseline`.
+4. **Peer coverage.** Bins of `coverage_bin_minutes` that intersect the open silence. Per bin,
+   only peer reports strictly inside the silence count (after the last focal receipt and before
+   its return; reports in the same bin outside that interval are ignored). For each endpoint,
+   count distinct OTHER MMSIs with a valid position within `coverage_radius_km`; the bin's count
+   is the smaller of the two, so both endpoints need evidence. Repeated messages from one peer
+   count once; the focal vessel never counts.
+5. **Baseline, prior-only.** The same bins shifted back by whole weeks, k = 1 ..
+   `coverage_baseline_days` // 7 (4 for 28 days), clipped to the shifted silence interval in the
+   same way. A week counts only if it lies wholly inside the
+   loaded window and all its days are validated inputs. Baseline = mean of weekly mean peer
+   counts; at least `coverage_min_baseline_windows` weeks are required. Later data never enter.
+6. **Classification**, in this order: any abstention reason gives `unknown`; observed/baseline
+   ratio below `coverage_min_baseline_ratio` gives `coverage_drop`; supported-bin fraction
+   (bins with at least `coverage_min_distinct_peers`) at or above
+   `coverage_min_supported_fraction` gives `supported`; otherwise `unknown` (`sparse_peers`).
+7. **Censoring.** A vessel still silent when the loaded window ends gets a `censored` record
+   (`window_end` null, coverage `unknown`). Nothing is inferred before a vessel's first receipt.
+8. **Identity.** `event_id` hashes detector, version, config hash, source snapshot, MMSI and the
+   gap's first heard time; run ID and input order are excluded. Censored records carry `alert_id`.
+   The pilot runner derives `source_snapshot` from the SHA-256 of every input file it re-verified
+   and records those hashes, so different inputs cannot share event IDs.
+9. **Chunk parity.** `detect_chunked` processes time-partitioned chunks (e.g. UTC days) carrying
+   each MMSI's last heard point, and must equal the global-sort `detect` (tested).
+
+`supported` means only that other vessels near both endpoints were heard at normal levels during
+the silence. It is reception evidence for those peers, never proof about the focal vessel's radio
+or intent. `coverage_drop` is an observed drop, not a confirmed receiver outage.
+
+## Decisions for team review
+
+- **Data window.** The baseline needs the four weeks before any evaluated gap. The 3-day January
+  pilot can only yield `insufficient_baseline`; gaps before 2024-01-29 can never have a full
+  2024 baseline. The Q1 dev window should be February (or later) with the preceding four weeks loaded.
+- Endpoint position comes from the bounding heard points only; a nearby valid fix is not borrowed.
+- Neighbourhood: peers must be near each endpoint separately (per-bin minimum), not the union.
+- Edge bins count only reports inside the silence; this is stricter for gaps that start or end
+  mid-bin.
+- No left-censored events are emitted (a vessel's first appearance is not treated as a gap end);
+  PLAN mentions left/right censoring, so this is recorded here for review.
+- `coverage_drop` takes precedence over `supported` when traffic is far below baseline.
+
+## Bounded real-data run (interim, no lake)
+
+`python3 scripts/q1_pilot_run.py [--write-doc]` (`ghost_ships.detectors.q1_pilot`) runs this
+reference detector on real NOAA daily files while the GS-05 lake does not exist. Scope: one
+evaluation day (default Monday 2024-02-05) and the same weekday 1-4 weeks earlier as baseline,
+in one region (`ny_bight`: 40.20-40.90 N, 74.30-73.30 W, plus a margin equal to
+`coverage_radius_km`). Every input file is re-verified (size, SHA-256, full decode) first; an
+unverified baseline day is an ingestion hole.
+
+Kept: on the evaluation day every receipt of each vessel seen with a valid position in the core
+region (anywhere, with or without position, so heard_at is complete), plus positioned receipts of
+anyone in the margin box; on baseline days, positioned receipts in the margin box only. Counted:
+closed gaps that start on the evaluation day with both endpoints in the core region. Gaps on other
+days, with an endpoint outside the core, or without endpoint positions are reported as excluded.
+Event rows (vessel identifiers) stay in git-ignored `data/gold/q1_pilot/<run>/`; the committed
+`q1_pilot_summary.json` holds aggregate counts only.
+
+Limits: one day and one receiver-dense, port-heavy region is a pilot, not a dev month or a
+representative sample; pure Python, not the Spark pipeline; gaps that began before the first
+receipt of the day are not seen.
+
+## First real-data result: 2024-02-05, New York Bight (pilot)
+
+Aggregate record: [q1_pilot_summary.json](q1_pilot_summary.json) (detector `gs06-oracle-0.2`,
+source snapshot `77597ffc1a62…`, derived from the SHA-256 of the 5 re-verified inputs). Inputs:
+Mondays 2024-01-08/15/22/29 as baseline and 2024-02-05 evaluated; 36.3M rows read, 1.21M
+receipts kept, 0 rows with invalid or outside-day timestamps. Run time 334 s.
+
+| Disposition of all 2,640 detector events | Count |
+|---|---:|
+| Counted (closed, starts 2024-02-05, both endpoints in core): `supported` | 89 (62 vessels; one vessel has 9) |
+| Counted: `coverage_drop` | 0 |
+| Counted: `unknown` | 5 (4 `sparse_peers`, 1 `endpoints_far_apart`) |
+| Excluded: an endpoint outside the core region | 25 |
+| Excluded: other day (artefacts of loading only same-weekday baseline days) | 2,127 |
+| Right-censored, evaluation day / baseline days | 98 / 296 |
+
+Every event is in exactly one row (2,640 of 2,640, checked by the runner).
+
+**Effect of the PR #27 review fixes.** Counting only peers heard inside the silence and requiring
+both endpoints lowered peer counts in 85 of the 94 counted gaps; no classification changed in this
+dense harbour (lowest supported-bin fraction 0.91, observed/baseline 0.82 to 1.58). No
+contradictory same-second endpoint fixes occurred on this day.
+
+**Reading it.** 80 of the 89 supported gaps begin and end less than 100 m apart: stationary
+vessels in or near the port that went silent for hours (median 204 min) while other vessels near
+both endpoints were heard at normal levels. So in this receiver-dense harbour, `supported`
+correctly says reception was fine for nearby peers, but it mostly describes vessels at berth or
+anchor going quiet, which has ordinary explanations (transmitter off or low power at the dock,
+local shadowing at a berth, small craft). It is not evidence of concealment. No `coverage_drop` on
+this day is expected for a dense, well-covered area.
+
+**Worked examples** (vessel identifiers withheld; event IDs trace to the git-ignored run):
+- *Supported, stationary* (`342601a7…`): 204 min silence, endpoints 2 m apart, 147-186 distinct
+  peers near both endpoints in each of 15 bins, baseline mean 154 over 4 weeks (ratio 1.12).
+- *Supported, moving* (`ebd5aa47…`): 89 min, endpoints 1.4 km apart, 15-18 peers per bin, ratio 0.96.
+- *Unknown, sparse* (`75715670…`): 60 min, 1-5 peers per bin (2 of 5 bins reach 5), so the
+  detector abstains even though the baseline exists.
+
+**Implications for Q1.** Report results split by stationary vs moving endpoints, and use the
+GS-03 anchorage layer (and ports once available) as context before discussing any gap. A second
+region away from a major port would show whether `supported` behaves differently offshore.
+
+## Not done
+
+Spark implementation on the GS-05 lake, global-vs-partitioned parity on real pilot data, the
+injected-omission control run on real traffic, and the Hadoop MapReduce coverage-grid demo.

@@ -87,6 +87,28 @@ context is `unknown` everywhere until it is acquired. Next: retry NGA; if still 
 needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
 GS-03 stays in progress until a port layer is acquired.
 
+## GS-06 — in progress (T1)
+
+Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
+semantics in [q1_coverage_gaps.md](q1_coverage_gaps.md). 22 synthetic-fixture tests cover the
+strict threshold, bad-coordinate receipts staying heard, focal exclusion, distinct peers, prior-only
+weekly baseline, sparse traffic, simultaneous local outage, missing source days, far/no-position
+endpoints, long gaps, right-censoring, chunked-vs-global parity, stable config-bound IDs and
+fail-closed config. Mutation checks confirmed the key tests fail when focal exclusion, the strict
+threshold, prior-only baseline or heard_at preservation is broken.
+
+First real-data pilot (2024-02-05, New York Bight, 4 same-weekday baseline days, raw files via
+`scripts/q1_pilot_run.py`, detector 0.2 after the PR #27 review): 94 counted gaps, 89 supported /
+0 coverage_drop / 5 unknown; all 2,640 events reconciled to one disposition; source snapshot bound
+to the 5 verified input hashes; 80 of 89 supported gaps are stationary (endpoints < 100 m apart).
+Review fixes (peers only inside the silence, both endpoints, same-second conflicts abstain, ingest
+timestamp rules) lowered peer counts in 85 gaps without changing any classification here.
+Details and caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
+
+Open: Spark job on the GS-05 lake with parity against this oracle, more days/regions, injected-omission
+controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
+prior weeks, so the Q1 dev window must be February or later with January loaded.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
