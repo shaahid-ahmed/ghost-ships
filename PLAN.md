@@ -174,6 +174,13 @@ Detailed field policy: [data dictionary](docs/data_dictionary.md). Starter confi
 - Reconcile per file: raw rows = parse-rejected + typed rows; typed rows = retained unique
   observations + duplicate excess. Report every subsequent filter's exclusive disposition.
   **Gold event counts are not expected to equal observation counts.**
+- PO-approved GS-05 → GS-07 handoff: `silver/positions` contains only valid-position
+  receipts, retaining same-time contradictory fixes with explicit conflict flags;
+  `silver/heard_at` separately retains usable receipts even when positions fail QC.
+  Reported SOG is nullable and missing speed is never slow by default. GS-07 derives
+  H3/time-bin candidates (not stored by GS-05) and proves conservative-covering parity.
+  Field names, types, nullability and the remaining implementation gates are in
+  [the silver positions contract](docs/silver_positions_contract.md).
 
 ### Boundary/state policy
 

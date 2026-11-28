@@ -47,7 +47,10 @@ Add `source_file`, `source_sha256`, `source_row_key`, `schema_version`, `ingeste
 `qc_flags`, and duplicate multiplicity. Never key deduplication on MMSI/time alone. Preserve
 identical-duplicate counts and contradictory same-time observations. Maintain a `heard_at`
 timeline using every usable MMSI/time receipt, even when the position is invalid; otherwise
-cleaning can invent gaps. Gold event schema, provisional alert IDs vs canonical final IDs, run
+cleaning can invent gaps. The PO-approved planned `silver/positions` field/type handoff
+for GS-07 is in [silver_positions_contract.md](silver_positions_contract.md): valid-position
+rows only, separate `heard_at` receipts, T2-derived H3, and explicit conflict/multiplicity.
+Gold event schema, provisional alert IDs vs canonical final IDs, run
 manifests and censoring are specified in PLAN section 4.
 
 ## Volume (measured, see `docs/capacity_worksheet.md`)

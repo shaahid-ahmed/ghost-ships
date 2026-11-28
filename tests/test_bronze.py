@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ghost_ships.ingest.validation import HEADER
-from ghost_ships.lake.bronze import adapt_row, iter_evidence, stable_row_key
+from ghost_ships.lake.bronze import adapt_row, iter_evidence, position_view, stable_row_key
 
 
 class BronzeEvidenceTests(unittest.TestCase):
@@ -101,6 +101,50 @@ class BronzeEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CSV syntax"):
             list(iter_evidence(io.StringIO(bad), source_date="2024-01-02",
                                source_sha256="a" * 64))
+
+    def test_silver_position_handoff_is_valid_only_and_has_no_h3_column(self):
+        record = position_view(self.adapt(), source_snapshot="b" * 64,
+                               source_file="ais-2024-01-02.csv.zst",
+                               same_time_conflict=False, duplicate_multiplicity=1)
+        self.assertEqual(set(record), {
+            "date", "source_date", "source_file", "source_sha256", "source_row_key",
+            "source_snapshot", "mmsi", "event_time_utc", "longitude", "latitude",
+            "sog_knots", "qc_flags", "same_time_conflict", "duplicate_multiplicity",
+            "schema_version",
+        })
+        self.assertEqual(record["date"], "2024-01-02")
+        self.assertEqual(record["event_time_utc"], "2024-01-02T00:00:00Z")
+        self.assertEqual(record["sog_knots"], 0.0)
+        self.assertEqual(record["duplicate_multiplicity"], 1)
+        self.assertNotIn("h3_cell", record)
+
+    def test_invalid_position_keeps_receipt_but_is_absent_from_positions(self):
+        self.raw["longitude"] = "181.0"
+        evidence = self.adapt()
+        self.assertIsNotNone(evidence["heard_at"])
+        self.assertIsNone(position_view(evidence, source_snapshot="b" * 64,
+                                        source_file="ais-2024-01-02.csv.zst",
+                                        same_time_conflict=False, duplicate_multiplicity=1))
+
+    def test_conflicting_fix_is_retained_and_missing_speed_is_null(self):
+        self.raw["sog"] = ""
+        record = position_view(self.adapt(), source_snapshot="b" * 64,
+                               source_file="ais-2024-01-02.csv.zst",
+                               same_time_conflict=True, duplicate_multiplicity=2)
+        self.assertTrue(record["same_time_conflict"])
+        self.assertIsNone(record["sog_knots"])
+        self.assertIn("sog:missing", record["qc_flags"])
+
+    def test_silver_position_refuses_unverified_snapshot_or_implicit_conflict(self):
+        row = self.adapt()
+        for snapshot, conflict, multiplicity in ((None, False, 1), ("b" * 64, None, 1),
+                                                 ("b" * 64, False, 0)):
+            with self.subTest(snapshot=snapshot, conflict=conflict, multiplicity=multiplicity):
+                with self.assertRaises(ValueError):
+                    position_view(row, source_snapshot=snapshot,
+                                  source_file="ais-2024-01-02.csv.zst",
+                                  same_time_conflict=conflict,
+                                  duplicate_multiplicity=multiplicity)
 
 
 if __name__ == "__main__":

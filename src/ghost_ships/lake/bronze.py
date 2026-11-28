@@ -65,3 +65,37 @@ def iter_evidence(stream, *, source_date: str, source_sha256: str):
                             source_sha256=source_sha256, ordinal=ordinal)
     except csv.Error as exc:
         raise ValueError("CSV syntax error in source; abort day before publication") from exc
+
+
+def position_view(evidence: dict, *, source_snapshot: str, source_file: str,
+                  same_time_conflict: bool, duplicate_multiplicity: int) -> dict | None:
+    """GS-07 handoff: positioned receipts only; never repair or choose conflicts.
+
+    Snapshot, same-time conflict and duplicate multiplicity are mandatory upstream
+    determinations, not optimistic defaults. This is an in-memory contract, not a
+    persisted silver table or a proof that those upstream determinations exist.
+    """
+    if not isinstance(source_snapshot, str) or not _SHA256.fullmatch(source_snapshot):
+        raise ValueError("source_snapshot must identify verified input content")
+    if not isinstance(source_file, str) or source_file != f"ais-{evidence['source_date']}.csv.zst":
+        raise ValueError("source_file must match the verified NOAA daily source")
+    if type(same_time_conflict) is not bool:
+        raise ValueError("same_time_conflict must be explicitly determined")
+    if type(duplicate_multiplicity) is not int or duplicate_multiplicity < 1:
+        raise ValueError("duplicate_multiplicity must be a positive integer")
+    if evidence["disposition"] != "bronze" or evidence["position"] is None:
+        return None
+    raw = evidence["raw"]
+    lon, lat = evidence["position"]
+    speed = float(raw["sog"]) if classify("sog", raw["sog"]) == "valid" else None
+    return {
+        "date": evidence["heard_at"][:10], "source_date": evidence["source_date"],
+        "source_file": source_file, "source_sha256": evidence["source_sha256"],
+        "source_row_key": evidence["source_row_key"], "source_snapshot": source_snapshot,
+        "schema_version": evidence["schema_version"],
+        "mmsi": raw["mmsi"], "event_time_utc": evidence["heard_at"],
+        "longitude": lon, "latitude": lat, "sog_knots": speed,
+        "qc_flags": list(evidence["qc_flags"]),
+        "same_time_conflict": same_time_conflict,
+        "duplicate_multiplicity": duplicate_multiplicity,
+    }

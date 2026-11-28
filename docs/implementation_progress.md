@@ -93,9 +93,12 @@ GS-03 stays in progress until a port layer is acquired.
 
 A pure-Python row adapter now preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
-for quarantine, and unrecoverable CSV syntax still fails the day closed. Ten focused tests
-pass, and a checked actual-source prefix of 1,000 rows produced 1,000 distinct physical
-keys and receipts. See [partial contract](gs05_evidence_contract.md) for exact scope.
+for quarantine, and unrecoverable CSV syntax still fails the day closed. The PO-approved
+[GS-07 handoff](silver_positions_contract.md) fixes valid-only position fields and
+T2-owned H3 derivation; a tested in-memory `position_view` exists, but neither
+silver table is persisted. Fourteen focused tests pass, and a checked actual-source
+prefix of 1,000 rows produced 1,000 distinct physical keys and receipts.
+See [partial contract](gs05_evidence_contract.md) for exact scope.
 This is **not** a Parquet lake, full-day run, permanent quarantine sink or capacity approval.
 GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
 row-contract work can proceed. The one-day YARN/HDFS raw-string-only capacity probe
