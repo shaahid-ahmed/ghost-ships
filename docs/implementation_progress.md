@@ -98,8 +98,8 @@ pass, and a checked actual-source prefix of 1,000 rows produced 1,000 distinct p
 keys and receipts. See [partial contract](gs05_evidence_contract.md) for exact scope.
 This is **not** a Parquet lake, full-day run, permanent quarantine sink or capacity approval.
 GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
-row-contract work can proceed. Reauthentication of the NYU GCP session is required before
-further YARN/HDFS capacity measurements.
+row-contract work can proceed. The one-day YARN/HDFS raw-string-only capacity probe
+succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
 
 ## GS-13 — in progress, not approved
 
@@ -109,13 +109,16 @@ HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
 
 The capacity worksheet now has measured compressed storage and one-day expansion inputs.
 On November 27 a local Mac/PyArrow *raw-string-only* Parquet probe of the complete Jan 2
-file produced 7,292,731 rows in 204,129,962 B (19.71 s local). That is not the typed
-bronze or cluster throughput; see [worksheet](capacity_worksheet.md) for limitations.
-HDFS/YARN reauthentication failed non-interactively, so no new cluster job ran.
-HDFS quota is a dated snapshot (500 G, 499.6 G remaining on Nov 19); smoke files use
-replication 1. True bronze/silver/gold retained size, shuffle spill, per-layer replication
-and cluster throughput remain unmeasured. Full-year execution is not approved.
-No annual download was started.
+file produced 7,292,731 rows in 204,129,962 B (19.71 s local). On November 28 UTC,
+a capped Spark/YARN/HDFS job on the same verified source wrote a different raw-string
+Parquet layout: **7,292,731 input/read-back rows, 170,169,578 B, replication 1, 79.97 s**.
+YARN application `application_1788279331828_8979` independently ended FINISHED/SUCCEEDED;
+source SHA-256 and HDFS read-back matched the Jan 2 manifest. See [probe evidence](cluster_capacity_probe.json)
+and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layout is
+GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
+at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
+shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
+Full-year execution is **not approved**; no annual download was started.
 
 ## GS-12 — still in progress
 
