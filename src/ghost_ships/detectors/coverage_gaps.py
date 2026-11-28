@@ -6,8 +6,9 @@ exactly (PLAN section 5, T1). It is for fixtures and bounded windows, not the fu
 A gap is a period with no received report from one MMSI. It never establishes that a
 transmitter was switched off, and the missing track is unobserved: geometry carries the two
 known endpoints only. Coverage qualification asks a narrower question: were OTHER vessels
-near both endpoints heard throughout the silence, and was that normal for this place and
-time of week? Every threshold is read from config; a missing key fails closed.
+near EACH endpoint heard during the silence itself (reports before the last focal receipt or
+after its return do not count), and was that normal for this place and time of week? Every
+threshold is read from config; a missing key fails closed.
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ import math
 from ghost_ships.common.geo import haversine_m
 
 DETECTOR = "gaps"
-DETECTOR_VERSION = "gs06-oracle-0.1"
+DETECTOR_VERSION = "gs06-oracle-0.2"  # 0.2: interval-clipped peers, both endpoints, conflicts
 SCHEMA_VERSION = "event-draft-1"
 COVERAGE_STATES = ("supported", "coverage_drop", "unknown")
 REQUIRED = ("dark_gap_min_minutes", "dark_gap_max_review_hours", "coverage_bin_minutes",
@@ -73,10 +74,16 @@ def _day(t: int) -> str:
     return datetime.fromtimestamp(t, tz=timezone.utc).strftime("%Y-%m-%d")
 
 
-def _heard_point(group: list[Receipt]) -> tuple[int, tuple[float, float] | None]:
-    """Collapse same-second receipts; position choice is order-independent."""
-    positions = [r.position for r in group if r.position is not None]
-    return group[0].t, (min(positions) if positions else None)
+def _heard_point(group: list[Receipt]):
+    """Collapse same-second receipts into (t, position, conflict).
+
+    Identical fixes are one observation. Two different valid fixes for one MMSI at one second
+    are an identity/position conflict: the point stays heard, but no position is chosen.
+    """
+    positions = {r.position for r in group if r.position is not None}
+    if len(positions) > 1:
+        return group[0].t, None, True
+    return group[0].t, (positions.pop() if positions else None), False
 
 
 def _timeline(receipts) -> dict[str, list[tuple[int, tuple[float, float] | None]]]:
@@ -107,22 +114,27 @@ class _PeerIndex:
 
     def __init__(self, bin_s: int):
         self.bin_s = bin_s
-        self.bins: dict[int, list[tuple[str, float, float]]] = defaultdict(list)
+        self.bins: dict[int, list[tuple[str, int, float, float]]] = defaultdict(list)
 
     def add(self, receipts) -> None:
         for r in receipts:
             pos = r.position
             if pos is not None:
-                self.bins[int(r.t) // self.bin_s].append((r.mmsi, pos[0], pos[1]))
+                self.bins[int(r.t) // self.bin_s].append((r.mmsi, int(r.t), pos[0], pos[1]))
 
-    def distinct_peers(self, b: int, centers, radius_m: float, focal: str) -> int:
-        seen = set()
-        for mmsi, lat, lon in self.bins.get(b, ()):
-            if mmsi == focal or mmsi in seen:
+    def distinct_peers(self, b: int, centers, radius_m: float, focal: str, lo: int, hi: int) -> int:
+        """Distinct other MMSIs heard strictly inside (lo, hi) within radius of EVERY centre.
+
+        Returns the minimum over centres, so a bin counts only as well as its weaker endpoint.
+        """
+        near = [set() for _ in centers]
+        for mmsi, t, lat, lon in self.bins.get(b, ()):
+            if mmsi == focal or not lo < t < hi:
                 continue
-            if any(haversine_m(lat, lon, c[0], c[1]) <= radius_m for c in centers):
-                seen.add(mmsi)
-        return len(seen)
+            for i, c in enumerate(centers):
+                if haversine_m(lat, lon, c[0], c[1]) <= radius_m:
+                    near[i].add(mmsi)
+        return min(len(n) for n in near)
 
 
 def _gap_bins(t_start: int, t_end: int, bin_s: int) -> list[int]:
@@ -148,7 +160,9 @@ def _classify(mmsi, prev, nxt, p, index, window_start, window_end, days):
         reasons.append("ingestion_hole")
     a, b = prev[1], nxt[1]
     separation_km = None
-    if a is None or b is None:
+    if prev[2] or nxt[2]:
+        reasons.append("endpoint_conflict")
+    elif a is None or b is None:
         reasons.append("endpoint_no_position")
     else:
         separation_km = round(haversine_m(a[0], a[1], b[0], b[1]) / 1000, 3)
@@ -156,21 +170,24 @@ def _classify(mmsi, prev, nxt, p, index, window_start, window_end, days):
             reasons.append("endpoints_far_apart")
 
     evidence = {"duration_minutes": duration / 60, "endpoint_separation_km": separation_km,
-                "bin_minutes": p["coverage_bin_minutes"], "peer_counts": [], "supported_bins": None,
+                "bin_minutes": p["coverage_bin_minutes"], "peer_rule": "min_over_endpoints_inside_silence",
+                "peer_counts": [], "supported_bins": None,
                 "supported_fraction": None, "observed_mean_peers": None, "baseline_mean_peers": None,
                 "baseline_windows": 0, "observed_to_baseline": None}
     if a is not None and b is not None and "long_gap" not in reasons:
         centers = (a, b)
         radius = p["coverage_radius_km"] * 1000
         bins = _gap_bins(t_start, t_end, bin_s)
-        counts = [index.distinct_peers(x, centers, radius, mmsi) for x in bins]
+        counts = [index.distinct_peers(x, centers, radius, mmsi, t_start, t_end) for x in bins]
         supported = sum(c >= p["coverage_min_distinct_peers"] for c in counts)
         weekly = []
         per_week = WEEK_S // bin_s
         for k in range(1, int(p["coverage_baseline_days"]) // 7 + 1):
             shifted = [x - k * per_week for x in bins]
             if _covered(shifted, bin_s, window_start, window_end, days):
-                weekly.append(sum(index.distinct_peers(x, centers, radius, mmsi) for x in shifted) / len(shifted))
+                lo, hi = t_start - k * WEEK_S, t_end - k * WEEK_S
+                weekly.append(sum(index.distinct_peers(x, centers, radius, mmsi, lo, hi) for x in shifted)
+                              / len(shifted))
         observed = sum(counts) / len(counts)
         evidence.update(peer_counts=counts, supported_bins=supported,
                         supported_fraction=round(supported / len(counts), 4),
@@ -203,7 +220,8 @@ def _event(mmsi, prev, nxt, p, chash, snapshot, status, coverage, evidence):
     points = [pt for pt in (prev[1], nxt[1] if nxt else None) if pt is not None]
     complete = nxt is not None and prev[1] is not None and nxt[1] is not None
     geometry = {"type": "MultiPoint", "coordinates": [[pt[1], pt[0]] for pt in points]} if complete else None
-    limits = LIMITS if geometry else LIMITS + " No single location: an endpoint position is missing or the gap is open."
+    limits = LIMITS if geometry else (LIMITS + " No single location: an endpoint position is missing or "
+                                      "contradictory, or the gap is open.")
     return {
         "event_id": ident if status == "final" else None,
         "alert_id": ident if status != "final" else None,

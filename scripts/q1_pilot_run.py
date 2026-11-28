@@ -42,11 +42,7 @@ def main(argv=None) -> int:
         events = [json.loads(l) for l in (run_dir / "events.jsonl").read_text().splitlines() if l.strip()]
         reg = summary["scope"]["region"]
         region = q1.Region(reg["name"], reg["south"], reg["west"], reg["north"], reg["east"], reg["margin_km"])
-        previous = summary["in_study"]
         summary["in_study"] = q1.summarize(events, region, summary["scope"]["eval_date"])
-        if "other_day" in previous.get("excluded", {}):  # events.jsonl keeps only the evaluation day
-            summary["in_study"]["excluded"]["other_day"] = previous["excluded"]["other_day"]
-            summary["in_study"]["excluded"] = dict(sorted(summary["in_study"]["excluded"].items()))
         out = run_dir / "summary.resummarized.json"  # the original run summary is left untouched
         out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
         print(json.dumps(summary["in_study"], indent=2))
@@ -70,10 +66,12 @@ def main(argv=None) -> int:
         return 1
     region = q1.Region(args.region, margin_km=float(cfg["coverage_radius_km"]), **q1.REGIONS[args.region])
     print(f"running Q1 on {eval_day} in {args.region} with baseline {', '.join(baseline)}...", flush=True)
+    hashes = {d: rep["validation"][d]["sha256"] for d in available}  # re-verified just now, not recalled
     summary = q1.run(raw / dl.file_name(eval_day.isoformat()),
                      [raw / dl.file_name(d) for d in baseline if d in available],
-                     region, cfg, available_days=available, out_root=args.out)
-    print(json.dumps({k: summary[k] for k in ("receipts_loaded", "events_total", "in_study", "runtime_seconds")},
+                     region, cfg, available_days=available, out_root=args.out, source_hashes=hashes)
+    print(json.dumps({k: summary[k] for k in ("source_snapshot", "receipts_loaded", "events_total", "in_study",
+                                              "runtime_seconds")},
                      indent=2))
     print(f"events (with vessel IDs, git-ignored): {summary['run_dir']}/events.jsonl")
     if args.write_doc:

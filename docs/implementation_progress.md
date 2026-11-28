@@ -98,9 +98,12 @@ fail-closed config. Mutation checks confirmed the key tests fail when focal excl
 threshold, prior-only baseline or heard_at preservation is broken.
 
 First real-data pilot (2024-02-05, New York Bight, 4 same-weekday baseline days, raw files via
-`scripts/q1_pilot_run.py`): 94 counted gaps, 89 supported / 0 coverage_drop / 5 unknown, 98
-right-censored; 80 of 89 supported gaps are stationary (endpoints < 100 m apart). Details and
-caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
+`scripts/q1_pilot_run.py`, detector 0.2 after the PR #27 review): 94 counted gaps, 89 supported /
+0 coverage_drop / 5 unknown; all 2,640 events reconciled to one disposition; source snapshot bound
+to the 5 verified input hashes; 80 of 89 supported gaps are stationary (endpoints < 100 m apart).
+Review fixes (peers only inside the silence, both endpoints, same-second conflicts abstain, ingest
+timestamp rules) lowered peer counts in 85 gaps without changing any classification here.
+Details and caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
 
 Open: Spark job on the GS-05 lake with parity against this oracle, more days/regions, injected-omission
 controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four

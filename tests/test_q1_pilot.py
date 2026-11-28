@@ -69,12 +69,15 @@ class TestLoading(unittest.TestCase):
         ev = write_zst(self.tmp / "ais-2024-02-05.csv.zst", [
             row("36700000X", ts("2024-02-05", 9, 0), 40.5, -74.0),
             row("367000001", "2024-02-05T09:00:00", 40.5, -74.0),
+            row("367000001", "2024-02-05 99:00:00", 40.5, -74.0),   # right shape, impossible time
+            row("367000001", ts("2024-02-06", 0, 1), 40.5, -74.0),  # valid time, wrong source day
             row("367000001", ts("2024-02-05", 9, 5), 40.5, -74.0)])
         stats = {}
         rx = q1.load_receipts(ev, [], REGION, stats)
         self.assertEqual(len(rx), 1)
         self.assertEqual(stats["rows_invalid_mmsi"], 1)
-        self.assertEqual(stats["rows_invalid_time"], 1)
+        self.assertEqual(stats["rows_invalid_time"], 2)
+        self.assertEqual(stats["rows_outside_source_date"], 1)
 
     def test_wrong_header_fails_closed(self):
         bad = self.tmp / "ais-2024-02-05.csv.zst"
@@ -109,6 +112,9 @@ class TestRun(unittest.TestCase):
                 rows.append(row("367000001", ts(day, minute // 60, minute % 60), 40.5, -74.0))
         return rows
 
+    def hashes(self, days, salt="0"):
+        return {d: (salt + d.replace("-", "")).ljust(64, "a")[:64] for d in days}
+
     def make_days(self):
         days = ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"]
         base = [write_zst(self.tmp / f"ais-{d}.csv.zst", self.busy_day(d, False)) for d in days]
@@ -117,26 +123,59 @@ class TestRun(unittest.TestCase):
 
     def test_end_to_end_focal_only_gap_in_busy_area_is_supported(self):
         ev, base, days = self.make_days()
-        summary = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold")
+        summary = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                         source_hashes=self.hashes(days))
         self.assertEqual(summary["in_study"]["final_by_coverage"], {"supported": 1})
         self.assertEqual(summary["scope"]["eval_date"], "2024-02-05")
-        self.assertFalse(any("367" in json.dumps(v) for k, v in summary.items() if k != "run_dir"),
-                         "the aggregate summary must not contain vessel identifiers")
+        text = json.dumps({k: v for k, v in summary.items() if k != "run_dir"})
+        ids = ["367000001"] + [f"36710{i:04d}" for i in range(8)]
+        self.assertFalse([m for m in ids if m in text], "the aggregate summary must not contain vessel identifiers")
 
     def test_missing_baseline_day_makes_the_result_unknown(self):
         ev, base, days = self.make_days()
         summary = q1.run(ev, base, REGION, self.cfg, available_days=set(days) - {"2024-01-08"},
-                         out_root=self.tmp / "gold")
+                         out_root=self.tmp / "gold", source_hashes=self.hashes(days))
         self.assertEqual(summary["in_study"]["final_by_coverage"], {"unknown": 1})
         self.assertEqual(summary["in_study"]["unknown_reasons"], {"insufficient_baseline": 1})
 
     def test_each_run_gets_a_new_directory(self):
         ev, base, days = self.make_days()
-        a = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold")
-        b = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold")
+        a = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days))
+        b = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days))
         self.assertNotEqual(a["run_dir"], b["run_dir"])
         self.assertTrue((Path(a["run_dir"]) / "events.jsonl").exists())
 
+
+    def test_snapshot_identity_binds_validated_source_hashes(self):
+        ev, base, days = self.make_days()
+        a = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days))
+        b = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days, salt="1"))
+        self.assertRegex(a["source_snapshot"], r"^[0-9a-f]{64}$")
+        self.assertNotEqual(a["source_snapshot"], b["source_snapshot"])
+        self.assertEqual(a["input"]["source_sha256"], self.hashes(days))
+        ids = lambda s: {json.loads(l)["event_id"] for l in (Path(s["run_dir"]) / "events.jsonl").read_text().splitlines()} - {None}
+        self.assertTrue(ids(a) and ids(a).isdisjoint(ids(b)))
+
+    def test_missing_source_hash_fails_closed(self):
+        ev, base, days = self.make_days()
+        with self.assertRaisesRegex(ValueError, "source hash"):
+            q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days[1:]))
+
+    def test_every_event_is_accounted_for_exactly_once(self):
+        ev, base, days = self.make_days()
+        s = q1.run(ev, base, REGION, self.cfg, available_days=set(days), out_root=self.tmp / "gold",
+                   source_hashes=self.hashes(days))
+        disp = s["in_study"]
+        total = (sum(disp["final_by_coverage"].values()) + sum(disp["excluded"].values())
+                 + disp["censored_on_eval_day"] + disp["censored_other_day"])
+        self.assertEqual(total, s["events_total"])
+        saved = (Path(s["run_dir"]) / "events.jsonl").read_text().splitlines()
+        self.assertEqual(len(saved), s["events_total"])
 
 class TestStudyFilter(unittest.TestCase):
     def ev(self, date="2024-02-05", status="final", coords=((-74.0, 40.5), (-74.0, 40.6)), cov="supported"):
@@ -152,6 +191,11 @@ class TestStudyFilter(unittest.TestCase):
         self.assertEqual(s["final_by_coverage"], {"supported": 1})
         self.assertEqual(s["excluded"], {"other_day": 1, "endpoint_outside_core": 1, "no_endpoint_position": 1})
         self.assertEqual(s["censored_on_eval_day"], 1)
+        self.assertEqual(s["censored_other_day"], 0)
+
+    def test_summary_refuses_to_lose_events(self):
+        with self.assertRaisesRegex(ValueError, "accounted"):
+            q1.summarize([self.ev(status="mystery")], REGION, "2024-02-05")
 
 
     def test_summary_describes_movement_and_vessel_concentration_without_ids(self):

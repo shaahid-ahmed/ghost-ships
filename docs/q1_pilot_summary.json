@@ -1,9 +1,10 @@
 {
   "config_hash": "00172a02a29e41bf",
-  "detector_version": "gs06-oracle-0.1",
+  "detector_version": "gs06-oracle-0.2",
   "events_total": 2640,
   "in_study": {
     "censored_on_eval_day": 98,
+    "censored_other_day": 296,
     "duration_by_coverage": {
       "supported": {
         "max_minutes": 1205.7,
@@ -74,10 +75,18 @@
     },
     "focal_vessels": 386,
     "rows_invalid_mmsi": 0,
-    "rows_invalid_time": 0
+    "rows_invalid_time": 0,
+    "rows_outside_source_date": 0,
+    "source_sha256": {
+      "2024-01-08": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4",
+      "2024-01-15": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716",
+      "2024-01-22": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7",
+      "2024-01-29": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c",
+      "2024-02-05": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+    }
   },
   "receipts_loaded": 1211646,
-  "runtime_seconds": 303.9,
+  "runtime_seconds": 333.5,
   "scope": {
     "available_days": [
       "2024-01-08",
@@ -102,5 +111,6 @@
       "south": 40.2,
       "west": -74.3
     }
-  }
+  },
+  "source_snapshot": "77597ffc1a6229adff5e7bbd385bc316f4e6d696d540ca562e579e728efa73c6"
 }

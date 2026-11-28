@@ -182,6 +182,53 @@ class TestCoverageQualification(unittest.TestCase):
         self.assertIn("long_gap", e["evidence"]["reasons"])
 
 
+
+class TestReviewFindings(unittest.TestCase):
+    """PR #27 review: boundary clipping, both-endpoint evidence, same-time conflicts."""
+
+    def test_peer_reports_outside_the_silence_in_edge_bins_do_not_count(self):
+        start, end = T0 + 5 * 60, T0 + 66 * 60  # 10:05 -> 11:06 (61 min), both edges mid-bin
+        rx = focal_track(start, end)
+        rx += peers(8, start - 4 * 60, start, step=60)            # 10:01-10:04, before the silence
+        rx += peers(8, end + 60, end + 9 * 60, step=60, first=200)  # 11:06-11:13, after the return
+        e = closed(run(rx))[0]
+        self.assertEqual(e["evidence"]["peer_counts"], [0] * len(e["evidence"]["peer_counts"]), e["evidence"])
+
+    def test_baseline_weeks_are_clipped_the_same_way(self):
+        start, end = T0 + 5 * 60, T0 + 66 * 60
+        rx = focal_track(start, end) + peers(8, start + 60, end, step=60)
+        for k in range(1, 5):  # baseline peers only outside the shifted silence
+            rx += peers(8, end + 60 - k * WEEK, end + 9 * 60 - k * WEEK, step=60, first=300)
+        e = closed(run(rx))[0]
+        self.assertEqual(e["coverage_status"], "unknown")
+        self.assertIn("zero_baseline", e["evidence"]["reasons"])
+
+    def test_peers_near_only_one_endpoint_do_not_support_the_gap(self):
+        sep_km = 8.0
+        b_lat = LAT + sep_km / 111.0
+        rx = [r for r in scenario(now=0, base=0) if r.mmsi == FOCAL and r.t <= T0]
+        rx += [Receipt(FOCAL, t, b_lat, LON) for t in range(T0 + GAP, T0 + GAP + 1800, 60)]
+        far_side = LAT - 9.0 / 111.0  # within 10 km of A, about 17 km from B
+        rx += peers(8, T0 - 1800, T0 + GAP + 1800, lat=far_side)
+        for k in range(1, 5):
+            rx += peers(8, T0 - k * WEEK - 1800, T0 + GAP + 1800 - k * WEEK, lat=far_side)
+        e = closed(run(rx))[0]
+        self.assertNotEqual(e["coverage_status"], "supported", e["evidence"])
+        self.assertTrue(all(c == 0 for c in e["evidence"]["peer_counts"]))
+
+    def test_contradictory_same_time_endpoint_abstains_without_geometry(self):
+        rx = scenario() + [Receipt(FOCAL, T0, LAT, LON - 0.005)]  # second, different fix at gap start
+        e = closed(run(rx))[0]
+        self.assertEqual(e["coverage_status"], "unknown")
+        self.assertIn("endpoint_conflict", e["evidence"]["reasons"])
+        self.assertIsNone(e["geometry"])
+        again = closed(run(list(reversed(rx))))[0]
+        self.assertEqual((e["event_id"], e["evidence"]["reasons"]), (again["event_id"], again["evidence"]["reasons"]))
+
+    def test_identical_same_time_fixes_are_not_a_conflict(self):
+        e = closed(run(scenario() + [Receipt(FOCAL, T0, LAT, LON)]))[0]
+        self.assertEqual(e["coverage_status"], "supported")
+
 class TestCensoringAndParity(unittest.TestCase):
     def test_silence_at_window_end_is_right_censored_not_a_closed_gap(self):
         rx = [r for r in focal_track() if r.t <= T0]

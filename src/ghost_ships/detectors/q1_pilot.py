@@ -19,6 +19,7 @@ from __future__ import annotations
 import calendar
 from collections import Counter
 import csv
+import hashlib
 import io
 import json
 import math
@@ -30,10 +31,9 @@ import time
 from dataclasses import dataclass, asdict
 
 from ghost_ships.detectors import coverage_gaps as cg
-from ghost_ships.ingest.validation import HEADER
+from ghost_ships.ingest.validation import HEADER, classify
 
 MMSI_RE = re.compile(r"[0-9]{9}\Z")
-TS_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\Z")
 I_MMSI, I_TIME, I_LON, I_LAT = (HEADER.index(c) for c in ("mmsi", "base_date_time", "longitude", "latitude"))
 _DAY0: dict[str, int] = {}
 
@@ -99,7 +99,8 @@ def stream_rows(path, decoder: str = "zstd"):
 
 
 def _rows_to_receipts(path, keep, stats):
-    read = bad_mmsi = bad_time = kept = 0
+    source_day = pathlib.Path(path).name[4:14]
+    read = bad_mmsi = bad_time = outside = kept = 0
     out = []
     for row in stream_rows(path):
         read += 1
@@ -110,8 +111,11 @@ def _rows_to_receipts(path, keep, stats):
         if not MMSI_RE.fullmatch(mmsi):
             bad_mmsi += 1
             continue
-        if not TS_RE.fullmatch(ts):
+        if classify("base_date_time", ts) != "valid":  # same rule as GS-02 ingest: shape AND calendar
             bad_time += 1
+            continue
+        if ts[:10] != source_day:  # quarantined, as in the GS-05 adapter
+            outside += 1
             continue
         pos = _position(row[I_LAT], row[I_LON])
         if keep(mmsi, pos):
@@ -121,6 +125,7 @@ def _rows_to_receipts(path, keep, stats):
     stats.setdefault("files", {})[name] = {"rows_read": read, "rows_kept": kept}
     stats["rows_invalid_mmsi"] = stats.get("rows_invalid_mmsi", 0) + bad_mmsi
     stats["rows_invalid_time"] = stats.get("rows_invalid_time", 0) + bad_time
+    stats["rows_outside_source_date"] = stats.get("rows_outside_source_date", 0) + outside
     return out
 
 
@@ -140,15 +145,22 @@ def load_receipts(eval_path, baseline_paths, region: Region, stats: dict) -> lis
 
 
 def summarize(events, region: Region, eval_day: str) -> dict:
-    counted, excluded, censored = [], Counter(), 0
+    """Every event lands in exactly one disposition; a mismatch is an error, not a footnote."""
+    counted, excluded, censored, censored_other = [], Counter(), 0, 0
     for e in events:
         if e["status"] == "censored":
-            censored += e["event_date"] == eval_day
+            if e["event_date"] == eval_day:
+                censored += 1
+            else:
+                censored_other += 1
             continue
+        if e["status"] != "final":
+            continue  # unexpected status: caught by the reconciliation check below
         if e["event_date"] != eval_day:
             excluded["other_day"] += 1
         elif e["geometry"] is None:
-            excluded["no_endpoint_position"] += 1
+            excluded["endpoint_conflict" if "endpoint_conflict" in e["evidence"].get("reasons", [])
+                     else "no_endpoint_position"] += 1
         elif not all(region.in_core(lat, lon) for lon, lat in e["geometry"]["coordinates"]):
             excluded["endpoint_outside_core"] += 1
         else:
@@ -168,10 +180,13 @@ def summarize(events, region: Region, eval_day: str) -> dict:
                            "1-10": sum(1 for x in seps if x is not None and x >= 1)}
         per = Counter(e["participants"][0] for e in group)
         vessels[cov] = {"distinct": len(per), "max_gaps_one_vessel": max(per.values())}
+    accounted = len(counted) + sum(excluded.values()) + censored + censored_other
+    if accounted != len(events):
+        raise ValueError(f"summary accounted for {accounted} of {len(events)} events")
     return {"final_by_coverage": dict(sorted(by_cov.items())), "unknown_reasons": dict(sorted(reasons.items())),
             "endpoint_separation_km": separation, "vessels": vessels,
             "duration_by_coverage": durations, "excluded": dict(sorted(excluded.items())),
-            "censored_on_eval_day": censored}
+            "censored_on_eval_day": censored, "censored_other_day": censored_other}
 
 
 def load_thresholds(path) -> dict:
@@ -189,10 +204,21 @@ def load_thresholds(path) -> dict:
         return cfg
 
 
+def source_snapshot_id(source_hashes: dict) -> str:
+    """Deterministic identifier of the exact validated inputs (date -> SHA-256)."""
+    return hashlib.sha256(json.dumps(sorted(source_hashes.items())).encode()).hexdigest()
+
+
 def run(eval_path, baseline_paths, region: Region, cfg: dict, *, available_days: set,
-        out_root, source_snapshot: str | None = None) -> dict:
+        out_root, source_hashes: dict) -> dict:
     eval_path = pathlib.Path(eval_path)
     eval_day = eval_path.name[4:14]
+    used = [eval_day] + [pathlib.Path(p).name[4:14] for p in baseline_paths]
+    missing = [d for d in used if not re.fullmatch(r"[0-9a-f]{64}", str(source_hashes.get(d, "")))]
+    if missing:
+        raise ValueError("no validated source hash for " + ", ".join(missing))
+    hashes = {d: source_hashes[d] for d in sorted(used)}
+    source_snapshot = source_snapshot_id(hashes)
     started = time.time()
     stats: dict = {}
     receipts = load_receipts(eval_path, baseline_paths, region, stats)
@@ -209,16 +235,17 @@ def run(eval_path, baseline_paths, region: Region, cfg: dict, *, available_days:
         n += 1
         out = pathlib.Path(out_root) / f"{run_id}-{n}"
     out.mkdir(parents=True)
-    keep = [e for e in events if e["event_date"] == eval_day]
-    with open(out / "events.jsonl", "w") as fh:  # git-ignored: contains vessel identifiers
-        for e in keep:
+    with open(out / "events.jsonl", "w") as fh:  # git-ignored: every event, with vessel identifiers
+        for e in events:
             fh.write(json.dumps(e, sort_keys=True) + "\n")
     summary = {
         "scope": {"eval_date": eval_day, "baseline_dates": sorted(pathlib.Path(p).name[4:14] for p in baseline_paths),
                   "available_days": sorted(available_days & set(days)),
                   "region": asdict(region), "note": "one evaluation day, one region, raw files; not the lake or Spark"},
         "detector_version": cg.DETECTOR_VERSION, "config_hash": cg.config_hash(cg._params(cfg)),
-        "input": {k: v for k, v in stats.items() if k != "files"} | {"files": stats.get("files", {})},
+        "source_snapshot": source_snapshot,
+        "input": {k: v for k, v in stats.items() if k != "files"} | {"files": stats.get("files", {}),
+                                                                      "source_sha256": hashes},
         "receipts_loaded": len(receipts), "events_total": len(events), "in_study": in_study,
         "runtime_seconds": round(time.time() - started, 1), "run_dir": str(out),
     }
