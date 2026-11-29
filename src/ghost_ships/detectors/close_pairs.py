@@ -6,8 +6,11 @@ waiting and drifting remain plausible explanations (PLAN.md section 5, T2).
 
 Pipeline, one window (normally one source day) at a time:
 
-1. ``screen_fixes`` splits rows into eligible slow fixes and an audit list with a reason for
-   every rejected row. The source rows are never deleted.
+0. ``fix_from_position`` maps one GS-05 ``silver/positions`` row
+   (docs/silver_positions_contract.md) onto a ``Fix``. A row outside the contract fails closed.
+1. ``screen_fixes`` splits rows into eligible fixes and an audit list with a reason for every
+   rejected row. The source rows are never deleted. A known SOG above the limit is rejected;
+   a missing SOG is kept, because it can only produce an ``unknown`` contact.
 2. ``candidate_pairs`` buckets fixes by (latitude band, longitude cell, time bin). Each fix
    queries every bucket that intersects the exact bounding box of its spherical cap of radius
    ``max_meters`` and its +/- ``time_tolerance_s`` interval. The covering is therefore
@@ -17,10 +20,14 @@ Pipeline, one window (normally one source day) at a time:
    bucket-size/comparison counts are returned so skew stays visible.
 3. ``exact_contacts`` applies the exact predicate (distinct MMSI, |dt| <= tolerance,
    haversine distance <= max_meters) and canonicalises each pair so ``mmsi_a < mmsi_b``.
+   A contact is ``confident`` only when both SOGs are known and slow and neither fix has
+   ``same_time_conflict``. Otherwise it is ``unknown``, with its reasons recorded. It is never
+   promoted and never silently dropped.
 4. ``stitch_contacts`` merges a pair's contacts when the unsupported gap between them is at
    most ``max_contact_gap_s``. It splits them otherwise and never interpolates across a gap.
    Segments spanning at least ``min_span_s`` become ``candidate``; shorter ones are kept as
-   ``below_min_span``.
+   ``below_min_span``. Unknown contacts are stitched on a separate track into ``unknown``
+   segments. They can never extend or bridge a confident segment.
 5. ``extract_window`` carries boundary state between windows: fixes within the tolerance of
    the window end, and segments that a later contact could still extend (``open``,
    right-censored). Running day by day gives the same segments as one pass over all days.
@@ -29,12 +36,19 @@ Port context is ``unknown`` on every segment. The config policy is
 ``encounter_unknown_port_policy: retain_with_unknown_context``, and no port layer has been
 acquired yet (GS-03: World Port Index blocked). Unknown is not the same as far from port.
 
-Not yet done: a Spark implementation, GS-05 lake/event-contract integration (stable event
-IDs, schema adapters), port/anchorage confound flags, and any run on real AIS data.
+The spatial cover is a latitude-band/longitude-cell grid rather than H3. The contract allows
+"H3 or an equivalent conservative spatial cover", and ``h3_resolution`` is not used here.
+
+Not yet done: a Spark implementation, reading persisted ``silver/positions`` (GS-05 has not
+published it), stable event IDs, use of ``duplicate_multiplicity`` (identical duplicate rows
+each count as contacts; span is unaffected), port/anchorage confound flags, and any run on
+real AIS data.
 """
 from __future__ import annotations
 
+import datetime
 import math
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from typing import Iterable, NamedTuple, Optional
@@ -46,12 +60,13 @@ _COVER_SLACK = 1e-9
 
 
 class Fix(NamedTuple):
-    mmsi: int
+    mmsi: object  # str from the silver contract (never numeric); tests may use ints
     t: float  # seconds since epoch (AIS report time)
     lat: float
     lon: float
     sog: Optional[float]  # knots; None means not available
     row_id: object  # stable source-row reference, retained as evidence
+    same_time_conflict: bool = False  # GS-05 flag: contradictory fixes at the same time
 
 
 class Contact(NamedTuple):
@@ -62,6 +77,8 @@ class Contact(NamedTuple):
     dist_m: float
     row_a: object
     row_b: object
+    evidence: str = "confident"  # confident | unknown
+    reasons: tuple = ()  # why unknown: sog_missing, same_time_conflict
 
 
 @dataclass(frozen=True)
@@ -74,7 +91,9 @@ class Segment:
     max_gap_s: float
     min_dist_m: float
     max_dist_m: float
-    status: str  # candidate | below_min_span | open
+    status: str  # candidate | below_min_span | unknown | open
+    evidence: str = "confident"  # confident | unknown (stitched separately, never mixed)
+    unknown_reasons: tuple = ()
     port_context: str = "unknown"
     contact_rows: tuple = ()
 
@@ -121,6 +140,42 @@ class ClosePairParams:
         return math.degrees(self.radius_rad)
 
 
+# --------------------------------------------------------------------------- contract
+
+_UTC_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\Z")
+_REQUIRED = ("mmsi", "event_time_utc", "latitude", "longitude", "sog_knots",
+             "same_time_conflict", "source_row_key")
+
+
+def fix_from_position(rec: dict) -> Fix:
+    """Map one silver/positions row (docs/silver_positions_contract.md) to a Fix.
+
+    Fails closed on anything outside the contract instead of repairing it.
+    """
+    missing = [k for k in _REQUIRED if k not in rec]
+    if missing:
+        raise ValueError(f"silver position row missing {missing}")
+    mmsi = rec["mmsi"]
+    if not isinstance(mmsi, str) or not mmsi:
+        raise ValueError("mmsi must be a non-empty string, never numeric")
+    ts = rec["event_time_utc"]
+    if not isinstance(ts, str) or not _UTC_ISO.match(ts):
+        raise ValueError(f"event_time_utc must be canonical UTC ISO ...Z, got {ts!r}")
+    t = datetime.datetime.fromisoformat(ts[:-1]).replace(
+        tzinfo=datetime.timezone.utc).timestamp()
+    lat, lon = rec["latitude"], rec["longitude"]
+    if not (_finite(lat) and _finite(lon)) or abs(lat) > 90 or abs(lon) > 180:
+        raise ValueError("silver positions must carry valid latitude/longitude")
+    sog = rec["sog_knots"]
+    if sog is not None and not _finite(sog):
+        raise ValueError("sog_knots must be a finite number or null")
+    conflict = rec["same_time_conflict"]
+    if type(conflict) is not bool:
+        raise ValueError("same_time_conflict must be an explicit boolean")
+    return Fix(mmsi, t, float(lat), float(lon), None if sog is None else float(sog),
+               rec["source_row_key"], conflict)
+
+
 # --------------------------------------------------------------------------- screening
 
 def _finite(x) -> bool:
@@ -136,7 +191,7 @@ def screen_fixes(fixes: Iterable[Fix], p: ClosePairParams):
         elif not (_finite(f.lat) and _finite(f.lon)) or abs(f.lat) > 90 or abs(f.lon) > 180:
             audit.append((f.row_id, "position_invalid"))
         elif f.sog is None or not _finite(f.sog):
-            audit.append((f.row_id, "sog_unknown"))
+            eligible.append(f._replace(sog=None))  # unknown speed: unknown contacts only
         elif f.sog < 0:
             audit.append((f.row_id, "sog_invalid"))
         elif f.sog > p.max_knots:
@@ -257,11 +312,21 @@ def exact_contacts(fixes, p: ClosePairParams, prior_from: Optional[int] = None):
         d = haversine_m(a.lat, a.lon, b.lat, b.lon)
         if d > p.max_meters:
             continue
+        if (a.sog is not None and a.sog > p.max_knots) or \
+                (b.sog is not None and b.sog > p.max_knots):
+            continue  # known not slow; unscreened callers get the same rule
+        reasons = []
+        if a.sog is None or b.sog is None:
+            reasons.append("sog_missing")
+        if a.same_time_conflict or b.same_time_conflict:
+            reasons.append("same_time_conflict")
         if b.mmsi < a.mmsi:
             a, b = b, a
         contacts.append(Contact(a.mmsi, b.mmsi, min(a.t, b.t), max(a.t, b.t), d,
-                                a.row_id, b.row_id))
-    profile = dict(profile, exact_contacts=len(contacts))
+                                a.row_id, b.row_id,
+                                "unknown" if reasons else "confident", tuple(reasons)))
+    profile = dict(profile, exact_contacts=len(contacts),
+                   unknown_contacts=sum(c.evidence == "unknown" for c in contacts))
     return contacts, profile
 
 
@@ -269,7 +334,7 @@ def exact_contacts(fixes, p: ClosePairParams, prior_from: Optional[int] = None):
 
 def _from_contact(c: Contact) -> Segment:
     return Segment(c.mmsi_a, c.mmsi_b, c.start, c.end, 1, 0.0, c.dist_m, c.dist_m,
-                   "pending", contact_rows=((c.row_a, c.row_b),))
+                   "pending", c.evidence, c.reasons, contact_rows=((c.row_a, c.row_b),))
 
 
 def _merge(x: Segment, y: Segment) -> Segment:
@@ -278,6 +343,7 @@ def _merge(x: Segment, y: Segment) -> Segment:
                    max_gap_s=max(x.max_gap_s, y.max_gap_s, gap),
                    min_dist_m=min(x.min_dist_m, y.min_dist_m),
                    max_dist_m=max(x.max_dist_m, y.max_dist_m),
+                   unknown_reasons=tuple(sorted(set(x.unknown_reasons) | set(y.unknown_reasons))),
                    contact_rows=x.contact_rows + y.contact_rows)
 
 
@@ -291,9 +357,9 @@ def stitch_contacts(contacts, p: ClosePairParams, window_end: Optional[float] = 
     """
     by_pair = defaultdict(list)
     for s in open_in:
-        by_pair[(s.mmsi_a, s.mmsi_b)].append(s)
-    for c in contacts:
-        by_pair[(c.mmsi_a, c.mmsi_b)].append(_from_contact(c))
+        by_pair[(s.mmsi_a, s.mmsi_b, s.evidence)].append(s)
+    for c in contacts:  # confident and unknown evidence are separate tracks
+        by_pair[(c.mmsi_a, c.mmsi_b, c.evidence)].append(_from_contact(c))
     # A later window's contact starts no earlier than window_end - tolerance.
     reach = None if window_end is None else window_end - p.time_tolerance_s - p.max_contact_gap_s
     out = []
@@ -314,6 +380,8 @@ def stitch_contacts(contacts, p: ClosePairParams, window_end: Optional[float] = 
 def _finalise(s: Segment, p: ClosePairParams, reach: Optional[float]) -> Segment:
     if reach is not None and s.end >= reach:
         status = "open"
+    elif s.evidence == "unknown":
+        status = "unknown"  # proximity observed, slow/unambiguous not established
     elif s.end - s.start >= p.min_span_s:
         status = "candidate"
     else:

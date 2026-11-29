@@ -148,27 +148,39 @@ Full-year execution is **not approved**; no annual download was started.
 ## GS-07 — in progress (T2), synthetic fixtures only
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
-- Slow-fix screening with a reason recorded for every audited row.
+- `fix_from_position` maps a GS-05 `silver/positions` row
+  (`docs/silver_positions_contract.md`, in-memory `position_view` from PR #28). It fails
+  closed on rows outside the contract: numeric MMSI, non-canonical UTC, invalid position, or
+  an implicit conflict flag.
+- Slow-fix screening with a reason recorded for every audited row. A known SOG above the
+  limit is audited; a missing SOG is kept.
 - Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
   queries the exact bounding box of its spherical cap, so poles and the antimeridian are
-  covered, and `ceil(tolerance / bin)` time bins on each side.
-- An exact haversine/time predicate with canonical pairs.
-- Contact stitching that splits when the unsupported gap exceeds `encounter_max_contact_gap_minutes`.
-- Window carry state: tail fixes and `open` (right-censored) segments.
+  covered, and `ceil(tolerance / bin)` time bins on each side. The contract allows this
+  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used.
+- An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
+  both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
+  `unknown`, with its reasons recorded.
+- Contact stitching that splits when the unsupported gap exceeds
+  `encounter_max_contact_gap_minutes`. Unknown contacts are stitched on a separate track into
+  `unknown` segments and can never extend, bridge or promote a confident segment.
+- Window carry state: tail fixes, and `open` (right-censored) segments on both tracks.
 - Bucket-size, comparison and pair-count profiles. Crowded buckets are never capped.
 
-`tests/test_close_pairs.py` has 27 tests on synthetic fixtures:
+`tests/test_close_pairs.py` has 37 tests on synthetic fixtures:
 - The covering matches an independent brute-force oracle exactly across the equator, mid and
-  high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges, and
-  time-bin edges. It also matches with tolerance wider than one bin and with a 5 km radius.
+  high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges,
+  time-bin edges and mixed confident/unknown evidence. It also matches with tolerance wider
+  than one bin and with a 5 km radius.
 - Inclusive threshold tests.
 - Contact-break and sparse-sample (no bridging) fixtures.
 - Day-windowed output equals single-pass output across midnight.
+- Unknown state carries across the window boundary.
 - A 200-vessel single bucket returns all 19,900 pairs.
+- An end-to-end path from `adapt_row` → `position_view` → `fix_from_position` → contacts.
 
-Each of 11 deliberate mutations made the suite fail:
+Each of 17 deliberate mutations made the suite fail:
 - no dateline wrap
-- same time bin only
 - one adjacent bin only
 - same cell only
 - no cos(lat) widening
@@ -178,12 +190,22 @@ Each of 11 deliberate mutations made the suite fail:
 - double-count carried pairs
 - finalise at window end
 - loosened distance
+- ignore the conflict flag
+- treat missing SOG as slow
+- merge unknown into confident
+- let unknown become a candidate
+- drop missing-SOG rows
+- accept an implicit conflict
+- accept a numeric MMSI
 
 Still open:
-- No real AIS data has been run, because the GS-05 lake does not exist yet.
+- No real AIS data has been run. The persisted GS-05 `silver/positions` does not exist yet,
+  and its conflict/duplicate grouping stage is not built.
 - No Spark implementation and no cluster run.
 - No bucket profile of real dense traffic.
 - No stable event IDs (GS-05 contract).
+- `duplicate_multiplicity` is not used: identical duplicate rows each count as a contact,
+  which raises the contact count but not the span.
 - Port context is `unknown` on every segment (GS-03: WPI blocked).
 - No sensitivity sweep.
 

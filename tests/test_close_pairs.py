@@ -15,8 +15,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from ghost_ships.common.geo import EARTH_M, haversine_m
 from ghost_ships.detectors.close_pairs import (
     ClosePairParams, Fix, WindowCarry, candidate_pairs, exact_contacts, extract_window,
-    screen_fixes, stitch_contacts,
+    fix_from_position, screen_fixes, stitch_contacts,
 )
+from ghost_ships.ingest.validation import HEADER
+from ghost_ships.lake.bronze import adapt_row, position_view
 
 CFG = {
     "encounter_max_meters": 500.0,
@@ -87,11 +89,11 @@ class TestScreen(unittest.TestCase):
         ]
         eligible, audit = screen_fixes(fixes, P)
         self.assertEqual(len(eligible) + len(audit), len(fixes))
-        self.assertEqual({f.row_id for f in eligible}, {"ok", "sog_at_limit"})
+        # Missing speed is kept: it can only make an `unknown` contact, never a confident one.
+        self.assertEqual({f.row_id for f in eligible}, {"ok", "sog_at_limit", "nosog", "nansog"})
+        self.assertIsNone(next(f for f in eligible if f.row_id == "nansog").sog)
         reasons = dict(audit)
         self.assertEqual(reasons["fast"], "sog_above_max")
-        self.assertEqual(reasons["nosog"], "sog_unknown")
-        self.assertEqual(reasons["nansog"], "sog_unknown")
         self.assertEqual(reasons["negsog"], "sog_invalid")
         for rid in ("badlat", "badlon", "nanlat"):
             self.assertEqual(reasons[rid], "position_invalid")
@@ -319,6 +321,121 @@ class TestDenseBuckets(unittest.TestCase):
         contacts, cprofile = exact_contacts(fixes, P)
         self.assertEqual(len(contacts), n * (n - 1) // 2)
         self.assertEqual(cprofile["exact_contacts"], len(contacts))
+
+
+class TestUnknownEvidence(unittest.TestCase):
+    """Contract (docs/silver_positions_contract.md): conflicts and missing SOG are unknown."""
+
+    def pair_fixes(self, t0, t1, *, sog_b=0.2, conflict_b=False, step=60):
+        a = track(1, 0.0, 0.0, t0, t1, step, "a")
+        b = [f._replace(sog=sog_b, same_time_conflict=conflict_b)
+             for f in track(2, 0.0, 0.001, t0, t1, step, "b")]
+        return a + b
+
+    def test_missing_sog_gives_unknown_contact_not_confident(self):
+        contacts, _ = exact_contacts(self.pair_fixes(0, 7200, sog_b=None), P)
+        self.assertTrue(contacts)
+        self.assertTrue(all(c.evidence == "unknown" for c in contacts))
+        self.assertTrue(all("sog_missing" in c.reasons for c in contacts))
+        (seg,) = stitch_contacts(contacts, P)
+        self.assertEqual(seg.status, "unknown")  # 2 h of proximity, but never a candidate
+        self.assertEqual(seg.evidence, "unknown")
+
+    def test_same_time_conflict_gives_unknown_contact(self):
+        contacts, _ = exact_contacts(self.pair_fixes(0, 7200, conflict_b=True), P)
+        self.assertTrue(all(c.evidence == "unknown" for c in contacts))
+        self.assertTrue(all("same_time_conflict" in c.reasons for c in contacts))
+        self.assertEqual([s.status for s in stitch_contacts(contacts, P)], ["unknown"])
+
+    def test_known_fast_speed_still_excludes_even_with_missing_partner_sog(self):
+        a = [f._replace(sog=None) for f in track(1, 0.0, 0.0, 0, 600, 60, "a")]
+        b = [f._replace(sog=5.0) for f in track(2, 0.0, 0.001, 0, 600, 60, "b")]
+        eligible, audit = screen_fixes(a + b, P)
+        self.assertEqual(exact_contacts(eligible, P)[0], [])
+        self.assertEqual(len(audit), len(b))
+
+    def test_unknown_contacts_never_bridge_confident_segments(self):
+        # Confident 0-1h, missing SOG 1h-2h, confident 2h-3h: three separate segments.
+        fixes = self.pair_fixes(0, 3600) + self.pair_fixes(7200, 10800)
+        mid = self.pair_fixes(3660, 7140, sog_b=None)
+        fixes += [f._replace(row_id=f"m{f.row_id}") for f in mid]
+        segs = stitch_contacts(exact_contacts(fixes, P)[0], P)
+        got = sorted((s.evidence, s.status, s.start) for s in segs)
+        self.assertEqual([g[:2] for g in got], [("confident", "below_min_span"),
+                                                ("confident", "below_min_span"),
+                                                ("unknown", "unknown")])
+
+    def test_unknown_state_carries_across_windows(self):
+        day = 86400
+        fixes = self.pair_fixes(day - 3600, day + 3600, sog_b=None)
+        segs, carry, _, _ = extract_window([f for f in fixes if f.t < day], P, 0, day, None)
+        self.assertEqual([(s.evidence, s.status) for s in carry.open_segments],
+                         [("unknown", "open")])
+        segs2, carry2, _, _ = extract_window([f for f in fixes if f.t >= day], P, day,
+                                             2 * day, carry)
+        (seg,) = segs2
+        self.assertEqual((seg.status, seg.end - seg.start), ("unknown", 7200))
+        self.assertEqual(carry2.open_segments, ())
+
+    def test_brute_force_parity_with_mixed_evidence(self):
+        rng = random.Random(21)
+        fixes = [Fix(rng.randint(1, 40), rng.uniform(0, 900), 45 + rng.uniform(0, 0.01),
+                     -60 + rng.uniform(0, 0.01), rng.choice([0.1, 0.9, None]), f"x{i}",
+                     rng.random() < 0.2) for i in range(150)]
+        contacts, _ = exact_contacts(fixes, P)
+        self.assertEqual(as_rowsets(contacts), brute_force(fixes, P))
+        for c in contacts:
+            self.assertEqual(c.evidence == "unknown", bool(c.reasons))
+
+
+class TestSilverContractAdapter(unittest.TestCase):
+    """End to end from GS-05's in-memory position_view (PR #28) into close-pair fixes."""
+
+    def record(self, ordinal, mmsi, time, lat, lon, sog, conflict=False):
+        raw = dict.fromkeys(HEADER, "")
+        raw.update(mmsi=mmsi, base_date_time=f"2024-01-02 {time}", latitude=str(lat),
+                   longitude=str(lon), sog=sog, transceiver="A")
+        ev = adapt_row([raw[k] for k in HEADER], source_date="2024-01-02",
+                       source_sha256="a" * 64, ordinal=ordinal)
+        return position_view(ev, source_snapshot="b" * 64,
+                             source_file="ais-2024-01-02.csv.zst",
+                             same_time_conflict=conflict, duplicate_multiplicity=1)
+
+    def test_maps_contract_fields(self):
+        rec = self.record(1, "368219290", "00:01:30", 29.37603, -94.8712, "0.0")
+        fix = fix_from_position(rec)
+        self.assertEqual(fix.mmsi, "368219290")  # never numeric
+        self.assertEqual(fix.t, 1704153690.0)  # 2024-01-02T00:01:30Z
+        self.assertEqual((fix.lat, fix.lon, fix.sog), (29.37603, -94.8712, 0.0))
+        self.assertEqual(fix.row_id, rec["source_row_key"])
+        self.assertFalse(fix.same_time_conflict)
+
+    def test_null_sog_and_conflict_flow_through(self):
+        rec = self.record(2, "368219290", "00:00:00", 29.0, -94.0, "", conflict=True)
+        fix = fix_from_position(rec)
+        self.assertIsNone(fix.sog)
+        self.assertTrue(fix.same_time_conflict)
+
+    def test_rejects_rows_outside_contract(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        for bad in ({"event_time_utc": "2024-01-02 00:00:00"},  # not canonical UTC ...Z
+                    {"mmsi": 368219290}, {"same_time_conflict": None},
+                    {"latitude": None}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fix_from_position(dict(rec, **bad))
+        missing = {k: v for k, v in rec.items() if k != "sog_knots"}
+        with self.assertRaises(ValueError):
+            fix_from_position(missing)
+
+    def test_contract_rows_produce_contacts(self):
+        recs = [self.record(1, "368000001", "00:00:00", 29.0, -94.0, "0.1"),
+                self.record(2, "368000002", "00:00:30", 29.001, -94.0, "0.2"),
+                self.record(3, "368000003", "00:00:10", 29.0005, -94.0, "")]
+        contacts, _ = exact_contacts([fix_from_position(r) for r in recs], P)
+        got = {(c.mmsi_a, c.mmsi_b): c.evidence for c in contacts}
+        self.assertEqual(got, {("368000001", "368000002"): "confident",
+                               ("368000001", "368000003"): "unknown",
+                               ("368000002", "368000003"): "unknown"})
 
 
 if __name__ == "__main__":
