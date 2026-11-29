@@ -71,8 +71,14 @@ make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
 ```
 
 Batch/streaming entrypoints and `dashboard/app.py` remain fail-fast stubs. U0 static UI is
-runnable via `make ui`. `scripts/ingest.py` now downloads a bounded pilot; `make sample` still
-fails until integrated decoder/header validation and reconciliation gaps close (GS-02).
+runnable via `make ui`. `scripts/ingest.py` supports the validated three-day pilot;
+`make sample` is still an intentionally failing entrypoint, not a successful ingest path.
+GS-05 is in progress with a stdlib evidence/receipt adapter and an in-memory
+`position_view` handoff only; `docs/silver_positions_contract.md` is the PO-approved
+field/type contract for T2 GS-07. T4 supplies valid positioned fixes and separate
+`heard_at` receipts; T2 derives H3 for conservative candidate covering. Neither
+silver Parquet table, persistent quarantine nor atomic publication exists yet.
+GS-13 remains unapproved.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 
