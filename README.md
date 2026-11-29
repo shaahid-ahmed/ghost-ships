@@ -19,12 +19,14 @@ review—not proof of intent, illegal activity or physical transfers**.
 | Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance (port context stays `unknown`). See `docs/reference_layers.md` |
 | GS-05 evidence adapter | Partial stdlib row contract plus PO-approved **planned** GS-07 handoff: valid positioned fixes in `silver/positions`, invalid-position receipts in `silver/heard_at`; T2 derives H3. In-memory projection tested (14 adapter tests); see `docs/silver_positions_contract.md` | Neither silver branch is persisted yet; no typed bronze Parquet, conflict-grouping stage or snapshot publisher; GS-03 port layer still pending |
 | GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet: local PyArrow 204,129,962 B; **Spark/YARN/HDFS 170,169,578 B at replication 1, 7,292,731 read-back rows, application `_8979` SUCCEEDED**; see `docs/cluster_capacity_probe.json` | Not typed bronze, representative seasonal throughput, replicated snapshots/spill, silver/gold, or annual approval |
+| Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels; Spark job on the lake not done. See `docs/q1_coverage_gaps.md` |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
-No AIS detector analysis has run on the cluster. Coverage-qualified gap extraction,
-close-pair analysis, identity evidence, streaming replay, GFW matching, evaluation and
-full-year publication remain implementation work. **The original November 22 lake and
+No AIS detector analysis has run on the cluster. The bounded single-node Q1 pilot is
+reported above; Spark/lake-backed coverage-qualified gaps, close-pair analysis, identity
+evidence, streaming replay, GFW matching, evaluation and full-year publication remain
+implementation work. **The original November 22 lake and
 November 25 detector gates were missed; the November 29 deployed-demo deadline has not
 moved.** No unapproved reduced scope or annual result is claimed. See the
 [execution board](docs/execution_board.md) and [measured progress](docs/implementation_progress.md).
@@ -51,7 +53,7 @@ NOAA daily .csv.zst
 | Dask DataFrame | Bounded profiling/aggregation comparator | Recommended course-aligned demo; not installed/pinned/tested for this project |
 | DuckDB | Serious single-machine SQL benchmark | Planned; not installed/pinned/tested for this project |
 | Spark Structured Streaming | Historical replay, late data and checkpointed state | Planned; no live-feed claim |
-| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | **Hardened pilot completed** (bounds-checked budgets, decoded-integrity, per-file locks, manifest consistency, exhaustive parse stats; 147 repository tests including later row/position/capacity contracts). |
+| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | **Hardened pilot completed** (bounds-checked budgets, decoded-integrity, per-file locks, manifest consistency, exhaustive parse stats; 188 repository tests including Q1, row/position and capacity contracts). |
 
 Kafka/Avro and MongoDB are optional unless a project-specific requirement or demonstrated
 need justifies them. Vector search is deferred. We do not add tools merely to increase a
@@ -173,6 +175,7 @@ Deadline 2026-11-29, team size 5, stack/signed scope and instructor approval con
 - [Task board](docs/execution_board.md) / [task source](docs/tasks.json): scope, dependencies and acceptance.
 - [Course alignment](docs/course_alignment.md) / [tool mapping](docs/technology_alignment.md): grading evidence.
 - [UI ladder](docs/ui_plan.md): U0 synthetic → U1 pilot → U2 review → U3 replay → U4 final demo.
+- [Q1 gap semantics](docs/q1_coverage_gaps.md) (GS-06): exact detector rules and decisions for review.
 - [Reference layers](docs/reference_layers.md) (GS-03): ports, anchorages, coastline, EEZ; licences and unknown-coverage rule.
 - [Data dictionary](docs/data_dictionary.md), [threshold hypotheses](docs/thresholds.md),
   [pilot profile](docs/pilot_profile.json) and [capacity worksheet](docs/capacity_worksheet.md).
