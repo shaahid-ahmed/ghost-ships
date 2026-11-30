@@ -19,7 +19,7 @@ review—not proof of intent, illegal activity or physical transfers**.
 | Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance (port context stays `unknown`). See `docs/reference_layers.md` |
 | GS-05 evidence adapter | Partial stdlib row contract plus PO-approved **planned** GS-07 handoff: valid positioned fixes in `silver/positions`, invalid-position receipts in `silver/heard_at`; T2 derives H3. In-memory projection tested (14 adapter tests); see `docs/silver_positions_contract.md` | Neither silver branch is persisted yet; no typed bronze Parquet, conflict-grouping stage or snapshot publisher; GS-03 port layer still pending |
 | GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet: local PyArrow 204,129,962 B; **Spark/YARN/HDFS 170,169,578 B at replication 1, 7,292,731 read-back rows, application `_8979` SUCCEEDED**; see `docs/cluster_capacity_probe.json` | Not typed bronze, representative seasonal throughput, replicated snapshots/spill, silver/gold, or annual approval |
-| Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels; Spark job on the lake not done. See `docs/q1_coverage_gaps.md` |
+| Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests. **PySpark partitioned detector** (`coverage_gaps_spark`): MMSI-partitioned windows, bin x latitude-band peer join, shared decision code; 7 exact-parity tests vs the oracle (all scenarios, random multi-vessel data, 1/4/7 partitions, built-in vs UDF distance) | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels. Spark matches the oracle on all 2,640 real pilot events (0 differences; `scripts/q1_spark_parity.py`, `docs/q1_spark_parity.json`), local mode; not yet run on the lake or cluster. See `docs/q1_coverage_gaps.md` |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -47,7 +47,7 @@ NOAA daily .csv.zst
 
 | Tool | Intended role | Execution status |
 |---|---|---|
-| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); detectors not yet implemented |
+| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); GS-06 Q1 detector implemented in PySpark with exact local parity tests, not yet run on YARN |
 | HDFS + Parquet | Distributed typed lake | **Layer/checkpoint URIs + streaming checkpoint verified** on fully-qualified HDFS root; AIS lake not yet built |
 | Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | Planned; Hadoop runtime detected, no MapReduce job verified |
 | Dask DataFrame | Bounded profiling/aggregation comparator | Recommended course-aligned demo; not installed/pinned/tested for this project |
@@ -69,12 +69,15 @@ make ui
 ```
 
 `make test` runs the stdlib test suite without installing Spark or connecting to NYU.
+For local Spark work (Java 11 or 17 and Python 3.8-3.11; NYU uses Java 11 / Python 3.11): `make setup-dev` installs hash-locked
+`requirements-dev.lock` (PySpark 3.5.3 / Py4J 0.10.9.7, the NYU versions) into `.venv`, and
+`make test-spark` runs the GS-06 oracle-vs-Spark parity tests (also a separate CI job).
 `make ui` serves the synthetic review page at `http://localhost:8000/u0_review.html`;
 stop it with Ctrl+C. Its examples are synthetic, not measured vessel findings.
 
 Locked core dependency: `make setup` creates `.venv` from hash-pinned `requirements-core.lock`
 (PyYAML 6.0.3). Selected extras remain in `requirements-optional.in`. Do not install another
-PySpark over the cluster runtime.
+PySpark over the cluster runtime; the dev lock is for laptops and CI only.
 
 ## Run the bounded ingestion pilot
 
