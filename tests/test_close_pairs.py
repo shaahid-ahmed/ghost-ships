@@ -438,5 +438,115 @@ class TestSilverContractAdapter(unittest.TestCase):
                                ("368000002", "368000003"): "unknown"})
 
 
+class TestTemporalSupport(unittest.TestCase):
+    """PR #29 review: report-time tolerance must never count as observed duration."""
+
+    @staticmethod
+    def fixes(times_a, times_b):
+        return ([Fix(1, t, 0.0, 0.0, 0.2, f"a{t}") for t in times_a]
+                + [Fix(2, t, 0.0, 0.001, 0.2, f"b{t}") for t in times_b])
+
+    def segs(self, times_a, times_b):
+        return stitch_contacts(exact_contacts(self.fixes(times_a, times_b), P)[0], P)
+
+    def test_reviewer_counterexample_splits(self):
+        # A@0/B@60 and A@360/B@420: each vessel unobserved for 360 s > 300 s.
+        segs = self.segs([0, 360], [60, 420])
+        self.assertEqual(len(segs), 2)
+
+    def test_async_gap_exactly_at_limit_merges(self):
+        (seg,) = self.segs([0, 300], [30, 270])  # bound = 300 - 0
+        self.assertEqual(seg.max_gap_s, 300)
+
+    def test_async_gap_one_second_over_limit_splits(self):
+        self.assertEqual(len(self.segs([0, 301], [30, 271])), 2)  # bound = 301 - 0
+
+    def test_async_span_below_two_hours_is_not_promoted(self):
+        # B lags A by 30 s; the old [min, max] interval reported 7230 s and promoted it.
+        (seg,) = self.segs(range(0, 7201, 60), range(30, 7231, 60))
+        self.assertEqual((seg.supported_start, seg.supported_end), (30, 7200))
+        self.assertEqual(seg.status, "below_min_span")
+
+    def test_async_span_exactly_two_hours_is_candidate(self):
+        (seg,) = self.segs(range(0, 7261, 60), range(30, 7231, 60))
+        self.assertEqual(seg.supported_end - seg.supported_start, 7200)
+        self.assertEqual(seg.status, "candidate")
+
+    def test_single_contact_has_zero_supported_span(self):
+        (seg,) = self.segs([0], [60])
+        self.assertEqual(seg.supported_span_s, 0)
+        self.assertEqual((seg.start, seg.end), (0, 60))  # evidence extent kept separately
+
+
+class TestShortWindows(unittest.TestCase):
+    """PR #29 review: windows shorter than the tolerance must not lose carried fixes."""
+
+    P700 = ClosePairParams.from_config(dict(CFG, encounter_time_tolerance_seconds=700))
+
+    def run_windows(self, fixes, p, width, end):
+        out, carry = [], None
+        for start in range(0, end, width):
+            inside = [f for f in fixes if start <= f.t < start + width]
+            segs, carry, _, _ = extract_window(inside, p, start, start + width, carry)
+            out += segs
+        return out + list(carry.open_segments)
+
+    @staticmethod
+    def key(segs):
+        return sorted((s.mmsi_a, s.mmsi_b, s.start, s.end, s.supported_start,
+                       s.supported_end, s.n_contacts, s.status, s.evidence) for s in segs)
+
+    def test_reviewer_counterexample_across_empty_window(self):
+        fixes = [Fix(1, 299, 0.0, 0.0, 0.1, "a"), Fix(2, 601, 0.0, 0.0, 0.1, "b")]
+        self.assertEqual(len(exact_contacts(fixes, self.P700)[0]), 1)
+        segs = self.run_windows(fixes, self.P700, 300, 900)
+        self.assertEqual(sum(s.n_contacts for s in segs), 1)
+
+    def test_random_multi_window_parity(self):
+        rng = random.Random(29)
+        for p, width in ((self.P700, 250), (self.P700, 300), (P, 45), (P, 600)):
+            fixes = [Fix(rng.randint(1, 25), float(rng.randint(0, 2999)),
+                         10 + rng.uniform(0, 0.006), 20 + rng.uniform(0, 0.006),
+                         rng.choice([0.1, 0.5, None]), f"w{i}", rng.random() < 0.1)
+                     for i in range(160)]
+            end = width * math.ceil(3000 / width)  # both runs must end at the same instant
+            single, carry, _, _ = extract_window(fixes, p, 0, end, None)
+            whole = single + list(carry.open_segments)
+            with self.subTest(tol=p.time_tolerance_s, width=width):
+                self.assertEqual(self.key(self.run_windows(fixes, p, width, end)),
+                                 self.key(whole))
+
+
+class TestSilverContractValidation(TestSilverContractAdapter):
+    """PR #29 review: identity and provenance fields are validated at the boundary."""
+
+    def test_rejects_malformed_identity_and_provenance(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        bad_values = {
+            "mmsi": ["abc", "36821929", "3682192901", " 368219290", ""],
+            "source_row_key": [None, "xyz", "A" * 64, "a" * 63],
+            "source_snapshot": [None, "b" * 63, "B" * 64],
+            "source_sha256": [None, "z" * 64],
+            "schema_version": [None, ""],
+            "date": ["2024-01-03", None],
+            "duplicate_multiplicity": [0, None, True],
+            "qc_flags": [None, "sog:missing"],
+        }
+        for field_name, values in bad_values.items():
+            for v in values:
+                with self.subTest(field=field_name, value=v), self.assertRaises(ValueError):
+                    fix_from_position(dict(rec, **{field_name: v}))
+
+    def test_every_contract_column_is_required(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        for k in rec:
+            with self.subTest(missing=k), self.assertRaises(ValueError):
+                fix_from_position({x: v for x, v in rec.items() if x != k})
+
+    def test_snapshot_is_kept_for_traceability(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        self.assertEqual(fix_from_position(rec).source_snapshot, "b" * 64)
+
+
 if __name__ == "__main__":
     unittest.main()

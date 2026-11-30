@@ -149,9 +149,15 @@ Full-year execution is **not approved**; no annual download was started.
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
 - `fix_from_position` maps a GS-05 `silver/positions` row
-  (`docs/silver_positions_contract.md`, in-memory `position_view` from PR #28). It fails
-  closed on rows outside the contract: numeric MMSI, non-canonical UTC, invalid position, or
-  an implicit conflict flag.
+  (`docs/silver_positions_contract.md`). It requires all 15 contract columns and fails
+  closed on anything outside the contract:
+  - an MMSI that is not a nine-digit string;
+  - `source_row_key`, `source_snapshot` or `source_sha256` that is not 64 lowercase hex;
+  - an empty `schema_version`;
+  - a `date` partition that differs from the UTC date of `event_time_utc`;
+  - a malformed source file/date, `qc_flags` or `duplicate_multiplicity`;
+  - a non-canonical UTC time, an invalid position, or an implicit conflict flag.
+  The snapshot is kept on each fix.
 - Slow-fix screening with a reason recorded for every audited row. A known SOG above the
   limit is audited; a missing SOG is kept.
 - Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
@@ -161,52 +167,63 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
 - An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
   both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
   `unknown`, with its reasons recorded.
-- Contact stitching that splits when the unsupported gap exceeds
-  `encounter_max_contact_gap_minutes`. Unknown contacts are stitched on a separate track into
-  `unknown` segments and can never extend, bridge or promote a confident segment.
-- Window carry state: tail fixes, and `open` (right-censored) segments on both tracks.
+- Contact stitching with explicit report-time bounds, so the time tolerance never counts as
+  observed duration. A contact pairs two reports at `lo <= hi`.
+  - The gap before a new contact is `new.hi - max(lo so far)`, an upper bound on either
+    vessel's unobserved time. It splits when that exceeds `encounter_max_contact_gap_minutes`.
+  - The supported span is `max lo - min hi`, a lower bound on co-observation. A segment is a
+    `candidate` only when that span is at least `encounter_min_hours`.
+  - Unknown contacts are stitched on a separate track into `unknown` segments and can never
+    extend, bridge or promote a confident segment.
+- Window carry state: every fix within the time tolerance of the window end is carried,
+  including fixes from earlier windows, so windows may be shorter than the tolerance. Each
+  pair's last segment that could still be extended stays `open` (right-censored), on both tracks.
 - Bucket-size, comparison and pair-count profiles. Crowded buckets are never capped.
 
-`tests/test_close_pairs.py` has 37 tests on synthetic fixtures:
+PR #29 review fixes (all three blockers):
+1. Temporal support. The reviewer's A@0/B@60 vs A@360/B@420 counterexample now splits.
+   Asynchronous fixtures check the exact 5-minute (300 s merges, 301 s splits) and 2-hour
+   (7170 s supported is not promoted, 7200 s is) boundaries.
+2. Multi-window parity. The reviewer's 700 s tolerance with empty 300 s windows case now
+   finds its contact. Randomised windowed runs equal single-pass output for widths 45–600 s,
+   with tolerances of 60 and 700 s.
+3. Contract validation, as listed above.
+
+`tests/test_close_pairs.py` has 52 tests on synthetic fixtures:
 - The covering matches an independent brute-force oracle exactly across the equator, mid and
   high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges,
-  time-bin edges and mixed confident/unknown evidence. It also matches with tolerance wider
-  than one bin and with a 5 km radius.
+  time-bin edges and mixed evidence.
 - Inclusive threshold tests.
-- Contact-break and sparse-sample (no bridging) fixtures.
-- Day-windowed output equals single-pass output across midnight.
-- Unknown state carries across the window boundary.
+- Contact-break and no-bridging fixtures.
+- Cross-midnight and short-window parity.
 - A 200-vessel single bucket returns all 19,900 pairs.
-- An end-to-end path from `adapt_row` → `position_view` → `fix_from_position` → contacts.
+- An end-to-end path from `adapt_row` → `position_view` → contacts.
 
-Each of 17 deliberate mutations made the suite fail:
-- no dateline wrap
-- one adjacent bin only
-- same cell only
-- no cos(lat) widening
-- no polar cap
-- never break contact
-- drop the boundary tail
-- double-count carried pairs
-- finalise at window end
-- loosened distance
-- ignore the conflict flag
-- treat missing SOG as slow
-- merge unknown into confident
-- let unknown become a candidate
-- drop missing-SOG rows
-- accept an implicit conflict
-- accept a numeric MMSI
+Each of 26 deliberate mutations made the suite fail. Ten target the review fixes:
+- tolerance counted as gap
+- span taken from the evidence extent
+- report anchors swapped
+- carrying only this window's fixes
+- reach too short
+- MMSI pattern relaxed
+- provenance hex checks removed
+- snapshot not required
+- date unchecked
+- multiplicity unchecked
+
+The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
 
 Still open:
-- No real AIS data has been run. The persisted GS-05 `silver/positions` does not exist yet,
-  and its conflict/duplicate grouping stage is not built.
+- No real AIS data has been run. The persisted GS-05 `silver/positions` and its
+  conflict/duplicate grouping do not exist yet.
 - No Spark implementation and no cluster run.
 - No bucket profile of real dense traffic.
 - No stable event IDs (GS-05 contract).
-- `duplicate_multiplicity` is not used: identical duplicate rows each count as a contact,
-  which raises the contact count but not the span.
+- `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
+  which raises the contact count but not the supported span.
 - Port context is `unknown` on every segment (GS-03: WPI blocked).
+- The bounded gap is deliberately strict. With asynchronous reports it can split pairs whose
+  per-vessel gaps are just under the limit.
 - No sensitivity sweep.
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.

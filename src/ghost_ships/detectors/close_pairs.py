@@ -23,14 +23,23 @@ Pipeline, one window (normally one source day) at a time:
    A contact is ``confident`` only when both SOGs are known and slow and neither fix has
    ``same_time_conflict``. Otherwise it is ``unknown``, with its reasons recorded. It is never
    promoted and never silently dropped.
-4. ``stitch_contacts`` merges a pair's contacts when the unsupported gap between them is at
-   most ``max_contact_gap_s``. It splits them otherwise and never interpolates across a gap.
-   Segments spanning at least ``min_span_s`` become ``candidate``; shorter ones are kept as
-   ``below_min_span``. Unknown contacts are stitched on a separate track into ``unknown``
-   segments. They can never extend or bridge a confident segment.
-5. ``extract_window`` carries boundary state between windows: fixes within the tolerance of
-   the window end, and segments that a later contact could still extend (``open``,
-   right-censored). Running day by day gives the same segments as one pass over all days.
+4. ``stitch_contacts`` merges a pair's contacts using explicit report-time bounds, so the
+   time tolerance is never counted as observed duration. A contact pairs two reports at
+   ``lo <= hi``. Contacts are taken in ``hi`` order.
+   - The gap before a new contact is ``new.hi - max(lo so far)``. That is an upper bound on
+     how long each vessel went unobserved between the contacts.
+   - A pair splits when that bound exceeds ``max_contact_gap_s``. Nothing is interpolated
+     across a gap.
+   - A segment's supported co-observation is ``[min hi, max lo]``, a lower bound on the time
+     both vessels were observed. A segment is a ``candidate`` only when that supported span
+     is at least ``min_span_s``; shorter ones are kept as ``below_min_span``.
+   - ``start``/``end`` are the full evidence extent, ``min lo`` to ``max hi``.
+   - Unknown contacts are stitched on a separate track into ``unknown`` segments. They can
+     never extend or bridge a confident segment.
+5. ``extract_window`` carries boundary state between windows. Every fix from this or earlier
+   windows within the time tolerance of the window end is carried, so windows may be shorter
+   than the tolerance. So is the last segment of each pair that a later contact could still
+   extend (``open``, right-censored). Contiguous windows give the same segments as one pass.
 
 Port context is ``unknown`` on every segment. The config policy is
 ``encounter_unknown_port_policy: retain_with_unknown_context``, and no port layer has been
@@ -40,9 +49,9 @@ The spatial cover is a latitude-band/longitude-cell grid rather than H3. The con
 "H3 or an equivalent conservative spatial cover", and ``h3_resolution`` is not used here.
 
 Not yet done: a Spark implementation, reading persisted ``silver/positions`` (GS-05 has not
-published it), stable event IDs, use of ``duplicate_multiplicity`` (identical duplicate rows
-each count as contacts; span is unaffected), port/anchorage confound flags, and any run on
-real AIS data.
+published it), stable event IDs, use of ``duplicate_multiplicity`` (it is validated but
+unused: identical duplicate rows each count as contacts; supported span is unaffected),
+port/anchorage confound flags, and any run on real AIS data.
 """
 from __future__ import annotations
 
@@ -67,6 +76,7 @@ class Fix(NamedTuple):
     sog: Optional[float]  # knots; None means not available
     row_id: object  # stable source-row reference, retained as evidence
     same_time_conflict: bool = False  # GS-05 flag: contradictory fixes at the same time
+    source_snapshot: Optional[str] = None  # silver snapshot the row was read from
 
 
 class Contact(NamedTuple):
@@ -85,8 +95,8 @@ class Contact(NamedTuple):
 class Segment:
     mmsi_a: int
     mmsi_b: int
-    start: float
-    end: float
+    start: float  # evidence extent: earliest report in any contact (min lo)
+    end: float  # evidence extent: latest report in any contact (max hi)
     n_contacts: int
     max_gap_s: float
     min_dist_m: float
@@ -96,6 +106,13 @@ class Segment:
     unknown_reasons: tuple = ()
     port_context: str = "unknown"
     contact_rows: tuple = ()
+    supported_start: float = 0.0  # min hi: both vessels observed at or before this
+    supported_end: float = 0.0  # max lo: both vessels observed at or after this
+
+    @property
+    def supported_span_s(self) -> float:
+        """Lower bound on co-observed duration; report-time tolerance never adds to it."""
+        return max(0.0, self.supported_end - self.supported_start)
 
 
 @dataclass(frozen=True)
@@ -143,8 +160,19 @@ class ClosePairParams:
 # --------------------------------------------------------------------------- contract
 
 _UTC_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\Z")
-_REQUIRED = ("mmsi", "event_time_utc", "latitude", "longitude", "sog_knots",
-             "same_time_conflict", "source_row_key")
+_HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+_MMSI = re.compile(r"[0-9]{9}\Z")
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}\Z")
+_SOURCE_FILE = re.compile(r"ais-\d{4}-\d{2}-\d{2}\.csv\.zst\Z")
+# All 15 columns of docs/silver_positions_contract.md.
+_REQUIRED = ("date", "source_date", "source_file", "source_sha256", "source_row_key",
+             "source_snapshot", "schema_version", "mmsi", "event_time_utc", "longitude",
+             "latitude", "sog_knots", "qc_flags", "same_time_conflict",
+             "duplicate_multiplicity")
+
+
+def _matches(pattern, value) -> bool:
+    return isinstance(value, str) and pattern.match(value) is not None
 
 
 def fix_from_position(rec: dict) -> Fix:
@@ -156,11 +184,26 @@ def fix_from_position(rec: dict) -> Fix:
     if missing:
         raise ValueError(f"silver position row missing {missing}")
     mmsi = rec["mmsi"]
-    if not isinstance(mmsi, str) or not mmsi:
-        raise ValueError("mmsi must be a non-empty string, never numeric")
+    if not _matches(_MMSI, mmsi):
+        raise ValueError(f"mmsi must be a nine-digit string, never numeric, got {mmsi!r}")
+    for key in ("source_row_key", "source_snapshot", "source_sha256"):
+        if not _matches(_HEX64, rec[key]):
+            raise ValueError(f"{key} must be 64 lowercase hex characters")
+    if not isinstance(rec["schema_version"], str) or not rec["schema_version"]:
+        raise ValueError("schema_version must be a non-empty string")
+    if not _matches(_DATE, rec["source_date"]) or not _matches(_SOURCE_FILE, rec["source_file"]):
+        raise ValueError("source_date/source_file must identify a NOAA daily source")
+    flags = rec["qc_flags"]
+    if not isinstance(flags, list) or not all(isinstance(x, str) for x in flags):
+        raise ValueError("qc_flags must be a list of strings")
+    mult = rec["duplicate_multiplicity"]
+    if type(mult) is not int or mult < 1:
+        raise ValueError("duplicate_multiplicity must be a positive integer")
     ts = rec["event_time_utc"]
     if not isinstance(ts, str) or not _UTC_ISO.match(ts):
         raise ValueError(f"event_time_utc must be canonical UTC ISO ...Z, got {ts!r}")
+    if rec["date"] != ts[:10]:
+        raise ValueError("date partition must equal the UTC date of event_time_utc")
     t = datetime.datetime.fromisoformat(ts[:-1]).replace(
         tzinfo=datetime.timezone.utc).timestamp()
     lat, lon = rec["latitude"], rec["longitude"]
@@ -173,7 +216,7 @@ def fix_from_position(rec: dict) -> Fix:
     if type(conflict) is not bool:
         raise ValueError("same_time_conflict must be an explicit boolean")
     return Fix(mmsi, t, float(lat), float(lon), None if sog is None else float(sog),
-               rec["source_row_key"], conflict)
+               rec["source_row_key"], conflict, rec["source_snapshot"])
 
 
 # --------------------------------------------------------------------------- screening
@@ -333,13 +376,27 @@ def exact_contacts(fixes, p: ClosePairParams, prior_from: Optional[int] = None):
 # --------------------------------------------------------------------------- stitching
 
 def _from_contact(c: Contact) -> Segment:
+    # start/end of a Contact are its two report times (lo, hi).
     return Segment(c.mmsi_a, c.mmsi_b, c.start, c.end, 1, 0.0, c.dist_m, c.dist_m,
-                   "pending", c.evidence, c.reasons, contact_rows=((c.row_a, c.row_b),))
+                   "pending", c.evidence, c.reasons, contact_rows=((c.row_a, c.row_b),),
+                   supported_start=c.end, supported_end=c.start)
+
+
+def _gap_bound(x: Segment, y: Segment) -> float:
+    """Upper bound on either vessel's unobserved time between segment x and later item y."""
+    return max(0.0, y.supported_start - x.supported_end)
+
+
+def _order(s: Segment):
+    return (s.supported_start, s.supported_end, s.start, s.end, repr(s.contact_rows))
 
 
 def _merge(x: Segment, y: Segment) -> Segment:
-    gap = max(0.0, y.start - x.end)
-    return replace(x, end=max(x.end, y.end), n_contacts=x.n_contacts + y.n_contacts,
+    gap = _gap_bound(x, y)
+    return replace(x, start=min(x.start, y.start), end=max(x.end, y.end),
+                   n_contacts=x.n_contacts + y.n_contacts,
+                   supported_start=min(x.supported_start, y.supported_start),
+                   supported_end=max(x.supported_end, y.supported_end),
                    max_gap_s=max(x.max_gap_s, y.max_gap_s, gap),
                    min_dist_m=min(x.min_dist_m, y.min_dist_m),
                    max_dist_m=max(x.max_dist_m, y.max_dist_m),
@@ -349,40 +406,42 @@ def _merge(x: Segment, y: Segment) -> Segment:
 
 def stitch_contacts(contacts, p: ClosePairParams, window_end: Optional[float] = None,
                     open_in: Iterable[Segment] = ()):
-    """Merge each pair's contacts into segments; split on gaps over ``max_contact_gap_s``.
+    """Merge each pair's contacts into segments; split when the gap bound exceeds the limit.
 
-    With ``window_end``, a segment that a contact from the next window could still extend
-    is marked ``open`` instead of being finalised. ``open_in`` holds open segments carried in
-    from the previous window.
+    Items are taken in ``hi`` order (``supported_start``). Carried segments always precede
+    the current window's contacts, because every new contact has ``hi >= window_end`` of the
+    previous window. With ``window_end``, the last segment of a pair that a later contact
+    could still extend is marked ``open`` instead of being finalised.
     """
     by_pair = defaultdict(list)
     for s in open_in:
         by_pair[(s.mmsi_a, s.mmsi_b, s.evidence)].append(s)
     for c in contacts:  # confident and unknown evidence are separate tracks
         by_pair[(c.mmsi_a, c.mmsi_b, c.evidence)].append(_from_contact(c))
-    # A later window's contact starts no earlier than window_end - tolerance.
-    reach = None if window_end is None else window_end - p.time_tolerance_s - p.max_contact_gap_s
+    # A later window's contact has hi >= window_end, so it can extend a segment only if
+    # window_end - supported_end <= max_contact_gap_s.
+    reach = None if window_end is None else window_end - p.max_contact_gap_s
     out = []
     for key in sorted(by_pair):
-        items = sorted(by_pair[key], key=lambda s: (s.start, s.end))
-        acc = None
-        for s in items:
-            if acc is not None and s.start - acc.end <= p.max_contact_gap_s:
+        acc, closed = None, []
+        for s in sorted(by_pair[key], key=_order):
+            if acc is not None and _gap_bound(acc, s) <= p.max_contact_gap_s:
                 acc = _merge(acc, s)
             else:
                 if acc is not None:
-                    out.append(acc)
+                    closed.append(acc)
                 acc = s
-        out.append(acc)
-    return [_finalise(s, p, reach) for s in out]
+        out += [_finalise(s, p, None) for s in closed]
+        out.append(_finalise(acc, p, reach))  # only a pair's last segment can stay open
+    return out
 
 
 def _finalise(s: Segment, p: ClosePairParams, reach: Optional[float]) -> Segment:
-    if reach is not None and s.end >= reach:
+    if reach is not None and s.supported_end >= reach:
         status = "open"
     elif s.evidence == "unknown":
         status = "unknown"  # proximity observed, slow/unambiguous not established
-    elif s.end - s.start >= p.min_span_s:
+    elif s.supported_span_s >= p.min_span_s:
         status = "candidate"
     else:
         status = "below_min_span"
@@ -426,7 +485,8 @@ def extract_window(fixes, p: ClosePairParams, window_start: float, window_end: f
     contacts, profile = exact_contacts(combined, p, prior_from=len(eligible))
     segs = stitch_contacts(contacts, p, window_end, carry.open_segments)
     closed = [s for s in segs if s.status != "open"]
-    tail = tuple(f for f in eligible if f.t >= window_end - p.time_tolerance_s)
+    # Carry every fix, from this window or earlier ones, still within tolerance of the next.
+    tail = tuple(f for f in combined if f.t >= window_end - p.time_tolerance_s)
     carry_out = WindowCarry(window_end, tail, tuple(s for s in segs if s.status == "open"))
     profile = dict(profile, window_start=window_start, window_end=window_end,
                    audited_rows=len(audit), open_segments=len(carry_out.open_segments))
