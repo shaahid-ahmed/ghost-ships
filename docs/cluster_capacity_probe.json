@@ -1,0 +1,42 @@
+{
+  "scope": "GS-13 single-day raw-string-only Spark Parquet probe, not typed GS-05 bronze or annual capacity approval",
+  "observed_utc_date": "2026-11-28",
+  "cluster": "nyu-dataproc-m",
+  "project": "hpc-dataproc-19b8",
+  "yarn_application_id": "application_1788279331828_8979",
+  "yarn_state": "FINISHED",
+  "yarn_final_state": "SUCCEEDED",
+  "spark_version": "3.5.3",
+  "resource_caps": {"executors": 1, "executor_cores": 2, "executor_memory": "2g", "driver_memory": "2g", "dynamic_allocation": false, "max_app_attempts": 1},
+  "source": {
+    "date": "2024-01-02",
+    "origin_url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-02.csv.zst",
+    "hdfs_uri": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/capacity/probe-20261128T010717Z/raw/ais-2024-01-02.csv.zst",
+    "sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+    "compressed_bytes": 198321651,
+    "integrity_checks": ["local sha256sum", "local zstd -t", "HDFS read-back sha256sum", "physical header match", "Spark FAILFAST CSV parse", "input row count"]
+  },
+  "output": {
+    "hdfs_uri": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/capacity/probe-20261128T010717Z/bronze-raw-strings",
+    "schema": "17 original CSV columns as strings only; no QC flags, receipts, quarantine, silver or gold",
+    "input_rows": 7292731,
+    "parquet_rows_read_back": 7292731,
+    "part_files": 1,
+    "parquet_logical_bytes": 170169578,
+    "parquet_physical_bytes": 170169578,
+    "observed_replication": 1,
+    "measured_job_seconds": 79.97,
+    "success_marker_present": true
+  },
+  "artifact_hashes": {
+    "scripts/capacity_probe.py": "3b33732af01fbadab2015d1cd60fa09dc4314dc0378d591ba4f808ddb60b1683",
+    "build/ghost_ships.zip": "3d490d8e550d7207279c7836f889ce10f9f1cdbc4e6b3ca2deedfc96c6c7eba5",
+    "remote_wrapper_not_committed": "f83371c5e19d15337548ed8dae7fa91b61db7c30521f2d6cdaf9555f33cf806f"
+  },
+  "hdfs_quota_after_run": {"namespace_quota": "300 K", "space_quota": "500 G", "space_remaining": "499.3 G", "used_physical": "765.4 M"},
+  "caveats": [
+    "One January day on one shared-cluster allocation is not representative annual throughput or storage.",
+    "Job elapsed time includes one input count, CSV-to-Parquet write and read-back count, not network download or full QC/receipt/silver/gold.",
+    "No spill, old/new snapshots, checkpoints, detector outputs or reserved 30 percent headroom measured; GS-13 remains in progress and full-year bulk run is not approved."
+  ]
+}
