@@ -105,7 +105,15 @@ Review fixes (peers only inside the silence, both endpoints, same-second conflic
 timestamp rules) lowered peer counts in 85 gaps without changing any classification here.
 Details and caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
 
-Open: Spark job on the GS-05 lake with parity against this oracle, more days/regions, injected-omission
+PySpark partitioned detector (`coverage_gaps_spark`) added: MMSI-partitioned windows for gaps,
+bin x latitude-band join for distinct peers, decisions through the oracle's shared
+`decide_coverage`. 7 parity tests (complete event equality on all fixture scenarios, random
+multi-vessel data, partition counts, UDF vs built-in distance) pass locally with Spark 3.5.3;
+hash-locked `requirements-dev.lock` and a `spark-parity` CI job added. Real-pilot parity on the
+2024-02-05 NY Bight run: all 2,640 events identical between oracle and Spark (0 missing, 0 extra,
+0 field differences; 30.6 s Spark detection, local mode); record in q1_spark_parity.json.
+
+Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission
 controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
