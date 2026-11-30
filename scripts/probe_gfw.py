@@ -28,8 +28,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ghost_ships.validation import gfw  # noqa: E402
 
-# Region IDs observed on GFW events positioned off the US mainland (8456) and Hawaii (8453)
-# in the 2026-11-23 probe run; inferred from positions, confirm against GFW's region list.
+# GFW regions.eez values are Marine Regions MRGIDs: 8456 = United States EEZ,
+# 8453 = United States EEZ (Hawaii). US territories (e.g. Puerto Rico) are not included yet.
 DEFAULT_EEZ = ("8456", "8453")
 
 
@@ -40,7 +40,8 @@ def noaa_file(raw_dir: pathlib.Path, date: str) -> pathlib.Path:
 
 def _decoded_lines(path: pathlib.Path, decoder: list[str]):
     """Stream decoded lines; a decoder failure on a fully read file is an error, not 0 rows."""
-    proc = subprocess.Popen([*decoder, str(path)], stdout=subprocess.PIPE, text=True,
+    proc = subprocess.Popen([*decoder, str(path)], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True,
                             encoding="utf-8", errors="replace")
     finished = False
     try:

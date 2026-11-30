@@ -150,17 +150,17 @@ Full-year execution is **not approved**; no annual download was started.
 U0 synthetic-fixture review page exists. No real gold snapshot or U1 map exists. Pilot
 source downloads must not be relabelled as detector findings to make U1 appear complete.
 
-## GS-04 — in progress (T3)
+## GS-04 — completed (T3)
 
-Authenticated GFW v3 access works with a personal token (manual runs 2026-11-23). The
-stdlib client (`src/ghost_ships/validation/gfw.py`) and `scripts/probe_gfw.py` cover
-versions, pagination (with a non-advancing-offset guard and an explicit incomplete flag
-when the page cap is hit), US-EEZ filtering by GFW region label, gear exclusion, and MMSI
-mapping in both directions; 18 offline tests use canned responses. Measured so far: 29 US
-gap events for 2024-01-01..03, all spanning the window, 21 of them gear, 0 of 29 MMSIs in
-the NOAA pilot file (expected for AIS-off events). Still open: run the full probe and record
-resolved versions, totals, paging, encounters/port-visit counts and NOAA-to-GFW mapping in
-`docs/gfw_probe.md`; confirm EEZ IDs 8456/8453. Details and comparability: docs/gfw_probe.md.
+Probe run 2026-11-28 (`scripts/probe_gfw.py`, window 2024-01-01..03): authenticated v3
+access; `:latest` resolved to v5.0 for gaps, encounters and port visits (frozen in
+`configs/config.yaml`); complete pagination for gaps (11,611 events, 117 pages) and
+encounters (9,394, 94 pages); port visits (1,078,333) stopped at the 200-page cap and are
+recorded as partial. US EEZ (MRGID 8456/8453, confirmed): 42 gap events (25 gear, 17
+vessels, 5 of them in NOAA 2024-01-01) and 2 encounters (both vessels in NOAA). NOAA→GFW
+vessel search found 19 of 20 sampled MMSIs by `ssvid`. The interim 2026-11-23 count of 29
+came from a capped walk and is superseded. Comparability per question and GS-10
+consequences: docs/gfw_probe.md. Open beyond GS-04: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates
 
@@ -168,7 +168,7 @@ GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
-carried to GS-05 as flags-only. GS-04 completed; see its section below.
+carried to GS-05 as flags-only. GS-04 completed; see its section above.
 
 ## Next implementation order
 

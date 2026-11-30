@@ -1,9 +1,10 @@
 # GS-04 — Global Fishing Watch access and comparability probe
 
-Owner: T3 (@vrathod07). Status: **in progress** — access works; the full probe run
-(`scripts/probe_gfw.py`) must still be executed and its aggregate summary recorded below.
-GFW events are the output of GFW's own algorithms: **not ground truth**. Absence in GFW is
-not a negative label; disagreement is not a false positive (AGENT_RULES §2).
+Owner: T3 (@vrathod07). Status: **completed** — authenticated access, resolved dataset
+versions, complete pagination and MMSI identity mapping measured on 2026-11-28; the
+comparability gaps are recorded below. GFW events are the output of GFW's own algorithms:
+**not ground truth**. Absence in GFW is not a negative label; disagreement is not a false
+positive (AGENT_RULES §2). Matching itself is GS-10.
 
 ## How to run
 
@@ -19,54 +20,67 @@ python3 scripts/probe_gfw.py          # 2024-01-01..03, US EEZ 8456/8453, gaps+e
 - Output: aggregate counts only to `data/gfw_probe/summary.json`; raw API entries cached in
   `data/gfw_probe/*.entries.json`. Both are gitignored and must not be committed (terms and
   AGENT_RULES §5). Exit 2 = BLOCKED (no token / 401 / 403), never "zero events".
-- Requires the NOAA pilot file(s) in `data/raw/` (`scripts/ingest.py --fetch 2024-01-01`)
-  and the `zstd` CLI for the MMSI checks.
+- Requires the NOAA pilot file(s) in `data/raw/` and the `zstd` CLI for the MMSI checks.
 
-## Observed so far (manual runs, 2026-11-23)
+## Results — probe run 2026-11-28 20:42 UTC (window 2024-01-01 .. 2024-01-03)
 
-Measured from the cached response `data/gfw_probe/us_gap_events.json` written by the
-interim client on 2026-11-23 (gaps dataset, window 2024-01-01..2024-01-03, US-EEZ filter):
+NOAA file available for the MMSI checks: `ais-2024-01-01.csv.zst` only (Jan 2–3 not downloaded).
 
-| Check | Result |
-|---|---|
-| Authenticated access | **Works** with a personal token |
-| Client requirement | A custom `User-Agent` is required: the default client signature was refused by Cloudflare (HTTP 403, error 1010). Wrong host (`globalfishingwatch.org/api/...`) returns 404; the API host is `gateway.api.globalfishingwatch.org` |
-| US gap events (EEZ 8456 or 8453) | **29** — 22 labelled `8453` (around Hawaii), 7 labelled `8456` (US mainland coasts) |
-| Vessel type | 21 `gear` (buoys/nets, not vessels); 8 vessels: 3 fishing, 2 passenger, 2 other_non_fishing, 1 insufficient_data |
-| Timing vs window | All 29 started before 2024-01-01 and had not ended by 2024-01-04 (they *span* the window; none starts in it) |
-| Distance from shore at gap start | 95 – 1,485 km |
-| GFW → NOAA MMSI presence | 0 of the 29 MMSIs present in `ais-2024-01-01.csv.zst` (verified by direct scan) |
-| Region-filter note | An earlier lat/lon bounding-box filter returned 42 events; the 13 removed by the EEZ-label filter were 3 labelled `8404` (positions in Bahamian waters) and 10 with no EEZ label (high seas) |
+| Check | Gaps (AIS off) | Encounters | Port visits |
+|---|---|---|---|
+| Resolved version (`:latest` →) | `public-global-gaps-events:v5.0` | `public-global-encounters-events:v5.0` | `public-global-port-visits-events:v5.0` |
+| Events overlapping the window (global `total`) | 11,611 | 9,394 | 1,078,333 |
+| Fetched / unique IDs / pages | 11,611 / 11,611 / 117 | 9,394 / 9,394 / 94 | 20,000 / 20,000 / 200 |
+| Pagination complete | **yes** | **yes** | **no** — stopped at the 200-page cap (1.9 % of total) |
+| In US EEZ (8456 mainland / 8453 Hawaii) | 42 (10 / 32) | 2 (2 / 0) | 1,077 (1,066 / 11) — partial |
+| Of which gear (not vessels) | 25 | 0 | 8 — partial |
+| Vessels starting inside the window | 4 | 2 | 0 — partial |
+| Vessels spanning the whole window | 11 | 0 | 1,064 — partial |
+| Distance from shore at start | 95 – 1,485 km | 25 km | 0 – 250 km — partial |
+| Median gap duration | 1,287 h (~54 days) | — | — |
+| GFW vessel MMSIs present in NOAA 2024-01-01 | 5 of 17 | 2 of 2 | 111 of 1,046 — partial |
 
-**Interpretation.** 0/29 is expected, not a mapping failure: an AIS-off event means the vessel
-was not broadcasting, so it cannot appear in NOAA reports during the gap. Identity mapping
-must be tested on vessels known to be broadcasting (NOAA → GFW vessel search, and port
-visits), which the probe script now does.
+**Identity mapping (NOAA → GFW).** 20 MMSIs sampled from `ais-2024-01-01.csv.zst`, looked up
+with `/v3/vessels/search` in `public-global-vessel-identity:latest`: **19 of 20** returned a
+record whose `ssvid` equals the MMSI. GFW `ssvid` is the broadcast MMSI, so identity linking
+works; one sampled MMSI is unknown to GFW.
 
-**EEZ IDs.** `8456` and `8453` are inferred from event positions, not yet confirmed against
-GFW's region list. US territories (e.g. Puerto Rico) are not yet included.
+**EEZ IDs confirmed.** GFW's `regions.eez` values are Marine Regions MRGIDs: 8456 = United
+States EEZ, 8453 = United States EEZ (Hawaii), 8404 = Bahamian EEZ (excluded). US territories
+(e.g. Puerto Rico, in the NOAA footprint) are not yet included in the filter.
 
-## Still to record from `scripts/probe_gfw.py` (not yet run)
+**Client requirements found.** The API sits behind Cloudflare: the default client signature
+is refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API host is
+`gateway.api.globalfishingwatch.org` (the public site returns 404 for API paths).
 
-| Field | Value |
-|---|---|
-| Resolved dataset versions (`metadata.datasets`) | not yet recorded |
-| `total` / fetched / unique IDs / pages / pagination complete | not yet recorded |
-| Encounters dataset spelling that works | not yet recorded |
-| US-EEZ encounters and port visits (vessels / gear) | not yet recorded |
-| NOAA → GFW vessel search: sampled MMSIs found by `ssvid` | not yet recorded |
+**Correction to the 2026-11-23 interim numbers.** The interim client stopped after 50 pages
+(5,000 of 11,611 gap events), so its "29 US gap events" was incomplete. The complete walk
+above gives 42. Reports must use the complete figures.
 
-## Comparability with our detectors (from GFW documentation and the fields above)
+## Interpretation
+
+- **Gaps.** Of 17 US-EEZ vessel gaps, 11 were open across the whole window and started
+  95–1,485 km offshore; those vessels were silent, so their absence from NOAA is expected.
+  The 5 that do appear in NOAA are the vessels broadcasting near a gap edge inside the window.
+- **Encounters.** Only 2 GFW encounters in US waters (both fishing vessels, 25 km from
+  shore), and both vessels are in NOAA. GFW encounters cover fishing-related pairs only.
+- **Port visits.** The global query is too large for this probe (1.08 M events, mostly
+  long-running visits that began before the window). A complete US walk needs a
+  server-side region filter; until then port-visit figures are partial and are not used
+  for evaluation.
+
+## Comparability with our detectors
 
 | Our question | Closest GFW product | Comparable? |
 |---|---|---|
-| Q1 coverage-qualified gaps (T1) | `public-global-gaps-events` ("AIS off", `gap.intentionalDisabling`) | **Partially.** GFW gaps are long and offshore and rely on satellite reception (`positionsPerDaySatReception`, `positions12HoursBeforeSat`); ours start at 60 min near shore from terrestrial NOAA data. NOAA supplies none of GFW's satellite-quality variables, so matching selected GFW events does not reproduce their rule. Expect a small or empty comparable subset |
-| Q2 close pairs (T2) | `public-global-encounters-events` | **Partially.** GFW encounters cover fishing-related pairs only (fishing–carrier, –support, –bunker, fishing–fishing, tanker–fishing, carrier–bunker, support–bunker); our close pairs cover all vessel types |
+| Q1 coverage-qualified gaps (T1) | `public-global-gaps-events` ("AIS off", `gap.intentionalDisabling`) | **Partially.** GFW gaps are long (median ~54 days here) and offshore and rely on satellite reception (`positionsPerDaySatReception`, `positions12HoursBeforeSat`); ours start at 60 min near shore from terrestrial NOAA data. NOAA supplies none of GFW's satellite-quality variables, so matching selected GFW events does not reproduce their rule. Only 4 US vessel gaps started in this 3-day window |
+| Q2 close pairs (T2) | `public-global-encounters-events` | **Partially.** Fishing-related pairs only (fishing–carrier, –support, –bunker, fishing–fishing, tanker–fishing, carrier–bunker, support–bunker); 2 in US waters in this window; our close pairs cover all vessel types |
 | Q3 identity / position (T3) | none | **No GFW counterpart** for implied-speed jumps or same-time conflicts |
 
 Consequences for GS-10: report GFW availability per question; an empty comparable overlap is
 `not_applicable`, never 0 % agreement; gear (`vessel.type == "gear"`) is excluded from vessel
-comparisons; interval overlap, not start time, is the comparison unit.
+comparisons; interval overlap, not start time, is the comparison unit; port visits need a
+region-filtered complete walk before use.
 
 ## Terms and attribution
 
