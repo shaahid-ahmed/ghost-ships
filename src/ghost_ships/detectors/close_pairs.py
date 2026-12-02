@@ -175,6 +175,22 @@ def _matches(pattern, value) -> bool:
     return isinstance(value, str) and pattern.match(value) is not None
 
 
+def _check_source_day(source_date, source_file) -> None:
+    """source_date and source_file must name the same real NOAA daily file.
+
+    Deliberately NOT compared with event_time_utc: a source-day/timestamp mismatch is
+    evidence to preserve for audit, not a contract violation.
+    """
+    if not _matches(_DATE, source_date) or not _matches(_SOURCE_FILE, source_file):
+        raise ValueError("source_date/source_file must identify a NOAA daily source")
+    try:
+        datetime.date.fromisoformat(source_date)
+    except ValueError:
+        raise ValueError(f"source_date is not a real calendar day: {source_date!r}") from None
+    if source_file != f"ais-{source_date}.csv.zst":
+        raise ValueError(f"source_file {source_file!r} does not match source_date {source_date!r}")
+
+
 def fix_from_position(rec: dict) -> Fix:
     """Map one silver/positions row (docs/silver_positions_contract.md) to a Fix.
 
@@ -191,8 +207,7 @@ def fix_from_position(rec: dict) -> Fix:
             raise ValueError(f"{key} must be 64 lowercase hex characters")
     if not isinstance(rec["schema_version"], str) or not rec["schema_version"]:
         raise ValueError("schema_version must be a non-empty string")
-    if not _matches(_DATE, rec["source_date"]) or not _matches(_SOURCE_FILE, rec["source_file"]):
-        raise ValueError("source_date/source_file must identify a NOAA daily source")
+    _check_source_day(rec["source_date"], rec["source_file"])
     flags = rec["qc_flags"]
     if not isinstance(flags, list) or not all(isinstance(x, str) for x in flags):
         raise ValueError("qc_flags must be a list of strings")

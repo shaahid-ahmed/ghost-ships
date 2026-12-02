@@ -155,9 +155,13 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
   - `source_row_key`, `source_snapshot` or `source_sha256` that is not 64 lowercase hex;
   - an empty `schema_version`;
   - a `date` partition that differs from the UTC date of `event_time_utc`;
-  - a malformed source file/date, `qc_flags` or `duplicate_multiplicity`;
+  - a `source_date` that is not a real calendar day (e.g. `2024-99-99`, `2023-02-29`), or a
+    `source_file` that is not exactly `ais-<source_date>.csv.zst`;
+  - a malformed `qc_flags` or `duplicate_multiplicity`;
   - a non-canonical UTC time, an invalid position, or an implicit conflict flag.
-  The snapshot is kept on each fix.
+  The snapshot is kept on each fix. `source_date` is deliberately not compared with
+  `event_time_utc`: a source-day/timestamp mismatch is evidence to preserve, not a
+  contract violation.
 - Slow-fix screening with a reason recorded for every audited row. A known SOG above the
   limit is audited; a missing SOG is kept.
 - Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
@@ -188,8 +192,11 @@ PR #29 review fixes (all three blockers):
    finds its contact. Randomised windowed runs equal single-pass output for widths 45–600 s,
    with tolerances of 60 and 700 s.
 3. Contract validation, as listed above.
+4. Second review: `source_date` must be a real day and equal the day in `source_file`
+   (the reviewer's `2024-01-03` vs `ais-2024-01-02.csv.zst` and `2024-99-99` cases are
+   rejected). A source day that differs from the event day is still accepted.
 
-`tests/test_close_pairs.py` has 52 tests on synthetic fixtures:
+`tests/test_close_pairs.py` has 61 tests on synthetic fixtures:
 - The covering matches an independent brute-force oracle exactly across the equator, mid and
   high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges,
   time-bin edges and mixed evidence.
@@ -199,7 +206,7 @@ PR #29 review fixes (all three blockers):
 - A 200-vessel single bucket returns all 19,900 pairs.
 - An end-to-end path from `adapt_row` → `position_view` → contacts.
 
-Each of 26 deliberate mutations made the suite fail. Ten target the review fixes:
+Each of 28 deliberate mutations made the suite fail. Twelve target the review fixes:
 - tolerance counted as gap
 - span taken from the evidence extent
 - report anchors swapped
@@ -210,6 +217,8 @@ Each of 26 deliberate mutations made the suite fail. Ten target the review fixes
 - snapshot not required
 - date unchecked
 - multiplicity unchecked
+- source day not parsed as a calendar date
+- source_file/source_date agreement unchecked
 
 The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
 

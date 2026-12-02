@@ -548,5 +548,46 @@ class TestSilverContractValidation(TestSilverContractAdapter):
         self.assertEqual(fix_from_position(rec).source_snapshot, "b" * 64)
 
 
+class TestSourceDayProvenance(TestSilverContractAdapter):
+    """PR #29 second review: source_date and source_file name the same real NOAA day."""
+
+    def test_rejects_source_date_file_disagreement(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        for sd, sf in [("2024-01-03", "ais-2024-01-02.csv.zst"),
+                       ("2024-01-02", "ais-2024-01-03.csv.zst"),
+                       ("2023-01-02", "ais-2024-01-02.csv.zst")]:
+            with self.subTest(source_date=sd, source_file=sf), self.assertRaises(ValueError):
+                fix_from_position(dict(rec, source_date=sd, source_file=sf))
+
+    def test_rejects_impossible_calendar_days(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        for day in ["2024-99-99", "2024-02-30", "2023-02-29", "2024-13-01", "2024-00-10"]:
+            with self.subTest(day=day), self.assertRaises(ValueError):
+                fix_from_position(dict(rec, source_date=day, source_file=f"ais-{day}.csv.zst"))
+
+    def test_rejects_malformed_source_day_text(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        for sd, sf in [("20240102", "ais-20240102.csv.zst"),
+                       ("2024-1-2", "ais-2024-1-2.csv.zst"),
+                       (None, "ais-2024-01-02.csv.zst"),
+                       ("2024-01-02", "dir/ais-2024-01-02.csv.zst"),
+                       ("2024-01-02", None)]:
+            with self.subTest(source_date=sd, source_file=sf), self.assertRaises(ValueError):
+                fix_from_position(dict(rec, source_date=sd, source_file=sf))
+
+    def test_leap_day_source_is_accepted(self):
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        fix_from_position(dict(rec, source_date="2024-02-29",
+                               source_file="ais-2024-02-29.csv.zst"))
+
+    def test_source_day_may_differ_from_event_day(self):
+        # Source-day/timestamp mismatch is evidence to preserve, not a contract violation.
+        rec = self.record(1, "368219290", "00:00:00", 29.0, -94.0, "0.0")
+        self.assertEqual(rec["date"], "2024-01-02")
+        fix = fix_from_position(dict(rec, source_date="2024-01-01",
+                                     source_file="ais-2024-01-01.csv.zst"))
+        self.assertEqual(fix.t, 1704153600.0)  # still keyed to event_time_utc
+
+
 if __name__ == "__main__":
     unittest.main()
