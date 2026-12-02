@@ -1,0 +1,27 @@
+{
+  "config_hash": "00172a02a29e41bf",
+  "detector_version": "gs06-oracle-0.2",
+  "distance": "builtin",
+  "field_differences": 0,
+  "first_difference_ids": [],
+  "identical": true,
+  "master": "local[*]",
+  "only_in_oracle": 0,
+  "only_in_spark": 0,
+  "oracle_events": 2640,
+  "oracle_run": "run-20261128T165328Z",
+  "receipts": 1211646,
+  "seconds": {
+    "build_frame": 7.9,
+    "load_receipts_python": 102.6,
+    "spark_detect_and_collect": 30.6
+  },
+  "shuffle_partitions": 16,
+  "source_snapshot": "77597ffc1a6229adff5e7bbd385bc316f4e6d696d540ca562e579e728efa73c6",
+  "spark_events": 2640,
+  "spark_final_by_coverage": {
+    "supported": 89,
+    "unknown": 5
+  },
+  "spark_version": "3.5.3"
+}

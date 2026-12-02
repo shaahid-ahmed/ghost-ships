@@ -3,7 +3,9 @@
 Owner: T1. Code: `src/ghost_ships/detectors/coverage_gaps.py` (single-node reference, also the
 oracle the Spark job must match). Tests: `tests/test_coverage_gaps.py`. Thresholds are read from
 `configs/config.yaml` (see [thresholds](thresholds.md)); a missing key fails closed. Synthetic
-fixtures plus one bounded real-data pilot (below); no lake or Spark results yet.
+fixtures plus one bounded real-data pilot (below). Spark version:
+`src/ghost_ships/detectors/coverage_gaps_spark.py`, parity tests `tests/test_coverage_gaps_spark.py`
+(section "Spark run"); no lake or cluster results yet.
 
 ## Pipeline, exactly
 
@@ -124,7 +126,40 @@ this day is expected for a dense, well-covered area.
 GS-03 anchorage layer (and ports once available) as context before discussing any gap. A second
 region away from a major port would show whether `supported` behaves differently offshore.
 
+## Spark run (partitioned)
+
+`coverage_gaps_spark.detect_spark(spark, receipts_df, cfg, ...)` takes a DataFrame with columns
+`mmsi, t, lat, lon` and returns one JSON event per row, in the oracle's schema.
+
+| Step | Spark operation | Why it matches the oracle |
+|---|---|---|
+| heard_at | `groupBy(mmsi, t)` + `collect_set` of valid fixes | >1 distinct fix = conflict (heard, no position); identical fixes = one point; invalid fixes stay heard |
+| gaps | `lead(t)` over `Window.partitionBy(mmsi).orderBy(t)` | each vessel's successor found inside its partition; no global sort |
+| peer counts | explode each silence into coverage bins and k = 0..N week shifts; equi-join with positioned receipts on (bin, latitude band); exact haversine; `countDistinct(peer)`; min over both endpoints | same clipping (strictly inside the shifted silence), focal exclusion and both-endpoint rule |
+| decision | executors call `coverage_gaps.decide_coverage` and `_event` | thresholds, rounding, reason order and IDs are the same code, so they cannot drift |
+
+The latitude band (height = radius / Earth radius, widened 0.1%) is only a pre-filter: great-circle
+distance is never smaller than Earth radius x latitude difference, so every true peer lies in the
+centre's band or an adjacent one. Distance defaults to Spark built-in expressions (same formula as
+`geo.haversine_m`); `distance="udf"` uses the Python function itself, kept for the course's
+UDF-vs-built-in comparison. The two could disagree only for a peer within about a nanometre of the
+radius.
+
+Evidence (local, `make test-spark`, Spark 3.5.3): complete event dicts identical to the oracle for
+every fixture scenario (all three states, every reason, censoring, conflicts, clipping, both
+endpoints), three seeded random 25-vessel / 30-day datasets with bad fixes, duplicates and
+same-second conflicts, 1 vs 4 vs 7 shuffle partitions with reversed input order, and UDF vs
+built-in distance. Real pilot parity: `python3 scripts/q1_spark_parity.py --run <oracle run dir>`
+re-verifies the source hashes, re-runs on Spark and compares all events.
+
+**Real-pilot result (2026-11-29, local[*], 16 shuffle partitions, built-in distance):** the oracle run
+`run-20261128T165328Z` (2024-02-05 NY Bight, snapshot 77597ffc..., config 00172a02a29e41bf) and the
+Spark run produced the same 2,640 events with zero missing, zero extra and zero field differences
+(89 supported / 0 coverage_drop / 5 unknown). Inputs: 1,211,646 receipts. Time: 102.6 s Python
+file reading (shared), 7.9 s frame build, 30.6 s Spark detection and collect, on a laptop. Aggregate
+record (no vessel identifiers): [q1_spark_parity.json](q1_spark_parity.json).
+
 ## Not done
 
-Spark implementation on the GS-05 lake, global-vs-partitioned parity on real pilot data, the
-injected-omission control run on real traffic, and the Hadoop MapReduce coverage-grid demo.
+Spark run on the GS-05 lake and on YARN, the injected-omission control
+run on real traffic, and the Hadoop MapReduce coverage-grid demo.
