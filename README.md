@@ -49,7 +49,7 @@ NOAA daily .csv.zst
 |---|---|---|
 | Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); GS-06 Q1 detector implemented in PySpark with exact local parity tests, not yet run on YARN |
 | HDFS + Parquet | Distributed typed lake | **Layer/checkpoint URIs + streaming checkpoint verified** on fully-qualified HDFS root; AIS lake not yet built |
-| Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | Planned; Hadoop runtime detected, no MapReduce job verified |
+| Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | **Two-job Hadoop Streaming coverage grid implemented** (`jobs/coverage_grid/`: dedup (cell, bin, MMSI), then count; combiners; Hadoop counters); identical to Spark `countDistinct` and the oracle on fixtures, random data and the real 2024-02-05 day (7.8M rows, 217,710 cell-bins, 0 differences; `docs/coverage_grid_parity.json`) through a local Hadoop-contract runner; YARN run script ready, not yet run on YARN |
 | Dask DataFrame | Bounded profiling/aggregation comparator | Recommended course-aligned demo; not installed/pinned/tested for this project |
 | DuckDB | Serious single-machine SQL benchmark | Planned; not installed/pinned/tested for this project |
 | Spark Structured Streaming | Historical replay, late data and checkpointed state | Planned; no live-feed claim |

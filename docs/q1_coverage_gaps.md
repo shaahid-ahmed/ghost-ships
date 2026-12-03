@@ -159,7 +159,42 @@ Spark run produced the same 2,640 events with zero missing, zero extra and zero 
 file reading (shared), 7.9 s frame build, 30.6 s Spark detection and collect, on a laptop. Aggregate
 record (no vessel identifiers): [q1_spark_parity.json](q1_spark_parity.json).
 
+## Coverage grid (Hadoop MapReduce and Spark)
+
+A reference primitive, not a coverage verdict: distinct MMSIs heard with a valid position per
+`coverage_grid_cell_deg` lat/lon cell (0.1 deg; edges at floor(value / size)) and
+`coverage_bin_minutes` bin. Row rules are the GS-05 adapter's (17 fields, valid MMSI and
+timestamp on the file's own day, both coordinates valid); a test checks every fixture row against
+`lake.bronze.adapt_row`. Code: `ghost_ships.detectors.coverage_grid` (shared rules and oracle).
+
+| Implementation | How | Files |
+|---|---|---|
+| Hadoop Streaming, job 1 | mapper keys each kept row by (cell_lat, cell_lon, bin, mmsi), all four fields as the key; combiner = reducer = keep one copy | `jobs/coverage_grid/dedup_*.py` |
+| Hadoop Streaming, job 2 | mapper emits (cell, bin, 1); combiner = reducer = sum, so the result is distinct vessels | `jobs/coverage_grid/count_*.py` |
+| Spark | rows tagged with `input_file_name()`, shared rules on executors, `groupBy(cell, bin).agg(countDistinct(mmsi))` | `coverage_grid_spark.py` |
+
+The mapper takes the source day from the file name Hadoop exports (`mapreduce_map_input_file`)
+and refuses to run without it; row outcomes are Hadoop counters. Hadoop reads `.csv.zst` through
+its zstd codec (as in the GS-13 probe); a `.zst` file is not splittable, so one map task per day.
+
+Evidence: `tests/test_coverage_grid.py` runs the real scripts through
+`coverage_grid_local` (several input splits, combiners, several reducers, byte-sorted shuffle):
+hand-counted fixture, 1/4/7 splits x 1/3/5 reducers with and without combiners, two source days,
+the shipped-ZIP task layout Hadoop uses, and fail-closed config. Four deliberate bugs (no dedup,
+dropped source-day rule, truncation instead of floor, ignoring combined counts) each fail the
+tests. `tests/test_coverage_grid_spark.py` requires MapReduce = Spark = oracle exactly, including
+row-outcome counts. Real day: `scripts/coverage_grid_parity.py --date 2024-02-05`; cluster:
+`scripts/run_coverage_grid_hadoop.sh` (not yet run).
+
+**Real-day result (2026-12-03, 2024-02-05, SHA-256 a613ea43...):** 7,822,962 rows, all keyed; the
+oracle, the Hadoop Streaming scripts (8 input splits, combiners, 4 reducers) and Spark (local[2])
+produced the same 217,710 cell-bins over 14,468 cells, with 0 missing, 0 extra and 0 count
+differences, and identical row-outcome counts (mapper counters and Spark). 1,187,123
+vessel-cell-bins; at most 351 distinct vessels in one cell-bin. Times on a laptop: oracle 53.8 s,
+local MapReduce runner 70.2 s, Spark 84.9 s. Spark used 2 local cores: with every core, macOS ran
+out of JVM-to-Python socket buffers on a full day. Record: [coverage_grid_parity.json](coverage_grid_parity.json).
+
 ## Not done
 
-Spark run on the GS-05 lake and on YARN, the injected-omission control
-run on real traffic, and the Hadoop MapReduce coverage-grid demo.
+Spark run on the GS-05 lake and on YARN, the coverage grid's YARN run, and the injected-omission control
+run on real traffic.

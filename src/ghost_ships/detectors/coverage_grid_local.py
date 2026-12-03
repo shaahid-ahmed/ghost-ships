@@ -1,0 +1,133 @@
+"""Run the coverage-grid Hadoop Streaming scripts locally, the way Hadoop would.
+
+Not a Hadoop replacement: it exercises the exact job scripts with Hadoop's contract (input
+split into several map tasks per file, the mapper told its file name, map output combined,
+partitioned across several reducers by key hash, byte-sorted within each partition), so the
+scripts are tested before they reach the cluster. Sorting uses `LC_ALL=C sort` on temp files,
+so a full source day fits in bounded memory.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import zlib
+
+JOBS = pathlib.Path(__file__).resolve().parents[3] / "jobs" / "coverage_grid"
+
+
+def _run(script, args, stdin_path, stdout_path, env=None):
+    with open(stdin_path, "rb") as fin, open(stdout_path, "wb") as fout:
+        proc = subprocess.run([sys.executable, str(JOBS / script), *args], stdin=fin, stdout=fout,
+                              stderr=subprocess.PIPE, env={**os.environ, **(env or {})})
+    if proc.returncode != 0:
+        raise RuntimeError(f"{script} failed: {proc.stderr.decode(errors='replace')[-2000:]}")
+    counters = {}
+    for line in proc.stderr.decode(errors="replace").splitlines():
+        if line.startswith("reporter:counter:"):
+            group, name, n = line[len("reporter:counter:"):].split(",")
+            counters[name] = counters.get(name, 0) + int(n)
+    return counters
+
+
+def _sort(path):
+    subprocess.run(["sort", "-o", str(path), str(path)], check=True, env={**os.environ, "LC_ALL": "C"})
+
+
+def _job(tmp, name, map_inputs, mapper, margs, reducer, key_fields, reducers, combine):
+    """map_inputs: list of (split_path, env). Returns reducer output paths and summed counters."""
+    counters: dict = {}
+    parts = [tmp / f"{name}-part-{r}" for r in range(reducers)]
+    handles = [open(p, "w") for p in parts]
+    try:
+        for i, (split, env) in enumerate(map_inputs):
+            mout = tmp / f"{name}-map-{i}"
+            for k, v in _run(mapper, margs, split, mout, env).items():
+                counters[k] = counters.get(k, 0) + v
+            if combine:
+                _sort(mout)
+                cout = tmp / f"{name}-comb-{i}"
+                _run(reducer, [], mout, cout)
+                mout = cout
+            with open(mout) as fh:
+                for line in fh:
+                    key = "\t".join(line.rstrip("\n").split("\t")[:key_fields])
+                    handles[zlib.crc32(key.encode()) % reducers].write(line)
+    finally:
+        for h in handles:
+            h.close()
+    outs = []
+    for r, part in enumerate(parts):
+        _sort(part)
+        rout = tmp / f"{name}-out-{r}"
+        for k, v in _run(reducer, [], part, rout).items():
+            counters[f"reduce_{k}"] = counters.get(f"reduce_{k}", 0) + v
+        outs.append(rout)
+    return outs, counters
+
+
+def _plain(src: pathlib.Path, tmp: pathlib.Path) -> pathlib.Path:
+    """Plain CSV path for a source; .csv.zst is decoded to a temp file of the same day name."""
+    if src.name.endswith(".zst"):
+        out = tmp / src.name[:-4]
+        with open(out, "wb") as fh:
+            subprocess.run(["zstd", "-q", "-d", "-c", "--", str(src)], stdout=fh, check=True)
+        return out
+    return src
+
+
+def _split(src: pathlib.Path, tmp: pathlib.Path, splits: int):
+    """Contiguous line ranges, like input splits; streamed so a full day fits in memory."""
+    with open(src, "rb") as fh:
+        total = sum(1 for _ in fh)
+    size = max(-(-total // splits), 1)
+    paths, out, n = [], None, 0
+    with open(src, "rb") as fh:
+        for line in fh:
+            if out is None or n == size:
+                if out:
+                    out.close()
+                paths.append(tmp / f"in-{src.name}-{len(paths)}")
+                out, n = open(paths[-1], "wb"), 0
+            out.write(line)
+            n += 1
+    if out:
+        out.close()
+    return paths or [_empty(tmp, src.name)]
+
+
+def _empty(tmp, name):
+    p = tmp / f"in-{name}-empty"
+    p.write_bytes(b"")
+    return p
+
+
+def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=True, workdir=None):
+    """source_files: NOAA daily files named ais-YYYY-MM-DD.csv or .csv.zst.
+
+    Returns ({(cell_lat, cell_lon, bin): vessels}, counters).
+    """
+    with tempfile.TemporaryDirectory(dir=workdir) as d:
+        tmp = pathlib.Path(d)
+        margs = ["--cell-deg", str(cell_deg), "--bin-minutes", str(bin_minutes)]
+        inputs = []
+        for src in map(pathlib.Path, source_files):
+            plain = _plain(src, tmp)
+            env = {"mapreduce_map_input_file": f"hdfs://local/raw/{plain.name}"}
+            inputs += [(p, env) for p in _split(plain, tmp, splits)]
+        job1, c1 = _job(tmp, "dedup", inputs, "dedup_mapper.py", margs, "dedup_reducer.py",
+                        4, reducers, combine)
+        job2, c2 = _job(tmp, "count", [(p, {}) for p in job1], "count_mapper.py", [],
+                        "count_reducer.py", 3, reducers, combine)
+        grid = {}
+        for out in job2:
+            with open(out) as fh:
+                for line in fh:
+                    a, b, c, n = line.rstrip("\n").split("\t")
+                    key = (int(a), int(b), int(c))
+                    if key in grid:
+                        raise RuntimeError(f"cell/bin {key} emitted by two reducers")
+                    grid[key] = int(n)
+    return grid, {**c1, **{f"job2_{k}": v for k, v in c2.items()}}

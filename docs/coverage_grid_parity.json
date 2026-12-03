@@ -1,0 +1,51 @@
+{
+  "bin_minutes": 15,
+  "cell_bins": 217710,
+  "cell_deg": 0.1,
+  "cells": 14468,
+  "comparisons": {
+    "mapper_counters_vs_oracle_outcomes": {
+      "identical": true
+    },
+    "mapreduce_local_vs_oracle": {
+      "cells_only_left": 0,
+      "cells_only_right": 0,
+      "count_differences": 0,
+      "identical": true
+    },
+    "spark_outcomes_vs_oracle": {
+      "identical": true
+    },
+    "spark_vs_oracle": {
+      "cells_only_left": 0,
+      "cells_only_right": 0,
+      "count_differences": 0,
+      "identical": true
+    }
+  },
+  "date": "2024-02-05",
+  "identical": true,
+  "max_vessels_in_a_cell_bin": 351,
+  "reducers": 4,
+  "rows": {
+    "csv_error": 0,
+    "header": 1,
+    "keyed": 7822962,
+    "no_valid_position": 0,
+    "outside_source_date": 0,
+    "unusable_receipt": 0,
+    "wrong_field_count": 0
+  },
+  "rows_read": 7822963,
+  "seconds": {
+    "decode": 1.6,
+    "mapreduce_local": 70.2,
+    "oracle": 53.8,
+    "spark_local": 84.9
+  },
+  "source_sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
+  "spark_master": "local[2]",
+  "spark_version": "3.5.3",
+  "splits": 8,
+  "vessel_cell_bins": 1187123
+}

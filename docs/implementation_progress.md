@@ -130,8 +130,16 @@ hash-locked `requirements-dev.lock` and a `spark-parity` CI job added. Real-pilo
 2024-02-05 NY Bight run: all 2,640 events identical between oracle and Spark (0 missing, 0 extra,
 0 field differences; 30.6 s Spark detection, local mode); record in q1_spark_parity.json.
 
-Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission
-controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
+Coverage grid in Hadoop MapReduce (two Hadoop Streaming jobs: dedup (cell, bin, MMSI), then
+count, with combiners and counters) and in Spark (`countDistinct`), sharing the GS-05 adapter's
+row rules; new `coverage_grid_cell_deg: 0.1` in config and thresholds.md. Tests run the real
+scripts under Hadoop's contract (splits, combiners, several reducers, byte-sorted shuffle, shipped
+ZIP layout) and require MapReduce = Spark = oracle exactly; deliberate bugs are caught. Real day
+2024-02-05: all 7,822,962 rows give the same 217,710 cell-bins in all three (0 differences; record in
+coverage_grid_parity.json). YARN run script ready, not yet run.
+
+Open: Spark job on the GS-05 lake and on YARN, coverage-grid YARN run, more days/regions, injected-omission
+controls on real traffic. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
 ## GS-13 — in progress, not approved
