@@ -36,6 +36,8 @@ encounter_max_contact_gap_minutes: 5
 encounter_candidate_bin_minutes: 5
 encounter_unknown_port_policy: retain_with_unknown_context
 
+ui_max_events: 500 # U1 display budget per snapshot, not a detector threshold
+
 teleport_max_knots: 50.0 # review threshold, NOT physical impossibility
 clone_window_minutes: 10
 clone_min_separation_meters: 50000

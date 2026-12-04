@@ -247,8 +247,40 @@ Nothing here measures detector accuracy, and a candidate segment is proximity on
 
 ## GS-12 — still in progress
 
-U0 synthetic-fixture review page exists. No real gold snapshot or U1 map exists. Pilot
-source downloads must not be relabelled as detector findings to make U1 appear complete.
+U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
+`t2/gs-12-u1-pilot-map` and backed by a genuinely produced detector run, not hand-written records:
+
+- `ghost_ships.ui.snapshot` / `scripts/build_ui_snapshot.py` read one finished GS-06 run
+  (`events.jsonl` + `summary.json`). They fail closed unless the event count, source snapshot,
+  detector version, config hash and limitations agree, and `q1_pilot.summarize` reproduces the
+  run's `in_study` block. Every event gets the summary's disposition. Only evaluation-day events
+  load; baseline-day events are counted in the manifest, not loaded.
+- The manifest binds `events.jsonl` and `summary.json` by SHA-256 and states the display cap
+  (`ui_max_events`, 500), truncation and the marker count. The snapshot is git-ignored
+  (`dashboard/data/`) because it holds MMSIs.
+- `dashboard/u1_pilot_map.html`: dependency-free SVG map with the Natural Earth 1:10m coastline
+  clipped to the view (attributed; display only), the study core box, endpoint-only markers
+  (no line through a gap), a gap-start time brush, detector/coverage/status/disposition filters
+  and row↔map linking. It counts drawn markers against the manifest and turns the banner red
+  on a mismatch. Without a snapshot it shows "NO SNAPSHOT LOADED" and no data.
+
+Measured on 2026-12-04: the five source days re-downloaded with SHA-256 matching
+`docs/q1_pilot_summary.json`. A fresh `scripts/q1_pilot_run.py` reproduced the committed summary
+exactly (source snapshot, 2,640 events, in-study block). The snapshot holds 217 evaluation-day
+events: 94 in study, 25 with an endpoint outside the core, 98 censored. 119 markers; the 2,127
+baseline-day and 296 other-day censored events are counted, not loaded. Headless Chrome
+rendered "markers drawn: 119 = manifest 119".
+
+Tests: 29 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Each of
+14 deliberate builder mutations made them fail.
+
+Still open for U1:
+- One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
+- Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
+- The page's JavaScript is checked by static tests and a manual headless-Chrome render, not
+  an automated browser test in CI.
+- The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
+- Completion of GS-12 is the product owner's call.
 
 ## Other gates
 

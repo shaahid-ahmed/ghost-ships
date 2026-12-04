@@ -8,6 +8,8 @@ data/checkpoints/
 *.zip
 *.zst
 data/reference/
+# U1 snapshots hold vessel identifiers
+dashboard/data/
 docs/research/
 .pytest_cache/
 .deepeval/

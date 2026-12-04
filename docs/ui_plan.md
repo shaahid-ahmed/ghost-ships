@@ -7,7 +7,9 @@ Owner: T2 (map/UI lane), with the question owners supplying the views they will 
 ## Honesty requirements that outrank visual polish
 
 1. The provenance banner is mandatory and must state exactly what backs the view:
-   `SYNTHETIC FIXTURE`, `PILOT SAMPLE (3 days)`, `DEV MONTH`, or `FULL 2024 (manifest <id>)`.
+   `SYNTHETIC FIXTURE`, `PILOT SAMPLE (<days>, <region>)` (e.g. `PILOT SAMPLE (3 days)`; the
+   first U1 cut is `PILOT SAMPLE (1 evaluation day 2024-02-05, region ny_bight)`), `DEV MONTH`,
+   or `FULL 2024 (manifest <id>)`.
 2. Abstention is first-class: `supported`, `coverage_drop`, `unknown` and censored records are
    always visible and filterable. Never hide an `unknown` to make a screen look decisive.
 3. Every event shows its **limits** text and its source refs next to the numbers.
@@ -25,7 +27,7 @@ Owner: T2 (map/UI lane), with the question owners supplying the views they will 
 | Iteration | Milestone | What ships | Backed by | Acceptance |
 |---|---|---|---|---|
 | **U0** | M0 (done) | `dashboard/u0_review.html` — event table, filters, evidence panel, limits, abstention pills, synthetic banner | hand-written fixture | Opens via `make ui`; banner names the fixture; tests assert the banner, the schema keys and the absence of intent words |
-| **U1** | M1 | Pilot map + table: event markers from the 3-day/dev-month build, basemap, time brush, row↔map linking | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
+| **U1** | M1 | Pilot map + table: event markers from the 3-day/dev-month build, basemap, time brush, row↔map linking. First cut: `dashboard/u1_pilot_map.html` from the GS-06 one-day NY Bight pilot via `scripts/build_ui_snapshot.py` | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
 | **U2** | M2 | Review workspace: per-detector views, evidence charts (peer-coverage per bin, pair separation over time), two-reviewer labelling with reason codes, side-by-side flagged vs unflagged | dev-month detector output | A reviewer can label 50 events without leaving the UI; labels export with sampling weights for GS-10 |
 | **U3** | M3 | Replay console: live alert feed with provisional → final transitions, the three delay metrics, state/eviction counters, run-manifest page with per-day status | replay + full-year manifests | Alerts appear with correct clock semantics; a censored/evicted alert is visibly marked, not dropped |
 | **U4** | M4 | Demo build: five per-question views matching the presentation slots, bounded full-year extracts, uncertainty read-outs, GFW agreement panel (or its blocker), one-click example tour | full-year gold + evaluation | Demo script runs end to end inside the UI; every number on screen traceable to an artifact |
@@ -51,6 +53,7 @@ A React rewrite is explicitly out of scope unless the rubric rewards it.
 
 ```bash
 make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
+python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
 ```
 
 `dashboard/app.py` stays a fail-fast stub until GS-12 wires the UI to real `gold/` data; the
