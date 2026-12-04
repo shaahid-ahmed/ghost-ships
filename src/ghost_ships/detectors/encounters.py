@@ -1,9 +1,9 @@
 """T2 predicate helpers only, NOT a spatiotemporal encounter detector.
 
-GS-07 implements neighboring-cell/time-bin candidates, exact checks, maximum
-unsupported contact gaps, canonical pairs, stitching and port uncertainty.
-Buckets can still be quadratic when crowded. The supplied duration is not
-validated by this helper. See PLAN.md section 5.
+The GS-07 reference implementation is in ``ghost_ships.detectors.close_pairs``. It covers
+neighbouring-cell/time-bin candidates, exact checks, maximum unsupported contact gaps,
+canonical pairs, stitching and window boundary state. Port uncertainty is still
+``unknown``. The supplied duration is not validated by this helper. See PLAN.md section 5.
 """
 from __future__ import annotations
 
