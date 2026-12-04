@@ -2,8 +2,11 @@
 
 Not a Hadoop replacement: it exercises the exact job scripts with Hadoop's contract (input
 split into several map tasks per file, the mapper told its file name, map output combined,
-partitioned across several reducers by key hash, byte-sorted within each partition), so the
-scripts are tested before they reach the cluster. Sorting uses `LC_ALL=C sort` on temp files,
+partitioned across several reducers by key hash, sorted by KEY ONLY within each partition, so
+values with equal keys arrive in no particular order), so the scripts are tested before they
+reach the cluster. Like Hadoop Streaming, it re-splits combiner output into key and value with
+the reduce-output key setting (stream.num.reduce.output.key.fields, default 1): leaving that
+at 1 made YARN group job 1 by cell_lat alone, and this runner reproduces that failure. Sorting uses `LC_ALL=C sort` on temp files,
 so a full source day fits in bounded memory.
 """
 from __future__ import annotations
@@ -32,12 +35,27 @@ def _run(script, args, stdin_path, stdout_path, env=None):
     return counters
 
 
-def _sort(path):
-    subprocess.run(["sort", "-o", str(path), str(path)], check=True, env={**os.environ, "LC_ALL": "C"})
+# Field counts the cluster script sets for each job (map key fields, reduce/combiner key fields).
+JOB1_KEY_FIELDS = (4, 4)
+JOB2_KEY_FIELDS = (3, 3)
 
 
-def _job(tmp, name, map_inputs, mapper, margs, reducer, key_fields, reducers, combine):
-    """map_inputs: list of (split_path, env). Returns reducer output paths and summed counters."""
+def _sort(path, key_fields):
+    """Byte order on the first key_fields fields only; stable, so values keep arrival order."""
+    subprocess.run(["sort", "-s", "-t", "\t", f"-k1,{key_fields}", "-o", str(path), str(path)],
+                   check=True, env={**os.environ, "LC_ALL": "C"})
+
+
+def _key(line, fields):
+    return "\t".join(line.rstrip("\n").split("\t")[:fields])
+
+
+def _job(tmp, name, map_inputs, mapper, margs, reducer, key_fields, reducers, combine, combiner_args=()):
+    """map_inputs: list of (split_path, env). key_fields = (map, reduce-output) key field counts.
+
+    Returns reducer output paths and summed counters (combiner counters are not added).
+    """
+    map_keys, reduce_keys = key_fields
     counters: dict = {}
     parts = [tmp / f"{name}-part-{r}" for r in range(reducers)]
     handles = [open(p, "w") for p in parts]
@@ -46,21 +64,21 @@ def _job(tmp, name, map_inputs, mapper, margs, reducer, key_fields, reducers, co
             mout = tmp / f"{name}-map-{i}"
             for k, v in _run(mapper, margs, split, mout, env).items():
                 counters[k] = counters.get(k, 0) + v
+            fields = map_keys
             if combine:
-                _sort(mout)
+                _sort(mout, map_keys)
                 cout = tmp / f"{name}-comb-{i}"
-                _run(reducer, [], mout, cout)
-                mout = cout
+                _run(reducer, list(combiner_args), mout, cout)
+                mout, fields = cout, reduce_keys  # Streaming re-splits combiner output this way
             with open(mout) as fh:
                 for line in fh:
-                    key = "\t".join(line.rstrip("\n").split("\t")[:key_fields])
-                    handles[zlib.crc32(key.encode()) % reducers].write(line)
+                    handles[zlib.crc32(_key(line, fields).encode()) % reducers].write(f"{line.rstrip(chr(10))}\n")
     finally:
         for h in handles:
             h.close()
     outs = []
     for r, part in enumerate(parts):
-        _sort(part)
+        _sort(part, reduce_keys if combine else map_keys)
         rout = tmp / f"{name}-out-{r}"
         for k, v in _run(reducer, [], part, rout).items():
             counters[f"reduce_{k}"] = counters.get(f"reduce_{k}", 0) + v
@@ -104,7 +122,8 @@ def _empty(tmp, name):
     return p
 
 
-def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=True, workdir=None):
+def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=True, workdir=None,
+        key_fields=(JOB1_KEY_FIELDS, JOB2_KEY_FIELDS)):
     """source_files: NOAA daily files named ais-YYYY-MM-DD.csv or .csv.zst.
 
     Returns ({(cell_lat, cell_lon, bin): vessels}, counters).
@@ -118,9 +137,9 @@ def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=Tr
             env = {"mapreduce_map_input_file": f"hdfs://local/raw/{plain.name}"}
             inputs += [(p, env) for p in _split(plain, tmp, splits)]
         job1, c1 = _job(tmp, "dedup", inputs, "dedup_mapper.py", margs, "dedup_reducer.py",
-                        4, reducers, combine)
+                        key_fields[0], reducers, combine, ["--combiner"])
         job2, c2 = _job(tmp, "count", [(p, {}) for p in job1], "count_mapper.py", [],
-                        "count_reducer.py", 3, reducers, combine)
+                        "count_reducer.py", key_fields[1], reducers, combine)
         grid = {}
         for out in job2:
             with open(out) as fh:

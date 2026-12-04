@@ -2,12 +2,13 @@
 """Job 1 reducer and combiner: keep one copy of each (cell_lat, cell_lon, bin, mmsi).
 
 Input is sorted by the full key, so duplicates are adjacent. Idempotent, hence safe as a
-combiner. Streaming may append an empty value after the key; trailing tabs are dropped.
+combiner (run with --combiner so its counter is not added to the reducer's). Streaming may append an empty value after the key; trailing tabs are dropped.
 """
 import sys
 
 
 def main() -> int:
+    role = "combiner" if "--combiner" in sys.argv[1:] else "reducer"
     prev, out, kept = None, sys.stdout, 0
     for line in sys.stdin:
         key = line.rstrip("\r\n").rstrip("\t")
@@ -16,7 +17,8 @@ def main() -> int:
         if key != prev:
             out.write(key + "\n")
             prev, kept = key, kept + 1
-    sys.stderr.write(f"reporter:counter:coverage_grid,distinct_cell_bin_vessels,{kept}\n")
+    name = "distinct_cell_bin_vessels" if role == "reducer" else "combiner_output_records"
+    sys.stderr.write(f"reporter:counter:coverage_grid,{name},{kept}\n")
     return 0
 
 

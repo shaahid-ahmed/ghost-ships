@@ -184,17 +184,33 @@ the shipped-ZIP task layout Hadoop uses, and fail-closed config. Four deliberate
 dropped source-day rule, truncation instead of floor, ignoring combined counts) each fail the
 tests. `tests/test_coverage_grid_spark.py` requires MapReduce = Spark = oracle exactly, including
 row-outcome counts. Real day: `scripts/coverage_grid_parity.py --date 2024-02-05`; cluster:
-`scripts/run_coverage_grid_hadoop.sh` (not yet run).
+`scripts/run_coverage_grid_hadoop.sh`.
 
 **Real-day result (2026-12-03, 2024-02-05, SHA-256 a613ea43...):** 7,822,962 rows, all keyed; the
 oracle, the Hadoop Streaming scripts (8 input splits, combiners, 4 reducers) and Spark (local[2])
 produced the same 217,710 cell-bins over 14,468 cells, with 0 missing, 0 extra and 0 count
 differences, and identical row-outcome counts (mapper counters and Spark). 1,187,123
-vessel-cell-bins; at most 351 distinct vessels in one cell-bin. Times on a laptop: oracle 53.8 s,
-local MapReduce runner 70.2 s, Spark 84.9 s. Spark used 2 local cores: with every core, macOS ran
+vessel-cell-bins; at most 351 distinct vessels in one cell-bin. Times on a laptop (latest run): oracle 61.0 s,
+local MapReduce runner 81.5 s, Spark 112.5 s. Spark used 2 local cores: with every core, macOS ran
 out of JVM-to-Python socket buffers on a full day. Record: [coverage_grid_parity.json](coverage_grid_parity.json).
+
+**Cluster result (2026-12-04 UTC, NYU Dataproc, Hadoop 3.3.6 streaming):** the day was downloaded on
+the master, SHA-256-checked locally and after upload to a new HDFS root, and processed by
+`application_1788279331828_13948` (job 1: one map task, since .zst is not splittable; 7,822,963
+input records; combiner 7,822,962 -> 1,473,399 records; 1,187,123 reduce groups and output records)
+and `application_1788279331828_13949` (job 2: 6 map tasks, 217,710 reduce groups), both SUCCEEDED.
+The fetched grid (SHA-256 f946c3e3..., matched after copy) is identical to the oracle, the local
+MapReduce run and Spark: 217,710 cell-bins, 0 missing, 0 extra, 0 count differences.
+
+The first cluster run was wrong and is kept as evidence (`_13940`/`_13941`): Hadoop Streaming
+re-splits COMBINER output into key and value with `stream.num.reduce.output.key.fields`, default 1,
+so job 1 grouped by `cell_lat` alone (823 reduce groups), duplicates survived and the grid had
+297,617 cell-bins. The parity check caught it. Fix: set the reduce-output key fields equal to the map
+key fields (4, then 3). The local runner now reproduces this Hadoop behaviour (sort by key only,
+combiner output re-split), and a test shows the default setting gives the wrong grid. Records:
+[coverage_grid_yarn_runs.json](coverage_grid_yarn_runs.json).
 
 ## Not done
 
-Spark run on the GS-05 lake and on YARN, the coverage grid's YARN run, and the injected-omission control
+Spark run on the GS-05 lake and on YARN, and the injected-omission control
 run on real traffic.

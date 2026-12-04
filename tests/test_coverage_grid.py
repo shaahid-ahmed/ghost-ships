@@ -163,6 +163,38 @@ class TestStreamingJobs(unittest.TestCase):
         self.assertEqual(len(proc.stdout.decode().splitlines()), EXPECTED_OUTCOMES["keyed"])
         self.assertIn(b"reporter:counter:coverage_grid,keyed,8", proc.stderr)
 
+    def test_hadoop_default_reduce_key_fields_reproduces_the_yarn_failure(self):
+        """Streaming re-splits combiner output with stream.num.reduce.output.key.fields (default 1).
+
+        On YARN (2026-12-04, application_1788279331828_13940) that grouped job 1 by cell_lat alone:
+        823 reduce groups, duplicates kept, too many cell-bins. The runner must reproduce it.
+        """
+        lines = random_day(5, n=4000)
+        want, _ = g.oracle([(f"ais-{DAY}.csv", lines)], CELL, BIN)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(tmp, lines)
+            broken, _ = mr.run([path], CELL, BIN, splits=4, reducers=2, key_fields=((4, 1), (3, 1)))
+            fixed, _ = mr.run([path], CELL, BIN, splits=4, reducers=2)
+        self.assertNotEqual(broken, want)
+        self.assertGreater(sum(broken.values()), sum(want.values()))
+        self.assertEqual(fixed, want)
+
+    def test_cluster_script_keeps_the_whole_key_after_the_combiner(self):
+        script = (ROOT / "scripts/run_coverage_grid_hadoop.sh").read_text()
+        for map_fields, reduce_fields in (mr.JOB1_KEY_FIELDS, mr.JOB2_KEY_FIELDS):
+            with self.subTest(job_key_fields=map_fields):
+                self.assertIn(f"-D stream.num.map.output.key.fields={map_fields} "
+                              f"-D stream.num.reduce.output.key.fields={reduce_fields}", script)
+        self.assertIn('-combiner "python3 dedup_reducer.py --combiner"', script)
+
+    def test_reducer_counter_is_the_true_distinct_count(self):
+        lines = random_day(9, n=2000)
+        want, _ = g.oracle([(f"ais-{DAY}.csv", lines)], CELL, BIN)
+        with tempfile.TemporaryDirectory() as tmp:
+            _, counters = mr.run([write(tmp, lines)], CELL, BIN, splits=3, reducers=2)
+        self.assertEqual(counters["reduce_distinct_cell_bin_vessels"], sum(want.values()))
+        self.assertNotIn("reduce_combiner_output_records", counters)
+
     def test_mapper_refuses_to_guess_the_source_day(self):
         env = {k: v for k, v in os.environ.items() if k not in ("mapreduce_map_input_file", "map_input_file")}
         proc = subprocess.run([sys.executable, str(mr.JOBS / "dedup_mapper.py"), "--cell-deg", str(CELL),
