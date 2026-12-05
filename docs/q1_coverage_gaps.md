@@ -162,10 +162,18 @@ record (no vessel identifiers): [q1_spark_parity.json](q1_spark_parity.json).
 ## Coverage grid (Hadoop MapReduce and Spark)
 
 A reference primitive, not a coverage verdict: distinct MMSIs heard with a valid position per
-`coverage_grid_cell_deg` lat/lon cell (0.1 deg; edges at floor(value / size)) and
+`coverage_grid_cell_deg` lat/lon cell (0.1 deg, a provisional demo parameter; cell =
+floor(value / size) in exact decimal arithmetic on the coordinate text, so 40.8 -> 408 and
+-74.05 -> -741) and
 `coverage_bin_minutes` bin. Row rules are the GS-05 adapter's (17 fields, valid MMSI and
 timestamp on the file's own day, both coordinates valid); a test checks every fixture row against
 `lake.bronze.adapt_row`. Code: `ghost_ships.detectors.coverage_grid` (shared rules and oracle).
+
+Line framing: Hadoop's TextInputFormat and Spark's text reader split on every newline, but GS-05's
+CSV reader accepts a quoted field containing a newline. The oracle therefore reads logical CSV
+records with the GS-05 reader (it does not share the line-split assumption), and both run scripts
+refuse a day in which any record spans several lines (`require_line_framed`, on the cluster before
+anything is uploaded). Grid TSVs are read strictly: a duplicate, malformed or non-positive row fails.
 
 | Implementation | How | Files |
 |---|---|---|
@@ -180,27 +188,35 @@ its zstd codec (as in the GS-13 probe); a `.zst` file is not splittable, so one 
 Evidence: `tests/test_coverage_grid.py` runs the real scripts through
 `coverage_grid_local` (several input splits, combiners, several reducers, byte-sorted shuffle):
 hand-counted fixture, 1/4/7 splits x 1/3/5 reducers with and without combiners, two source days,
-the shipped-ZIP task layout Hadoop uses, and fail-closed config. Four deliberate bugs (no dedup,
+the shipped-ZIP task layout Hadoop uses, fail-closed config, exact decimal cell edges (40.8, 0.3,
+negatives, exponent text), a multi-line record (kept by the oracle, lost by line readers, refused by
+the framing check) and strict grid reading (duplicate keys, bad rows). Four deliberate bugs (no dedup,
 dropped source-day rule, truncation instead of floor, ignoring combined counts) each fail the
 tests. `tests/test_coverage_grid_spark.py` requires MapReduce = Spark = oracle exactly, including
 row-outcome counts. Real day: `scripts/coverage_grid_parity.py --date 2024-02-05`; cluster:
 `scripts/run_coverage_grid_hadoop.sh`.
 
-**Real-day result (2026-12-03, 2024-02-05, SHA-256 a613ea43...):** 7,822,962 rows, all keyed; the
-oracle, the Hadoop Streaming scripts (8 input splits, combiners, 4 reducers) and Spark (local[2])
-produced the same 217,710 cell-bins over 14,468 cells, with 0 missing, 0 extra and 0 count
-differences, and identical row-outcome counts (mapper counters and Spark). 1,187,123
-vessel-cell-bins; at most 351 distinct vessels in one cell-bin. Times on a laptop (latest run): oracle 61.0 s,
-local MapReduce runner 81.5 s, Spark 112.5 s. Spark used 2 local cores: with every core, macOS ran
+**Real-day result (2026-12-05, 2024-02-05, SHA-256 a613ea43..., after the PR #32 review fixes):**
+the day is line-framed (7,822,963 physical lines = 7,822,963 CSV records, 0 multi-line); 7,822,962
+rows, all keyed; the oracle, the Hadoop Streaming scripts (8 input splits, combiners, 4 reducers),
+Spark (local[2]) and the YARN run below produced the same 217,707 cell-bins over 14,468 cells, with
+0 missing, 0 extra and 0 count differences, and identical row-outcome counts. 1,187,137
+vessel-cell-bins; at most 351 distinct vessels in one cell-bin. Times on a laptop: oracle 59.4 s,
+local MapReduce runner 80.0 s, Spark 67.7 s. Spark used 2 local cores: with every core, macOS ran
 out of JVM-to-Python socket buffers on a full day. Record: [coverage_grid_parity.json](coverage_grid_parity.json).
 
-**Cluster result (2026-12-04 UTC, NYU Dataproc, Hadoop 3.3.6 streaming):** the day was downloaded on
-the master, SHA-256-checked locally and after upload to a new HDFS root, and processed by
-`application_1788279331828_13948` (job 1: one map task, since .zst is not splittable; 7,822,963
-input records; combiner 7,822,962 -> 1,473,399 records; 1,187,123 reduce groups and output records)
-and `application_1788279331828_13949` (job 2: 6 map tasks, 217,710 reduce groups), both SUCCEEDED.
-The fetched grid (SHA-256 f946c3e3..., matched after copy) is identical to the oracle, the local
-MapReduce run and Spark: 217,710 cell-bins, 0 missing, 0 extra, 0 count differences.
+**Cluster result (2026-12-05 UTC, NYU Dataproc, Hadoop 3.3.6 streaming):** the day was downloaded on
+the master, SHA-256-checked locally, framing-checked with the GS-05 reader, uploaded to a new HDFS
+root and checked again after read-back, then processed by `application_1788279331828_14150` (job 1:
+one map task, since .zst is not splittable; 7,822,963 input records; combiner 7,822,962 -> 1,473,411
+records; 1,187,137 reduce groups and output records) and `application_1788279331828_14154` (job 2:
+6 map tasks, 217,707 reduce groups), both completed successfully. The fetched grid (SHA-256
+50296c49..., matched after copy) is identical cell for cell to the oracle, the local MapReduce run
+and Spark. These IDs and counts are as recorded by the run script; the raw day and the HDFS output
+remain under the author's NYU account, not in the repository.
+
+Earlier runs, kept in the record: `_13948`/`_13949` (2026-12-04) matched the oracle under the old
+binary-float cell rule (217,710 cell-bins) and is superseded by the exact-decimal cells.
 
 The first cluster run was wrong and is kept as evidence (`_13940`/`_13941`): Hadoop Streaming
 re-splits COMBINER output into key and value with `stream.num.reduce.output.key.fields`, default 1,

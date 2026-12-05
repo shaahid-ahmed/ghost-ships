@@ -5,7 +5,8 @@
     python3 scripts/coverage_grid_parity.py --date 2024-02-05 --hadoop-output grid_hadoop.tsv
 
 Re-verifies the day's file (size, SHA-256, full decode) against the ingest manifest, decodes it
-once, then runs: the oracle (one process), the Hadoop Streaming scripts through the local
+once, refuses a day whose CSV records span several lines (Hadoop/Spark read lines), then runs:
+the oracle (logical CSV records, GS-05 reader), the Hadoop Streaming scripts through the local
 runner (several splits, combiners, several reducers) and Spark local mode (needs
 requirements-dev.lock and Java 11/17). With --hadoop-output it also checks a grid produced by
 the real cluster run (scripts/run_coverage_grid_hadoop.sh). The full grid goes to the
@@ -32,11 +33,9 @@ from ghost_ships.ingest import download as dl  # noqa: E402
 
 
 def read_tsv(path) -> dict:
-    grid = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        a, b, c, n = line.split("\t")
-        grid[(int(a), int(b), int(c))] = int(n)
-    return grid
+    """Strict: a duplicate, malformed or non-positive row fails instead of being collapsed."""
+    with open(path) as fh:
+        return g.read_grid(fh)
 
 
 def diff(a: dict, b: dict) -> dict:
@@ -77,10 +76,12 @@ def main(argv=None) -> int:
         with open(plain, "wb") as fh:
             subprocess.run(["zstd", "-q", "-d", "-c", "--", str(raw / dl.file_name(args.date))], stdout=fh, check=True)
         report["seconds"]["decode"] = round(time.time() - t, 1)
+        with open(plain, encoding="utf-8", errors="strict", newline="") as fh:
+            report["line_framing"] = g.require_line_framed(fh, plain.name)  # MapReduce/Spark read lines
 
         t = time.time()
-        with open(plain, encoding="utf-8", errors="replace", newline="") as fh:
-            want, outcomes = g.oracle([(plain.name, fh)], cell, bins)
+        with open(plain, encoding="utf-8", errors="strict", newline="") as fh:
+            want, outcomes = g.oracle([(plain.name, fh)], cell, bins)  # logical CSV records
         report["seconds"]["oracle"] = round(time.time() - t, 1)
         print(f"oracle: {len(want):,} cell-bins", flush=True)
 

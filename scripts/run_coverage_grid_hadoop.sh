@@ -55,6 +55,14 @@ if hdfs dfs -test -e "$ROOT"; then die "$ROOT already exists; use a new unique r
 echo "verifying $NAME locally..."
 [ "$(sha256sum "$SOURCE" | cut -d' ' -f1)" = "$SHA" ] || die "local SHA-256 differs from --sha256"
 zstd -q -t "$SOURCE" || die "zstd integrity test failed"
+echo "checking CSV line framing with the GS-05 reader (Hadoop splits on newlines)..."
+zstd -q -d -c "$SOURCE" | python3 -c 'import io, json, sys
+sys.path.insert(0, "ghost_ships.zip")
+from ghost_ships.detectors import coverage_grid as g
+text = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="strict", newline="")
+print(json.dumps(g.require_line_framed(text, sys.argv[1])))' "$NAME" > framing.json \
+  || die "source day is not line-framed or not valid CSV; grid not computed"
+cat framing.json
 hdfs dfs -mkdir -p "$ROOT/raw"
 hdfs dfs -put "$SOURCE" "$ROOT/raw/$NAME"
 [ "$(hdfs dfs -cat "$ROOT/raw/$NAME" | sha256sum | cut -d' ' -f1)" = "$SHA" ] || die "HDFS read-back SHA-256 differs"
@@ -86,13 +94,15 @@ def counters(log):
     return {k: int(v) for k, v in re.findall(r"^\s+(keyed|header|csv_error|wrong_field_count|unusable_receipt|"
                                              r"outside_source_date|no_valid_position|distinct_cell_bin_vessels)=(\d+)",
                                              text, re.M)}
-grid = [l.split("\t") for l in open("grid.tsv").read().splitlines()]
+sys.path.insert(0, "ghost_ships.zip")
+from ghost_ships.detectors import coverage_grid as g
+grid = g.read_grid(open("grid.tsv"))  # strict: duplicate/malformed/non-positive rows fail
 ev = {"scope": "GS-06 coverage grid, Hadoop Streaming on YARN, one source day",
       "hdfs_root": root, "source": {"file": name, "sha256": sha, "checks": ["local sha256", "zstd -t", "HDFS read-back sha256"]},
       "params": {"cell_deg": float(cell), "bin_minutes": int(bins), "reducers": int(reducers)}, "streaming_jar": jar,
       "job1_application": app("job1.log"), "job2_application": app("job2.log"),
       "job1_counters": counters("job1.log"), "cell_bins": len(grid),
-      "vessel_cell_bins": sum(int(r[3]) for r in grid),
+      "vessel_cell_bins": sum(grid.values()), "line_framing": json.load(open("framing.json")),
       "grid_tsv_sha256": hashlib.sha256(open("grid.tsv", "rb").read()).hexdigest()}
 json.dump(ev, open("coverage-grid-evidence.json", "w"), indent=2, sort_keys=True)
 print(json.dumps(ev, indent=2, sort_keys=True))

@@ -49,6 +49,21 @@ FIXTURE = [
     row(lat="4O.5", mmsi="367000008"),               # malformed latitude
     "367000009,2024-02-05 10:00:00,-73.9,40.5",      # wrong field count
 ]
+# Values exactly on 0.1-degree edges (binary floats put 40.8 in 407, 0.3 in 2), negatives, exponent text.
+BOUNDARY = [
+    ",".join(HEADER),
+    row(mmsi="367100001", lat="40.8", lon="-74.0"),
+    row(mmsi="367100002", lat="40.80000", lon="-74.00000"),
+    row(mmsi="367100003", lat="4.08E1", lon="-7.4E1"),
+    row(mmsi="367100004", lat="40.79999", lon="-74.05"),
+    row(mmsi="367100005", lat="0.3", lon="-0.05"),
+    row(mmsi="367100006", lat="-0.0", lon="-0.1"),
+]
+BOUNDARY_CELLS = {(408, -740): 3, (407, -741): 1, (3, -1): 1, (0, -1): 1}
+
+# GS-05's reader accepts a quoted field containing a newline; line readers split it in two.
+MULTILINE_TEXT = ",".join(HEADER) + "\n" + row(mmsi="367200001", name="A\nB").replace("A\nB", '"A\nB"') + "\n" + row(mmsi="367200002") + "\n"
+
 EXPECTED_OUTCOMES = {"keyed": 8, "header": 1, "csv_error": 0, "wrong_field_count": 1,
                      "unusable_receipt": 2, "outside_source_date": 1, "no_valid_position": 4}
 
@@ -102,6 +117,28 @@ class TestRowRules(unittest.TestCase):
         _, nxt = g.line_key(row(ts=f"{DAY} 10:15:00"), DAY, cell, bin_s)
         self.assertEqual(nxt[2] - end[2], 1)
 
+    def test_exact_decimal_cell_boundaries(self):
+        cell, _ = g.params(CELL, BIN)
+        for text, want in (("40.8", 408), ("0.3", 3), ("40.55", 405), ("-74.05", -741), ("-74.0", -740),
+                           ("-0.05", -1), ("-0.1", -1), ("-0.0", 0), ("4.08E1", 408), ("40.79999", 407)):
+            with self.subTest(value=text):
+                self.assertEqual(g.cell_index(text, cell), want)
+        self.assertEqual(str(g.params(0.1, BIN)[0]), "0.1")
+
+    def test_boundary_rows_land_in_their_decimal_cells(self):
+        grid, outcomes = g.oracle([(f"ais-{DAY}.csv", BOUNDARY)], CELL, BIN)
+        self.assertEqual(outcomes["keyed"], 6)
+        self.assertEqual({k[:2]: v for k, v in grid.items()}, BOUNDARY_CELLS)
+
+    def test_grid_reader_rejects_duplicates_malformed_and_nonpositive_rows(self):
+        self.assertEqual(g.read_grid(["405\t-740\t9\t2\n", "405\t-741\t9\t3\n"]),
+                         {(405, -740, 9): 2, (405, -741, 9): 3})
+        for bad in (["405\t-740\t9\t2", "405\t-740\t9\t3"],   # repeated key: counts 2 then 3
+                    ["405\t-740\t9"], ["405\t-740\t9\t2\textra"], ["405\t-740\tx\t2"],
+                    ["405\t-740\t9\t0"], ["405\t-740\t9\t-1"]):
+            with self.subTest(rows=bad), self.assertRaises(ValueError):
+                g.read_grid(bad)
+
     def test_bad_parameters_and_file_names_fail_closed(self):
         for bad in ((0, 15), (float("nan"), 15), (0.1, 7), (0.1, 0)):
             with self.subTest(params=bad), self.assertRaises(ValueError):
@@ -109,6 +146,45 @@ class TestRowRules(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.source_date_of("hdfs://x/raw/notes.csv")
         self.assertEqual(g.source_date_of("hdfs://nn/user/a/raw/ais-2024-02-05.csv.zst"), DAY)
+
+
+class TestLineFraming(unittest.TestCase):
+    """MapReduce and Spark read lines; GS-05 reads CSV records. A day must be line-framed."""
+
+    def test_oracle_keeps_a_multiline_record_that_line_readers_break(self):
+        import io
+        grid, outcomes = g.oracle([(f"ais-{DAY}.csv", io.StringIO(MULTILINE_TEXT))], CELL, BIN)
+        self.assertEqual(outcomes["keyed"], 2, "both vessels are valid GS-05 records")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"ais-{DAY}.csv"
+            path.write_text(MULTILINE_TEXT)
+            mapreduce, counters = mr.run([path], CELL, BIN, splits=1, reducers=1)
+        self.assertNotEqual(mapreduce, grid, "line-based jobs lose the record, so parity would fail")
+        self.assertGreaterEqual(counters.get("wrong_field_count", 0) + counters.get("csv_error", 0), 1)
+
+    def test_multiline_day_is_refused_before_line_based_jobs(self):
+        import io
+        framing = g.line_framing(io.StringIO(MULTILINE_TEXT))
+        self.assertEqual(framing, {"physical_lines": 4, "records": 3, "multiline_records": 1})
+        with self.assertRaisesRegex(ValueError, "span several lines"):
+            g.require_line_framed(io.StringIO(MULTILINE_TEXT), "ais-x.csv")
+        ok = g.require_line_framed(io.StringIO("\n".join(FIXTURE) + "\n"))
+        self.assertEqual(ok["multiline_records"], 0)
+        self.assertEqual(ok["records"], len(FIXTURE))
+
+    def test_last_line_without_newline_is_still_counted(self):
+        import io
+        self.assertEqual(g.line_framing(io.StringIO("a,b\nc,d")),
+                         {"physical_lines": 2, "records": 2, "multiline_records": 0})
+
+    def test_cluster_script_checks_framing_before_upload_and_reads_grid_strictly(self):
+        script = (ROOT / "scripts/run_coverage_grid_hadoop.sh").read_text()
+        self.assertIn("g.require_line_framed(", script)
+        self.assertLess(script.index("g.require_line_framed("), script.index("hdfs dfs -put"))
+        self.assertIn("g.read_grid(", script)
+        parity = (ROOT / "scripts/coverage_grid_parity.py").read_text()
+        self.assertIn("g.require_line_framed(", parity)
+        self.assertIn("g.read_grid(", parity)
 
 
 class TestStreamingJobs(unittest.TestCase):
@@ -125,6 +201,12 @@ class TestStreamingJobs(unittest.TestCase):
         self.assertEqual(len(got), 4)
         self.assertEqual({k: counters.get(k, 0) for k in EXPECTED_OUTCOMES if EXPECTED_OUTCOMES[k]},
                          {k: v for k, v in EXPECTED_OUTCOMES.items() if v})
+
+    def test_boundary_rows_match_through_the_streaming_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            got, _ = mr.run([write(tmp, BOUNDARY)], CELL, BIN, splits=2, reducers=2)
+        want, _ = g.oracle([(f"ais-{DAY}.csv", BOUNDARY)], CELL, BIN)
+        self.assertEqual(got, want)
 
     def test_result_independent_of_splits_reducers_and_combiner(self):
         lines = random_day(7)

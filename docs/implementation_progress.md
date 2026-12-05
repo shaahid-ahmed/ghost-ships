@@ -135,9 +135,10 @@ count, with combiners and counters) and in Spark (`countDistinct`), sharing the 
 row rules; new `coverage_grid_cell_deg: 0.1` in config and thresholds.md. Tests run the real
 scripts under Hadoop's contract (splits, combiners, several reducers, byte-sorted shuffle, shipped
 ZIP layout) and require MapReduce = Spark = oracle exactly; deliberate bugs are caught. Real day
-2024-02-05: all 7,822,962 rows give the same 217,710 cell-bins in all three (0 differences; record in
-coverage_grid_parity.json). Run on NYU Dataproc YARN (applications _13948/_13949): the cluster grid
-is identical cell for cell. A first YARN run was wrong (combiner output re-split by Hadoop's default
+2024-02-05: all 7,822,962 rows give the same 217,707 cell-bins in all three (0 differences; record in
+coverage_grid_parity.json). Run on NYU Dataproc YARN (applications _14150/_14154): the cluster grid
+is identical cell for cell. PR #32 review fixes: exact decimal cell edges, a line-framing check
+(GS-05 multi-line CSV records would be split by Hadoop/Spark line readers), strict grid TSV reading. A first YARN run was wrong (combiner output re-split by Hadoop's default
 reduce key setting) and was caught by the parity check; kept in coverage_grid_yarn_runs.json.
 
 Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission

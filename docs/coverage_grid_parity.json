@@ -1,6 +1,6 @@
 {
   "bin_minutes": 15,
-  "cell_bins": 217710,
+  "cell_bins": 217707,
   "cell_deg": 0.1,
   "cells": 14468,
   "comparisons": {
@@ -31,6 +31,11 @@
   },
   "date": "2024-02-05",
   "identical": true,
+  "line_framing": {
+    "multiline_records": 0,
+    "physical_lines": 7822963,
+    "records": 7822963
+  },
   "max_vessels_in_a_cell_bin": 351,
   "reducers": 4,
   "rows": {
@@ -44,14 +49,14 @@
   },
   "rows_read": 7822963,
   "seconds": {
-    "decode": 1.6,
-    "mapreduce_local": 81.5,
-    "oracle": 61.0,
-    "spark_local": 112.5
+    "decode": 1.7,
+    "mapreduce_local": 80.0,
+    "oracle": 59.4,
+    "spark_local": 67.7
   },
   "source_sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
   "spark_master": "local[2]",
   "spark_version": "3.5.3",
   "splits": 8,
-  "vessel_cell_bins": 1187123
+  "vessel_cell_bins": 1187137
 }

@@ -58,6 +58,12 @@ class TestCoverageGridSparkParity(unittest.TestCase):
         self.assertEqual(spark, want)
         self.assertEqual(so, {k: v for k, v in wo.items() if v})
 
+    def test_exact_decimal_boundaries_three_way_identical(self):
+        want, mapreduce, spark, wo, so = self.three_ways([(base.DAY, base.BOUNDARY)])
+        self.assertEqual({k[:2]: v for k, v in want.items()}, base.BOUNDARY_CELLS)
+        self.assertEqual(mapreduce, want)
+        self.assertEqual(spark, want)
+
     def test_random_two_day_data_three_way_identical(self):
         days = [(base.DAY, base.random_day(11)), ("2024-02-06", base.random_day(12, day="2024-02-06"))]
         want, mapreduce, spark, wo, so = self.three_ways(days)
