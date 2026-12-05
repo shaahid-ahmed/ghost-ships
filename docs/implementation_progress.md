@@ -253,13 +253,20 @@ U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
 - `ghost_ships.ui.snapshot` / `scripts/build_ui_snapshot.py` read one finished GS-06 run
   (`events.jsonl` + `summary.json`). They fail closed unless the event count, source snapshot,
   detector version and config hash agree, `q1_pilot.summarize` reproduces the run's `in_study`
-  block, and every event's limitations equal the gap detector's own caveat exactly.
+  block, and every event is shaped exactly as the gap detector emits it (PR #33 re-review): its
+  id recomputes from the run's detector, version, config hash, source snapshot, MMSI and gap
+  start; its `evidence_refs` are exactly the detector's `heard_at:<mmsi>:<epoch>` refs for that
+  window; censored events have no `window_end` and no geometry; any geometry is exactly two
+  finite in-range numeric `[lon, lat]` endpoints; limitations equal the detector's own caveat.
 - Provenance (PR #33 review): internal consistency is not provenance. The label `PILOT_SAMPLE`
   ("real NOAA AIS") requires every link of the source chain to pass: the raw files on disk hash
   to the run's per-day `source_sha256`; the latest ingest-manifest row for each day is
   `complete`, from the NOAA source URL, with that hash; the hashes cover exactly the run's days
-  and recompute its `source_snapshot`; and the run matches the committed
-  `docs/q1_pilot_summary.json`. Otherwise the snapshot is `UNVERIFIED_RUN` with the failing
+  and recompute its `source_snapshot`; and the run matches the expected pilot summary, which
+  must be the committed trust anchor `docs/q1_pilot_summary.json` itself (check
+  `trusted_summary`). Synthetic bytes cannot reproduce its per-day SHA-256 values, and a
+  caller-supplied `--expected-summary` (even an identical copy) yields `UNVERIFIED_RUN`. Local
+  edits to the committed anchor would show in `git status`. Otherwise the snapshot is `UNVERIFIED_RUN` with the failing
   checks listed, and the page keeps a red banner. This is a local hash chain, not proof that
   the remote publisher is authentic. Every event gets the summary's disposition. Only evaluation-day events
   load; baseline-day events are counted in the manifest, not loaded.
@@ -271,21 +278,26 @@ U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
   (no line through a gap), a gap-start time brush, detector/coverage/status/disposition filters
   and row↔map linking (explicit `aria-selected`/`aria-pressed` true/false). Every evidence
   panel shows a fixed "Candidate for human review only" disclaimer that no data can change. It
-  counts drawn markers against the manifest and turns the banner red on a mismatch. Without a
+  escapes every snapshot value it inserts as HTML (coordinates included), so a hand-edited
+  snapshot renders as text, not markup. It counts drawn markers against the manifest and turns the banner red on a mismatch. Without a
   snapshot it shows "NO SNAPSHOT LOADED" and no data. `make ui` binds to `127.0.0.1`.
 
-Measured on 2026-12-04 (verified source chain: all five provenance checks pass): the five source days re-downloaded with SHA-256 matching
+Measured on 2026-12-04, rebuilt 2026-12-05 (verified source chain: all six provenance checks pass,
+and all 2,640 run events pass the per-event checks; an identical copy of the committed summary at
+another path is labelled `UNVERIFIED_RUN`): the five source days re-downloaded with SHA-256 matching
 `docs/q1_pilot_summary.json`. A fresh `scripts/q1_pilot_run.py` reproduced the committed summary
 exactly (source snapshot, 2,640 events, in-study block). The snapshot holds 217 evaluation-day
 events: 94 in study, 25 with an endpoint outside the core, 98 censored. 119 markers; the 2,127
 baseline-day and 296 other-day censored events are counted, not loaded. Headless Chrome
 rendered "markers drawn: 119 = manifest 119".
 
-Tests: 49 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Three
+Tests: 59 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Four
 headless-Chrome tests (skipped when no Chrome/Chromium is installed) check row↔marker selection
 by click, Enter and Space, the selected-row styling, the disclaimer, and the red/normal banner
-for unverified/verified snapshots. Each of 14 builder mutations, then each of 14 mutations of
-the review fixes, made the suite fail.
+for unverified/verified snapshots, and that injected markup in a hand-edited snapshot renders
+as text. Each of 14 builder mutations, 14 mutations of the first review fixes and 14 of the
+re-review fixes made the suite fail (two further mutants were equivalent: a redundant
+`isfinite` was removed; escaping inside the "counts match" branch cannot change output).
 
 Still open for U1:
 - One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.

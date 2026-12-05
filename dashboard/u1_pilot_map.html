@@ -206,8 +206,8 @@ function checkMarkers(){
   const expected = doc.manifest.markers;
   const ok = drawn === expected;
   $('markers-check').innerHTML = ok
-    ? `markers drawn: ${drawn} = manifest ${expected}`
-    : `<span class="bad">markers drawn: ${drawn} ≠ manifest ${expected} — do not trust this view</span>`;
+    ? `markers drawn: ${esc(drawn)} = manifest ${esc(expected)}`
+    : `<span class="bad">markers drawn: ${esc(drawn)} ≠ manifest ${esc(expected)} — do not trust this view</span>`;
   if (!ok) { $('provenance-banner').classList.add('error');
              $('provenance-banner').textContent += ' MARKER COUNT MISMATCH WITH MANIFEST.'; }
 }
@@ -261,7 +261,7 @@ function detail(e){
   const rows = Object.entries(e.evidence).map(([k,v]) =>
     `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? (v.join(', ') || '—') : v)}</dd>`).join('');
   const geo = e.geometry
-    ? e.geometry.coordinates.map(([lon, lat], i) => `${i === 0 ? 'before gap' : 'after gap'}: ${lat}, ${lon} (lat, lon)`).join('<br>')
+    ? e.geometry.coordinates.map(([lon, lat], i) => `${i === 0 ? 'before gap' : 'after gap'}: ${esc(lat)}, ${esc(lon)} (lat, lon)`).join('<br>')
     : 'no mappable position — reason in limits';
   $('detail').innerHTML = `
     <dl><dt>id</dt><dd><code>${esc(keyOf(e) || '—')}</code></dd>
@@ -269,7 +269,7 @@ function detail(e){
         <dt>participants</dt><dd><code>${esc(e.participants.join(', '))}</code></dd>
         <dt>window</dt><dd>${esc(e.window_start)} → ${esc(e.window_end || 'open / right-censored')}</dd>
         <dt>disposition</dt><dd>${esc(e.disposition)}</dd>
-        <dt>endpoints</dt><dd>${e.geometry ? geo : esc(geo)}</dd>
+        <dt>endpoints</dt><dd>${e.geometry ? geo /* every value escaped above */ : esc(geo)}</dd>
         <dt>triage score</dt><dd>${e.triage_score === null ? 'unknown (not scored)' : esc(e.triage_score)}</dd></dl>
     <p class="disclaimer">Candidate for human review only — not a finding about any vessel.</p>
     <div class="limits"><strong>Limits:</strong> ${esc(e.limitations)}</div>

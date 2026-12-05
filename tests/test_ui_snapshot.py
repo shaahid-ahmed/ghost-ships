@@ -2,6 +2,7 @@
 
 Synthetic run directories only; no network, no raw AIS.
 """
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -10,6 +11,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,9 +27,16 @@ SNAPSHOT = "c" * 64
 BASELINE = ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29"]
 
 
+def _epoch(day, hour):
+    return int(datetime.strptime(f"{day}T{hour:02d}", "%Y-%m-%dT%H").replace(tzinfo=timezone.utc).timestamp())
+
+
 def event(n, *, day=EVAL, status="final", coverage="supported", pts=((40.5, -74.0), (40.6, -74.1)),
           reasons=(), hour=1, snapshot=SNAPSHOT):
-    ident = hashlib.sha256(str(n).encode()).hexdigest()[:32]
+    # Identity and evidence refs exactly as coverage_gaps._event derives them.
+    mmsi, t0, t1 = f"36700{n:04d}", _epoch(day, hour), _epoch(day, hour + 2)
+    ident = hashlib.sha256(json.dumps(["gaps", "gs06-oracle-0.2", "00172a02a29e41bf", snapshot,
+                                       [mmsi], t0]).encode()).hexdigest()[:32]
     geometry = None if pts is None else {"type": "MultiPoint",
                                          "coordinates": [[lon, lat] for lat, lon in pts]}
     return {
@@ -35,11 +44,11 @@ def event(n, *, day=EVAL, status="final", coverage="supported", pts=((40.5, -74.
         "alert_id": None if status == "final" else ident,
         "schema_version": "0.1.0", "detector": "gaps", "detector_version": "gs06-oracle-0.2",
         "config_hash": "00172a02a29e41bf", "source_snapshot": snapshot, "run_id": None,
-        "participants": [f"36700{n:04d}"],
+        "participants": [mmsi],
         "window_start": f"{day}T{hour:02d}:00:00Z",
         "window_end": None if status == "censored" else f"{day}T{hour + 2:02d}:00:00Z",
         "event_date": day, "geometry": geometry, "status": status, "coverage_status": coverage,
-        "evidence_refs": [f"heard_at:36700{n:04d}:0"],
+        "evidence_refs": [f"heard_at:{mmsi}:{t0}"] + ([] if status == "censored" else [f"heard_at:{mmsi}:{t1}"]),
         "evidence": {"duration_minutes": 120.0, "endpoint_separation_km": 0.05,
                      "reasons": list(reasons)},
         "triage_score": None,
@@ -330,6 +339,10 @@ class TestProvenance(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.w = verified_world(self.tmp.name)
+        # The synthetic chain plays the committed docs/q1_pilot_summary.json only through this patch.
+        patcher = mock.patch.object(snap, "TRUSTED_SUMMARY", self.w["expected_summary"])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def build(self, **over):
         kw = {k: self.w[k] for k in ("source_manifest", "raw_dir", "expected_summary")}
@@ -420,6 +433,95 @@ class TestProvenance(unittest.TestCase):
             p.write_text(json.dumps(dict(exp, **{key: val})))
             with self.subTest(key=key):
                 self.assert_unverified(self.build(expected_summary=p), "expected_pilot")
+
+
+    def test_overridden_expected_summary_is_never_verified(self):
+        # PR #33 re-review: a caller-supplied chain that is internally consistent everywhere
+        # (bytes, manifest, hashes, an identical expected summary at another path) is not real data.
+        copy = Path(self.tmp.name) / "my_expected.json"
+        copy.write_text(self.w["expected_summary"].read_text())
+        doc = self.build(expected_summary=copy)
+        self.assert_unverified(doc, "trusted_summary")
+        self.assertEqual(doc["manifest"]["provenance"]["checks"]["expected_pilot"], "pass")
+
+    def test_trusted_summary_defaults_to_the_committed_pilot(self):
+        mock.patch.stopall()
+        self.assertEqual(snap.TRUSTED_SUMMARY, ROOT / "docs/q1_pilot_summary.json")
+        committed = json.loads(snap.TRUSTED_SUMMARY.read_text())
+        self.assertEqual(len(committed["input"]["source_sha256"]), 5)
+
+    def test_synthetic_chain_fails_against_the_committed_pilot(self):
+        mock.patch.stopall()
+        doc = self.build(expected_summary=ROOT / "docs/q1_pilot_summary.json")
+        self.assert_unverified(doc, "expected_pilot")
+        self.assertEqual(doc["manifest"]["provenance"]["checks"]["trusted_summary"], "pass")
+
+
+class TestEventProvenance(unittest.TestCase):
+    """PR #33 re-review: every event's identity, refs and geometry are bound to what the detector emits."""
+
+    def build(self, events):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return snap.build_snapshot(write_run(tmp.name, events), max_events=500)
+
+    def assert_rejected(self, mutate, pattern, i=0):
+        # A valid run whose events.jsonl is then edited, as a tampered run directory would be.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        evs = standard_events()
+        run = write_run(tmp.name, evs)
+        mutate(evs[i])
+        (run / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in evs))
+        with self.assertRaisesRegex(ValueError, pattern):
+            snap.build_snapshot(run, max_events=500)
+
+    def test_fixture_matches_detector_output(self):
+        e = cg._event("367000001", (_epoch(EVAL, 1), (40.5, -74.0)), (_epoch(EVAL, 3), (40.6, -74.1)),
+                      {}, "00172a02a29e41bf", SNAPSHOT, "final", "supported", {})
+        f = event(1, hour=1)
+        for k in ("event_id", "alert_id", "participants", "evidence_refs", "window_start",
+                  "window_end", "event_date", "geometry", "limitations"):
+            self.assertEqual(f[k], e[k], k)
+        snap._check_event(e)  # the detector's own output passes the snapshot checks
+
+    def test_forged_or_altered_evidence_refs(self):
+        for refs in (["forged-source-reference"], [], lambda r: r[:1], lambda r: r + r[-1:],
+                     lambda r: [r[0].replace(":367", ":999"), r[1]],
+                     lambda r: [r[0], r[1][:-1] + "9"]):
+            with self.subTest(refs=refs):
+                self.assert_rejected(lambda e: e.update(evidence_refs=refs(e["evidence_refs"])
+                                     if callable(refs) else refs), "evidence_refs")
+
+    def test_event_id_must_derive_from_run_inputs(self):
+        self.assert_rejected(lambda e: e.update(event_id="0" * 32), "event id")
+        self.assert_rejected(lambda e: e.update(alert_id=e["event_id"], event_id=None), "event id")
+
+    def test_censored_event_cannot_carry_geometry(self):
+        # The pilot summarizer ignores censored geometry, so the snapshot must reject it.
+        bad = {"type": "MultiPoint", "coordinates": [["<b>BENIGN-MARKUP</b>", 1]]}
+        self.assertEqual(standard_events()[5]["status"], "censored")
+        self.assert_rejected(lambda e: e.update(geometry=bad, limitations=cg.LIMITS), "geometry", i=5)
+        good = {"type": "MultiPoint", "coordinates": [[-74.0, 40.5], [-74.1, 40.6]]}
+        self.assert_rejected(lambda e: e.update(geometry=good, limitations=cg.LIMITS), "censored", i=5)
+
+    def test_geometry_schema(self):
+        for geom in ({"type": "Point", "coordinates": [-74.0, 40.5]},
+                     {"type": "MultiPoint", "coordinates": [[-74.0, 40.5]]},
+                     {"type": "MultiPoint", "coordinates": [["-74.0", 40.5], [-74.1, 40.6]]},
+                     {"type": "MultiPoint", "coordinates": [[True, 40.5], [-74.1, 40.6]]},
+                     {"type": "MultiPoint", "coordinates": [[float("nan"), 40.5], [-74.1, 40.6]]},
+                     {"type": "MultiPoint", "coordinates": [[-74.0, 95.0], [-74.1, 40.6]]},
+                     {"type": "MultiPoint", "coordinates": [[-74.0, 40.5, 0], [-74.1, 40.6]]},
+                     {"type": "MultiPoint", "coordinates": [[-74.0, 40.5], [-74.1, 40.6]], "x": "<i>"}):
+            with self.subTest(geom=geom):
+                self.assert_rejected(lambda e: e.update(geometry=geom), "geometry")
+
+    def test_window_and_status_consistency(self):
+        self.assert_rejected(lambda e: e.update(window_start="2024-02-05 01:00"), "window")
+        self.assert_rejected(lambda e: e.update(event_date="2024-02-04"), "event_date")
+        self.assert_rejected(lambda e: e.update(window_end="2024-02-05T03:00:00Z"), "window", i=5)
+        self.assert_rejected(lambda e: e.update(participants=["<b>1</b>"]), "participants")
 
 
 class TestLimitations(unittest.TestCase):

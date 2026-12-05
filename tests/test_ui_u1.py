@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "dashboard/u1_pilot_map.html"
@@ -88,7 +89,9 @@ class TestBuildCli(unittest.TestCase):
             self.assertIn("markers", r.stdout)
             self.assertIn("UNVERIFIED", r.stdout)
 
-    def test_verified_chain_through_cli(self):
+    def test_caller_supplied_chain_is_not_real_data_through_cli(self):
+        # PR #33 re-review reproduction: synthetic bytes + a local complete manifest + matching
+        # hashes + an overridden --expected-summary must not be labelled real NOAA AIS.
         with tempfile.TemporaryDirectory() as d:
             w = verified_world(d)
             out = Path(d) / "snap.json"
@@ -96,7 +99,10 @@ class TestBuildCli(unittest.TestCase):
                              "--source-manifest", str(w["source_manifest"]), "--raw-dir", str(w["raw_dir"]),
                              "--expected-summary", str(w["expected_summary"]))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(json.loads(out.read_text())["data_provenance"], "PILOT_SAMPLE")
+            doc = json.loads(out.read_text())
+            self.assertEqual(doc["data_provenance"], "UNVERIFIED_RUN")
+            self.assertTrue(doc["manifest"]["provenance"]["checks"]["trusted_summary"].startswith("fail"))
+            self.assertIn("trusted_summary", r.stdout)
 
     def test_fails_nonzero_without_a_run(self):
         with tempfile.TemporaryDirectory() as d:
@@ -170,6 +176,12 @@ SELFTEST = r"""
     out.detail_has_disclaimer = document.getElementById('detail').textContent.includes('not a finding about any vessel');
     out.banner_red = document.getElementById('provenance-banner').classList.contains('error');
     out.banner_text = document.getElementById('provenance-banner').textContent;
+    const injected = all.find(e => JSON.stringify(e.geometry || '').includes('MARKUP'));
+    if (injected) {
+      rows().find(r => r.dataset.key === keyOf(injected)).dispatchEvent(new MouseEvent('click', {bubbles:true}));
+      out.inject_nodes = document.querySelectorAll('#detail b, #markers-check b').length;
+      out.inject_text = document.getElementById('detail').textContent.includes('<b>BENIGN-MARKUP</b>');
+    }
     const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
   }
@@ -183,7 +195,7 @@ SELFTEST = r"""
 class TestBrowserLinking(unittest.TestCase):
     """PR #33 review: row<->marker selection in a real browser, including keyboard activation."""
 
-    def render(self, verified):
+    def render(self, verified, tamper=None):
         import functools
         import http.server
         import threading
@@ -195,10 +207,13 @@ class TestBrowserLinking(unittest.TestCase):
             (site / "u1_pilot_map.html").write_text(page)
             if verified:
                 w = verified_world(Path(d) / "world")
-                doc = snap.build_snapshot(w["run"], max_events=500, source_manifest=w["source_manifest"],
-                                          raw_dir=w["raw_dir"], expected_summary=w["expected_summary"])
+                with mock.patch.object(snap, "TRUSTED_SUMMARY", w["expected_summary"]):
+                    doc = snap.build_snapshot(w["run"], max_events=500, source_manifest=w["source_manifest"],
+                                              raw_dir=w["raw_dir"], expected_summary=w["expected_summary"])
             else:
                 doc = snap.build_snapshot(write_run(Path(d) / "runs", standard_events()), max_events=500)
+            if tamper:
+                tamper(doc)  # a hand-edited snapshot file, past the builder's checks
             snap.write_snapshot(doc, site / "data/u1_snapshot.json")
             handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
             handler.log_message = lambda *a: None
@@ -234,3 +249,13 @@ class TestBrowserLinking(unittest.TestCase):
         self.assertEqual((out["key_marker"], out["key_old_marker"]), ("true", "false"))
         self.assertEqual(out["space_row"], [out["click_key"]])
         self.assertTrue(out["detail_has_disclaimer"])
+
+    def test_snapshot_values_render_as_text_not_markup(self):
+        # PR #33 re-review: the builder rejects this, but the page is the output-escaping boundary.
+        def tamper(doc):
+            e = next(e for e in doc["events"] if e["status"] == "censored")
+            e["geometry"] = {"type": "MultiPoint", "coordinates": [["<b>BENIGN-MARKUP</b>", "<b>BENIGN-MARKUP</b>"]]}
+            doc["manifest"]["markers"] = "<b>BENIGN-MARKUP</b>"
+        out = self.render(verified=False, tamper=tamper)
+        self.assertEqual(out["inject_nodes"], 0)
+        self.assertTrue(out["inject_text"])

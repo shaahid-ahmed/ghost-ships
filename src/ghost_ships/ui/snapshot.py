@@ -9,14 +9,22 @@ with vessel identifiers) and ``summary.json``. The snapshot carries:
   marker count the page must draw;
 * optionally, Natural Earth coastline polylines clipped to the pilot view (display context only).
 
-It fails closed when the run does not reconcile with its own summary, or when an event's
-limitations differ from the gap detector's own caveat. Internal consistency is not provenance:
-the snapshot is labelled ``PILOT_SAMPLE`` (real NOAA AIS) only when the whole source chain
-verifies (raw file bytes -> latest ``complete`` ingest-manifest row from the NOAA source ->
-the run's per-day source hashes -> its recomputed source snapshot -> the committed expected
-pilot summary). Anything else is labelled ``UNVERIFIED_RUN`` with the failing checks listed.
-This is a local hash chain: it shows the run used the bytes the ingest step downloaded and
-validated, not that the remote publisher is authentic.
+It fails closed when the run does not reconcile with its own summary, or when any event is not
+shaped exactly as the gap detector emits it: its id must recompute from the run's detector,
+config hash, source snapshot, MMSI and gap start; its evidence refs must be the detector's
+``heard_at`` refs for that MMSI and window; its geometry must be absent (censored or no single
+location) or two finite lon/lat endpoints; its limitations must be the detector's own caveat.
+
+Internal consistency is not provenance. The snapshot is labelled ``PILOT_SAMPLE`` (real NOAA AIS)
+only when the whole source chain verifies (raw file bytes -> latest ``complete`` ingest-manifest
+row from the NOAA source -> the run's per-day source hashes -> its recomputed source snapshot ->
+the expected pilot summary) **and** that expected summary is the committed trust anchor
+``docs/q1_pilot_summary.json``, whose per-day SHA-256 values synthetic bytes cannot reproduce.
+A caller-supplied expected summary can still be compared, but the result is ``UNVERIFIED_RUN``.
+Anything else is labelled ``UNVERIFIED_RUN`` with the failing checks listed. This is a local hash
+chain: it shows the run used the bytes the ingest step downloaded and validated against the
+committed pilot, not that the remote publisher is authentic; local edits to the committed anchor
+show up in ``git status``.
 
 The output contains MMSIs, so it must stay in a git-ignored location. Nothing here scores or
 interprets an event.
@@ -24,11 +32,13 @@ interprets an event.
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import zipfile
@@ -37,6 +47,8 @@ from ghost_ships.detectors import coverage_gaps as cg
 from ghost_ships.detectors import q1_pilot as q1
 
 VERIFIED, UNVERIFIED = "PILOT_SAMPLE", "UNVERIFIED_RUN"
+# Trust anchor for the real-data label: the committed, reviewed pilot summary.
+TRUSTED_SUMMARY = Path(__file__).resolve().parents[3] / "docs/q1_pilot_summary.json"
 NOAA_PREFIX = "https://noaaocm.blob.core.windows.net/ais/"
 # Appended by coverage_gaps._event when an event has no geometry (drift is tested).
 NO_LOCATION_SUFFIX = (" No single location: an endpoint position is missing or contradictory, "
@@ -156,7 +168,7 @@ def verify_provenance(summary: dict, *, source_manifest=None, raw_dir=None,
                       expected_summary=None) -> dict:
     """Check each link of the source chain; every check is ``pass``, ``fail: ...`` or ``not checked``."""
     checks = dict.fromkeys(("source_hashes", "source_snapshot", "ingest_manifest", "raw_files",
-                            "expected_pilot"), "not checked")
+                            "expected_pilot", "trusted_summary"), "not checked")
     scope = summary["scope"]
     days = sorted(scope["baseline_dates"] + [scope["eval_date"]])
     hashes = (summary.get("input") or {}).get("source_sha256")
@@ -210,18 +222,77 @@ def verify_provenance(summary: dict, *, source_manifest=None, raw_dir=None,
                 if (exp.get("scope") or {}).get(k) != scope.get(k):
                     diff.append(f"scope.{k}")
             checks["expected_pilot"] = f"fail: differs from expected pilot in {diff}" if diff else "pass"
+        trusted = Path(TRUSTED_SUMMARY)
+        checks["trusted_summary"] = (
+            "pass" if trusted.is_file() and path.resolve() == trusted.resolve()
+            else f"fail: expected pilot is not the committed trust anchor {trusted.name}")
 
     return {"verified": all(v == "pass" for v in checks.values()), "checks": checks,
             "source_sha256": hashes}
 
 
-def _check_limitations(e: dict) -> None:
+_TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+
+
+def _epoch(ts, what: str) -> int:
+    if not isinstance(ts, str) or not _TS.fullmatch(ts):
+        raise ValueError(f"{what} {ts!r} is not a UTC timestamp like 2024-02-05T01:00:00Z")
+    return int(datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+
+
+def _coord(v, lo, hi) -> bool:
+    return type(v) in (int, float) and lo <= v <= hi  # the range test also rejects NaN and inf
+
+
+def _check_geometry(g, status: str) -> None:
+    """None, or exactly the detector's two-endpoint MultiPoint of finite lon/lat numbers."""
+    if g is None:
+        return
+    if status != "final":
+        raise ValueError(f"{status} event carries geometry; only closed (final) gaps have endpoints")
+    ok = (isinstance(g, dict) and set(g) == {"type", "coordinates"} and g["type"] == "MultiPoint"
+          and isinstance(g["coordinates"], list) and len(g["coordinates"]) == 2
+          and all(isinstance(c, list) and len(c) == 2 and _coord(c[0], -180, 180) and _coord(c[1], -90, 90)
+                  for c in g["coordinates"]))
+    if not ok:
+        raise ValueError("event geometry must be a MultiPoint of two finite [lon, lat] endpoints")
+
+
+def _check_event(e: dict) -> None:
+    """Fail unless ``e`` is shaped exactly as ``coverage_gaps._event`` emits it."""
+    ref = e.get("event_id") or e.get("alert_id")
     if e.get("detector") != cg.DETECTOR:
         raise ValueError(f"only {cg.DETECTOR!r} detector events are supported, got {e.get('detector')!r}")
+    status = e.get("status")
+    if status not in ("final", "censored"):
+        raise ValueError(f"unexpected event status {status!r}")
+    parts = e.get("participants")
+    if not (isinstance(parts, list) and len(parts) == 1 and isinstance(parts[0], str) and parts[0].isdigit()):
+        raise ValueError(f"participants must be one numeric MMSI (event {ref})")
+    mmsi = parts[0]
+    t0 = _epoch(e.get("window_start"), "window_start")
+    if status == "censored":
+        if e.get("window_end") is not None:
+            raise ValueError(f"censored event has a window_end (event {ref})")
+        t1 = None
+    else:
+        t1 = _epoch(e.get("window_end"), "window_end")
+        if t1 <= t0:
+            raise ValueError(f"window_end is not after window_start (event {ref})")
+    if e.get("event_date") != e["window_start"][:10]:
+        raise ValueError(f"event_date does not match window_start (event {ref})")
+    ident = hashlib.sha256(json.dumps([e["detector"], e.get("detector_version"), e.get("config_hash"),
+                                       e.get("source_snapshot"), [mmsi], t0]).encode()).hexdigest()[:32]
+    want = (ident, None) if status == "final" else (None, ident)
+    if (e.get("event_id"), e.get("alert_id")) != want:
+        raise ValueError(f"event id does not recompute from the run's inputs (event {ref})")
+    refs = [f"heard_at:{mmsi}:{t0}"] + ([f"heard_at:{mmsi}:{t1}"] if t1 is not None else [])
+    if e.get("evidence_refs") != refs:
+        raise ValueError(f"evidence_refs are not the detector's refs for this vessel and window (event {ref})")
+    _check_geometry(e.get("geometry"), status)
     expected = cg.LIMITS if e["geometry"] is not None else cg.LIMITS + NO_LOCATION_SUFFIX
     if e.get("limitations") != expected:
-        raise ValueError("event limitations differ from the gap detector's caveat "
-                         f"(event {e.get('event_id') or e.get('alert_id')})")
+        raise ValueError(f"event limitations differ from the gap detector's caveat (event {ref})")
 
 
 def build_snapshot(run_dir, *, max_events, coastline=None, source_manifest=None, raw_dir=None,
@@ -239,7 +310,7 @@ def build_snapshot(run_dir, *, max_events, coastline=None, source_manifest=None,
         if bad:
             raise ValueError(f"{key} differs from the run summary: {sorted(bad)}")
     for e in events:
-        _check_limitations(e)
+        _check_event(e)
 
     scope = summary["scope"]
     reg, eval_day = scope["region"], scope["eval_date"]
