@@ -252,8 +252,16 @@ U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
 
 - `ghost_ships.ui.snapshot` / `scripts/build_ui_snapshot.py` read one finished GS-06 run
   (`events.jsonl` + `summary.json`). They fail closed unless the event count, source snapshot,
-  detector version, config hash and limitations agree, and `q1_pilot.summarize` reproduces the
-  run's `in_study` block. Every event gets the summary's disposition. Only evaluation-day events
+  detector version and config hash agree, `q1_pilot.summarize` reproduces the run's `in_study`
+  block, and every event's limitations equal the gap detector's own caveat exactly.
+- Provenance (PR #33 review): internal consistency is not provenance. The label `PILOT_SAMPLE`
+  ("real NOAA AIS") requires every link of the source chain to pass: the raw files on disk hash
+  to the run's per-day `source_sha256`; the latest ingest-manifest row for each day is
+  `complete`, from the NOAA source URL, with that hash; the hashes cover exactly the run's days
+  and recompute its `source_snapshot`; and the run matches the committed
+  `docs/q1_pilot_summary.json`. Otherwise the snapshot is `UNVERIFIED_RUN` with the failing
+  checks listed, and the page keeps a red banner. This is a local hash chain, not proof that
+  the remote publisher is authentic. Every event gets the summary's disposition. Only evaluation-day events
   load; baseline-day events are counted in the manifest, not loaded.
 - The manifest binds `events.jsonl` and `summary.json` by SHA-256 and states the display cap
   (`ui_max_events`, 500), truncation and the marker count. The snapshot is git-ignored
@@ -261,24 +269,28 @@ U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
 - `dashboard/u1_pilot_map.html`: dependency-free SVG map with the Natural Earth 1:10m coastline
   clipped to the view (attributed; display only), the study core box, endpoint-only markers
   (no line through a gap), a gap-start time brush, detector/coverage/status/disposition filters
-  and row↔map linking. It counts drawn markers against the manifest and turns the banner red
-  on a mismatch. Without a snapshot it shows "NO SNAPSHOT LOADED" and no data.
+  and row↔map linking (explicit `aria-selected`/`aria-pressed` true/false). Every evidence
+  panel shows a fixed "Candidate for human review only" disclaimer that no data can change. It
+  counts drawn markers against the manifest and turns the banner red on a mismatch. Without a
+  snapshot it shows "NO SNAPSHOT LOADED" and no data. `make ui` binds to `127.0.0.1`.
 
-Measured on 2026-12-04: the five source days re-downloaded with SHA-256 matching
+Measured on 2026-12-04 (verified source chain: all five provenance checks pass): the five source days re-downloaded with SHA-256 matching
 `docs/q1_pilot_summary.json`. A fresh `scripts/q1_pilot_run.py` reproduced the committed summary
 exactly (source snapshot, 2,640 events, in-study block). The snapshot holds 217 evaluation-day
 events: 94 in study, 25 with an endpoint outside the core, 98 censored. 119 markers; the 2,127
 baseline-day and 296 other-day censored events are counted, not loaded. Headless Chrome
 rendered "markers drawn: 119 = manifest 119".
 
-Tests: 29 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Each of
-14 deliberate builder mutations made them fail.
+Tests: 49 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Three
+headless-Chrome tests (skipped when no Chrome/Chromium is installed) check row↔marker selection
+by click, Enter and Space, the selected-row styling, the disclaimer, and the red/normal banner
+for unverified/verified snapshots. Each of 14 builder mutations, then each of 14 mutations of
+the review fixes, made the suite fail.
 
 Still open for U1:
 - One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
 - Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
-- The page's JavaScript is checked by static tests and a manual headless-Chrome render, not
-  an automated browser test in CI.
+- The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - Completion of GS-12 is the product owner's call.
 

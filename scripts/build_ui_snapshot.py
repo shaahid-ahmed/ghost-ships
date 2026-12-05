@@ -6,7 +6,9 @@
     make ui                                                  # then open /u1_pilot_map.html
 
 Writes dashboard/data/u1_snapshot.json (git-ignored: it holds MMSIs). The run must reconcile with
-its own summary.json or nothing is written. The display cap is ui_max_events in
+its own summary.json or nothing is written. It is labelled PILOT_SAMPLE (real NOAA AIS) only if the
+source chain verifies against data/raw (bytes + ingest manifest) and docs/q1_pilot_summary.json;
+otherwise it is written as UNVERIFIED_RUN and the banner says so. The display cap is ui_max_events in
 configs/config.yaml. The coastline (display context only) is read from data/reference/coastline
 when present; fetch it with scripts/fetch_reference.py --fetch coastline.
 """
@@ -35,6 +37,9 @@ def main(argv=None) -> int:
     ap.add_argument("--coastline", help="Natural Earth coastline zip (default: data/reference/coastline/*.zip)")
     ap.add_argument("--no-coastline", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--source-manifest", default=str(ROOT / "data/raw/_manifest.jsonl"))
+    ap.add_argument("--raw-dir", default=str(ROOT / "data/raw"))
+    ap.add_argument("--expected-summary", default=str(ROOT / "docs/q1_pilot_summary.json"))
     args = ap.parse_args(argv)
 
     run = pathlib.Path(args.run) if args.run else newest_run(pathlib.Path(args.runs_root))
@@ -49,12 +54,17 @@ def main(argv=None) -> int:
             print("coastline not found; building without a basemap", file=sys.stderr)
     cap = q1.load_thresholds(ROOT / "configs/config.yaml").get("ui_max_events")
     try:
-        doc = snap.build_snapshot(run, max_events=cap, coastline=coast)
+        doc = snap.build_snapshot(run, max_events=cap, coastline=coast,
+                                  source_manifest=args.source_manifest, raw_dir=args.raw_dir,
+                                  expected_summary=args.expected_summary)
         out = snap.write_snapshot(doc, args.out, overwrite=args.overwrite)
     except (ValueError, FileExistsError, FileNotFoundError) as exc:
         print(f"snapshot not written: {exc}", file=sys.stderr)
         return 1
     m = doc["manifest"]
+    print(f"provenance: {doc['data_provenance']}"
+          + ("" if m["provenance"]["verified"] else " (UNVERIFIED: "
+             + "; ".join(f"{k}: {v}" for k, v in m["provenance"]["checks"].items() if v != "pass") + ")"))
     print(f"wrote {out}: {m['events_in_snapshot']} events, {m['markers']} markers "
           f"(run {m['run_id']}, {m['events_in_run']} events in run, cap {m['cap']}, "
           f"truncated={m['truncated']}, coastline lines={len(doc['basemap']['lines'])})")

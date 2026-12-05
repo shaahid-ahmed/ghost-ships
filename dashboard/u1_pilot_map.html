@@ -72,6 +72,7 @@
   footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
   .empty{padding:24px;color:var(--dim);text-align:center}
   .stack{display:grid;gap:16px}
+  .disclaimer{margin:0 0 8px;font-weight:600}
 </style>
 </head>
 <body>
@@ -250,7 +251,7 @@ function render(){
   $('empty').hidden = list.length !== 0;
 }
 function select(e, fromMap){
-  for (const r of $('rows').children) r.toggleAttribute('aria-selected', r.dataset.key === keyOf(e));
+  for (const r of $('rows').children) r.setAttribute('aria-selected', String(r.dataset.key === keyOf(e)));
   for (const [k, g] of markers) g.setAttribute('aria-pressed', String(k === keyOf(e)));
   if (fromMap) { const row = [...$('rows').children].find(r => r.dataset.key === keyOf(e));
                  if (row) row.scrollIntoView({block:'nearest'}); }
@@ -270,6 +271,7 @@ function detail(e){
         <dt>disposition</dt><dd>${esc(e.disposition)}</dd>
         <dt>endpoints</dt><dd>${e.geometry ? geo : esc(geo)}</dd>
         <dt>triage score</dt><dd>${e.triage_score === null ? 'unknown (not scored)' : esc(e.triage_score)}</dd></dl>
+    <p class="disclaimer">Candidate for human review only — not a finding about any vessel.</p>
     <div class="limits"><strong>Limits:</strong> ${esc(e.limitations)}</div>
     <dl>${rows}</dl>
     <div class="sub">Source refs</div>
@@ -284,6 +286,8 @@ function showManifest(){
     ['events', `${m.events_in_snapshot} shown of ${m.events_in_run} in run`],
     ['counted, not loaded', nl],
     ['display cap', m.truncated ? `${m.cap} (${m.omitted} omitted)` : `${m.cap} (not reached)`],
+    ['provenance', m.provenance.verified ? 'source chain verified'
+      : 'UNVERIFIED: ' + Object.entries(m.provenance.checks).filter(([, v]) => v !== 'pass').map(([k]) => k).join(', ')],
   ].map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
   const attr = doc.basemap.attribution ? `Basemap: ${doc.basemap.attribution}` : doc.basemap.note;
   $('footer').insertAdjacentHTML('afterbegin', `${esc(attr)}<br>`);
@@ -291,10 +295,13 @@ function showManifest(){
 fetch(SNAPSHOT_URL)
   .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
   .then(d => {
-    if (d.data_provenance !== 'PILOT_SAMPLE') throw new Error(`unexpected provenance ${d.data_provenance}`);
+    if (!['PILOT_SAMPLE', 'UNVERIFIED_RUN'].includes(d.data_provenance))
+      throw new Error(`unexpected provenance ${d.data_provenance}`);
     doc = d; all = d.events;
     const banner = $('provenance-banner');
-    banner.textContent = d.banner; banner.classList.remove('error');
+    banner.textContent = d.banner;
+    // Only a verified source chain loses the red banner; UNVERIFIED_RUN stays red.
+    banner.classList.toggle('error', !(d.data_provenance === 'PILOT_SAMPLE' && d.manifest.provenance.verified === true));
     proj = projection(d.view);
     showManifest(); drawBase(); drawMarkers(); checkMarkers();
     fill($('f-detector'), all.map(e => e.detector));

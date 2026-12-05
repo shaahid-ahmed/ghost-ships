@@ -9,8 +9,17 @@ with vessel identifiers) and ``summary.json``. The snapshot carries:
   marker count the page must draw;
 * optionally, Natural Earth coastline polylines clipped to the pilot view (display context only).
 
-It fails closed when the run does not reconcile with its own summary. The output contains MMSIs,
-so it must stay in a git-ignored location. Nothing here scores or interprets an event.
+It fails closed when the run does not reconcile with its own summary, or when an event's
+limitations differ from the gap detector's own caveat. Internal consistency is not provenance:
+the snapshot is labelled ``PILOT_SAMPLE`` (real NOAA AIS) only when the whole source chain
+verifies (raw file bytes -> latest ``complete`` ingest-manifest row from the NOAA source ->
+the run's per-day source hashes -> its recomputed source snapshot -> the committed expected
+pilot summary). Anything else is labelled ``UNVERIFIED_RUN`` with the failing checks listed.
+This is a local hash chain: it shows the run used the bytes the ingest step downloaded and
+validated, not that the remote publisher is authentic.
+
+The output contains MMSIs, so it must stay in a git-ignored location. Nothing here scores or
+interprets an event.
 """
 from __future__ import annotations
 
@@ -24,9 +33,16 @@ import struct
 import tempfile
 import zipfile
 
+from ghost_ships.detectors import coverage_gaps as cg
 from ghost_ships.detectors import q1_pilot as q1
 
-PROVENANCE = "PILOT_SAMPLE"
+VERIFIED, UNVERIFIED = "PILOT_SAMPLE", "UNVERIFIED_RUN"
+NOAA_PREFIX = "https://noaaocm.blob.core.windows.net/ais/"
+# Appended by coverage_gaps._event when an event has no geometry (drift is tested).
+NO_LOCATION_SUFFIX = (" No single location: an endpoint position is missing or contradictory, "
+                      "or the gap is open.")
+EXPECTED_KEYS = ("source_snapshot", "events_total", "in_study", "config_hash", "detector_version",
+                 "receipts_loaded")
 NATURAL_EARTH = ("Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com. "
                  "Natural Earth 1:10m coastline, public domain; display context only.")
 LOADED = ("in_study", "endpoint_outside_core", "endpoint_conflict", "no_endpoint_position",
@@ -125,10 +141,91 @@ def coastline_lines(zip_path, view: dict) -> list:
 
 
 def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
-def build_snapshot(run_dir, *, max_events, coastline=None) -> dict:
+def _hex64(x) -> bool:
+    return isinstance(x, str) and len(x) == 64 and all(c in "0123456789abcdef" for c in x)
+
+
+def verify_provenance(summary: dict, *, source_manifest=None, raw_dir=None,
+                      expected_summary=None) -> dict:
+    """Check each link of the source chain; every check is ``pass``, ``fail: ...`` or ``not checked``."""
+    checks = dict.fromkeys(("source_hashes", "source_snapshot", "ingest_manifest", "raw_files",
+                            "expected_pilot"), "not checked")
+    scope = summary["scope"]
+    days = sorted(scope["baseline_dates"] + [scope["eval_date"]])
+    hashes = (summary.get("input") or {}).get("source_sha256")
+    if not isinstance(hashes, dict) or not hashes:
+        checks["source_hashes"] = "fail: summary has no input.source_sha256"
+        hashes = None
+    elif sorted(hashes) != days or not all(_hex64(v) for v in hashes.values()):
+        checks["source_hashes"] = f"fail: source hashes must cover exactly {days} with SHA-256 values"
+        hashes = None
+    else:
+        checks["source_hashes"] = "pass"
+
+    if hashes is not None:
+        checks["source_snapshot"] = ("pass" if q1.source_snapshot_id(hashes) == summary["source_snapshot"]
+                                     else "fail: source_snapshot does not recompute from source hashes")
+        if source_manifest is not None:
+            path = Path(source_manifest)
+            if not path.is_file():
+                checks["ingest_manifest"] = f"fail: no ingest manifest at {path}"
+            else:
+                latest = {}
+                for line in path.read_text().splitlines():
+                    if line.strip():
+                        row = json.loads(line)
+                        latest[row.get("date")] = row  # later rows supersede earlier ones
+                bad = [d for d in days
+                       if not (latest.get(d, {}).get("status") == "complete"
+                               and latest[d].get("sha256") == hashes[d]
+                               and str(latest[d].get("url", "")).startswith(NOAA_PREFIX)
+                               and str(latest[d].get("url", "")).endswith(f"/ais-{d}.csv.zst"))]
+                checks["ingest_manifest"] = (f"fail: no complete NOAA manifest row with the run's hash for {bad}"
+                                             if bad else "pass")
+        if raw_dir is not None:
+            bad = []
+            for d in days:
+                f = Path(raw_dir) / f"ais-{d}.csv.zst"
+                if not f.is_file() or _sha256(f) != hashes[d]:
+                    bad.append(d)
+            checks["raw_files"] = f"fail: raw file missing or bytes differ for {bad}" if bad else "pass"
+
+    if expected_summary is not None:
+        path = Path(expected_summary)
+        if not path.is_file():
+            checks["expected_pilot"] = f"fail: no expected pilot summary at {path}"
+        else:
+            exp = json.loads(path.read_text())
+            diff = [k for k in EXPECTED_KEYS if exp.get(k) != summary.get(k)]
+            if (exp.get("input") or {}).get("source_sha256") != (summary.get("input") or {}).get("source_sha256"):
+                diff.append("input.source_sha256")
+            for k in ("eval_date", "baseline_dates", "region"):
+                if (exp.get("scope") or {}).get(k) != scope.get(k):
+                    diff.append(f"scope.{k}")
+            checks["expected_pilot"] = f"fail: differs from expected pilot in {diff}" if diff else "pass"
+
+    return {"verified": all(v == "pass" for v in checks.values()), "checks": checks,
+            "source_sha256": hashes}
+
+
+def _check_limitations(e: dict) -> None:
+    if e.get("detector") != cg.DETECTOR:
+        raise ValueError(f"only {cg.DETECTOR!r} detector events are supported, got {e.get('detector')!r}")
+    expected = cg.LIMITS if e["geometry"] is not None else cg.LIMITS + NO_LOCATION_SUFFIX
+    if e.get("limitations") != expected:
+        raise ValueError("event limitations differ from the gap detector's caveat "
+                         f"(event {e.get('event_id') or e.get('alert_id')})")
+
+
+def build_snapshot(run_dir, *, max_events, coastline=None, source_manifest=None, raw_dir=None,
+                   expected_summary=None) -> dict:
     if type(max_events) is not int or max_events < 1:
         raise ValueError("max_events must be a positive integer")
     run_dir = Path(run_dir)
@@ -142,8 +239,7 @@ def build_snapshot(run_dir, *, max_events, coastline=None) -> dict:
         if bad:
             raise ValueError(f"{key} differs from the run summary: {sorted(bad)}")
     for e in events:
-        if not str(e.get("limitations") or "").strip():
-            raise ValueError("every event needs its limitations text")
+        _check_limitations(e)
 
     scope = summary["scope"]
     reg, eval_day = scope["region"], scope["eval_date"]
@@ -169,15 +265,24 @@ def build_snapshot(run_dir, *, max_events, coastline=None) -> dict:
         basemap = {"source": None, "attribution": None, "file_sha256": None, "lines": [],
                    "note": "Coastline not loaded (fetch it with scripts/fetch_reference.py)."}
 
+    prov = verify_provenance(summary, source_manifest=source_manifest, raw_dir=raw_dir,
+                             expected_summary=expected_summary)
     n_base = len(scope["baseline_dates"])
-    banner = (f"PILOT SAMPLE (1 evaluation day {eval_day}, region {region.name}) — real NOAA AIS "
-              f"for that day and region only, with {n_base} baseline days. GS-06 reference gap detector "
-              f"{summary['detector_version']}. Candidates for human review, not findings.")
+    if prov["verified"]:
+        banner = (f"PILOT SAMPLE (1 evaluation day {eval_day}, region {region.name}) — real NOAA AIS "
+                  f"for that day and region only, with {n_base} baseline days; source chain verified. "
+                  f"GS-06 reference gap detector {summary['detector_version']}. "
+                  "Candidates for human review, not findings.")
+    else:
+        failed = sorted(k for k, v in prov["checks"].items() if v != "pass")
+        banner = (f"UNVERIFIED RUN ({eval_day}, region {region.name}) — source provenance not verified "
+                  f"({', '.join(failed)}). Do not treat as real-data evidence. "
+                  f"GS-06 reference gap detector {summary['detector_version']}.")
     if omitted:
         banner += f" Display cap: showing the first {len(shown)} of {len(loaded)} evaluation-day events."
 
     return {
-        "data_provenance": PROVENANCE,
+        "data_provenance": VERIFIED if prov["verified"] else UNVERIFIED,
         "banner": banner,
         "scope": {"eval_date": eval_day, "baseline_dates": scope["baseline_dates"],
                   "region": reg, "note": scope.get("note")},
@@ -197,6 +302,7 @@ def build_snapshot(run_dir, *, max_events, coastline=None) -> dict:
             "cap": max_events,
             "truncated": omitted > 0,
             "omitted": omitted,
+            "provenance": prov,
         },
         "basemap": basemap,
         "events": shown,
