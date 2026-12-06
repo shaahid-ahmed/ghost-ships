@@ -50,7 +50,11 @@ timeline using every usable MMSI/time receipt, even when the position is invalid
 cleaning can invent gaps. The PO-approved planned `silver/positions` field/type handoff
 for GS-07 is in [silver_positions_contract.md](silver_positions_contract.md): valid-position
 rows only, separate `heard_at` receipts, T2-derived H3, and explicit conflict/multiplicity.
-Gold event schema, provisional alert IDs vs canonical final IDs, run
+The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins receipt
+provenance, nullable positioned coordinates and same-time conflict behavior;
+`project_evidence` implements only a bounded in-memory projection, not a persisted
+Spark/Parquet lake or verified input snapshot. Gold event schema, provisional
+alert IDs vs canonical final IDs, run
 manifests and censoring are specified in PLAN section 4.
 
 ## Volume (measured, see `docs/capacity_worksheet.md`)

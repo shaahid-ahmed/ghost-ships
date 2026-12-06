@@ -180,7 +180,12 @@ Detailed field policy: [data dictionary](docs/data_dictionary.md). Starter confi
   Reported SOG is nullable and missing speed is never slow by default. GS-07 derives
   H3/time-bin candidates (not stored by GS-05) and proves conservative-covering parity.
   Field names, types, nullability and the remaining implementation gates are in
-  [the silver positions contract](docs/silver_positions_contract.md).
+  [the silver positions contract](docs/silver_positions_contract.md). A bounded
+  in-memory `project_evidence` now derives receipt/position rows and computes exact
+  raw-tuple multiplicity plus same-time positioned conflicts; the proposed GS-06
+  [`silver/heard_at` contract](docs/silver_heard_at_contract.md) pins nullable
+  coordinates and receipt provenance. This is not full-day Spark grouping, a
+  persisted typed lake, or an atomic snapshot publisher.
 
 ### Boundary/state policy
 

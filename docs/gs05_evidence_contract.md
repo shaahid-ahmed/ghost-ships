@@ -9,6 +9,22 @@ Spark/Parquet table is not yet present.
 
 Quarantine is a **row-level disposition in memory** for wrong field count, unusable MMSI/time, or a valid timestamp outside the file's source day. Each record includes raw values, source key, and reason; there is no persistent quarantine sink yet. CSV syntax errors, oversized records, wrong header, bad zstd frame and other unrecoverable decode errors still fail the whole day closed. A consumer **must stage the entire decoded day and verify parser/decoder exit before publishing**; early iterator yields are not publishable snapshots. The existing GS-02 validator still rejects malformed-width rows and non-UTF8 as a whole-day integrity failure: follow-up #22 remains open. No unverified claim that corrupt bytes are recoverable.
 
-Verified locally: 14 adapter tests (including GS-07 valid-only position handoff, nullable SOG, explicit conflict/duplicate fields, no stored H3), 147 total stdlib tests including three capacity-probe URI/identity guards; on the actual 2024-01-02 `.csv.zst` **first 1,000 rows only**: 1,000 bronze, 1,000 receipts, 1,000 positions, 1,000 unique source keys. This is a prefix check for the *adapter*, **not** a full-day typed-bronze, persistent Parquet or annual run. A separate full-day raw-string-only Spark/HDFS probe is recorded in `cluster_capacity_probe.json`.
+Verified locally at the original November 27 adapter review: 14 adapter tests and 147 total stdlib tests; on the actual 2024-01-02 `.csv.zst` **first 1,000 rows only**: 1,000 bronze, 1,000 receipts, 1,000 positions, 1,000 unique source keys. This was a prefix check for the *adapter*, **not** a full-day typed-bronze, persistent Parquet or annual run. A separate full-day raw-string-only Spark/HDFS probe is recorded in `cluster_capacity_probe.json`.
 
-Remaining GS-05 acceptance: persistent bronze/silver/quarantine Parquet with exact row conservation and all-day validation, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 port context remains unfinished; this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
+## Bounded GS-05 receipt and conflict projection (2026-12-06)
+
+`ghost_ships.lake.views.project_evidence` now exhausts an explicitly bounded
+in-memory input before exposing any projection. Twelve focused new tests cover
+invalid-position receipts, exact raw-tuple multiplicity with distinct physical
+keys, contradictory same-time positioned fixes flagged on **every** receipt in
+the group, declared source-day/hash/key consistency, raw-derived field
+verification, iterator-mutation isolation and stable
+[`silver/heard_at` columns](silver_heard_at_contract.md). The full local suite
+ran **354 tests (10 Spark tests skipped)** after rebasing onto merged PR #33. The projection returns bronze,
+quarantine, heard-at and valid-only position rows with asserted accounting;
+it never publishes these arrays, is not designed or verified for full-day/year
+scale, and does not attest that the supplied hash or snapshot came from a
+verified manifest. An invalid coordinate remains heard, not a manufactured
+AIS silence.
+
+Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a manifest-bound source snapshot, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 port context remains unfinished; this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.

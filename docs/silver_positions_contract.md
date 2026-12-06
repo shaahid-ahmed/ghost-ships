@@ -22,7 +22,7 @@ validated `silver/positions/date=YYYY-MM-DD/` dataset and `silver/heard_at`.
 | `sog_knots` | `DoubleType` | **yes** | Reported speed; invalid/missing/sentinel means null, never zero or imputed speed |
 | `qc_flags` | `ArrayType(StringType)` | no | Original field classification flags, including optional-field nulls; empty list when none |
 | `same_time_conflict` | `BooleanType` | no | Explicitly computed for contradictory positioned fixes with same MMSI/time; both rows remain, no lexicographic winner |
-| `duplicate_multiplicity` | `LongType` | no | Count of identical normalized observations, retaining provenance; requires an actual grouping stage |
+| `duplicate_multiplicity` | `LongType` | no | Count of exact matching frozen 17-field raw-string tuples in the bounded in-memory projection; distinct physical row keys remain. No unapproved numeric/identity normalization |
 
 **T4 selection:** `silver/positions` contains only rows with usable MMSI/time and
 valid longitude/latitude. Invalid-position reports remain in raw bronze and
@@ -44,7 +44,11 @@ is not a reason to invent "far from port".
 **Current implementation limit:** `position_view` checks the presence/shape of
 the source snapshot, file name, explicit conflict flag and positive multiplicity,
 returns no position row for invalid geometry, and keeps nullable SOG and QC flags.
-The verified digest-to-snapshot builder, global conflict/duplicate grouping,
-Spark type cast, persisted Parquet, snapshot publication and read-back parity
-are **not implemented**. T2 can build encounter fixtures against this interface;
+`project_evidence` now derives both [heard-at](silver_heard_at_contract.md) and
+valid-only position rows from a bounded, fully consumed in-memory iterable;
+identical raw tuples receive multiplicity and distinct valid same-time positions
+receive conflict flags without losing any receipt or physical source key.
+This is **not** global Spark grouping, an authoritative manifest-to-snapshot
+builder, Spark type casting, persisted Parquet, quarantine publication, or
+read-back parity. T2 can build encounter fixtures against this interface;
 GS-07 lake integration remains dependent on GS-05 acceptance.
