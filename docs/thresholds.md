@@ -3,7 +3,8 @@
 All thresholds are **unvalidated starting points**, not physical laws or learned
 probabilities. Change config and this document together; freeze before holdout.
 The detailed algorithms, censoring rules and scientific limits are in `../PLAN.md`.
-No helper alone is a complete detector and no real-data results exist yet.
+No helper alone is a complete detector. Bounded real-data pilots exist (see q1_coverage_gaps.md);
+no threshold here has been calibrated or frozen.
 Gap duration uses all usable MMSI/time receipts, including bad-coordinate reports;
 position QC must not manufacture silence. Detector promotion remains BLOCKED while
 `promotion_min_adjudicable` or `promotion_max_interval_width` are unset. GS-10 fixes
@@ -15,6 +16,7 @@ these evidence-sufficiency criteria before opening holdout labels.
 | `dark_gap_max_review_hours` | <= 24 h for ordinary review; longer retained as unknown/long-gap | No silent truncation; crossing horizon emits censoring evidence |
 | coverage neighborhoods | 10 km endpoints; <= 10 km endpoint separation | Distant endpoints cannot locate the missing vessel; retained as unknown |
 | coverage peers | >= 5 **distinct other** MMSIs per 15-min bin in >= 80% of bins | Exact focal exclusion, repeated messages from one peer, sparse traffic and simultaneous outage controls |
+| `coverage_grid_cell_deg` | **Provisional grid-demo parameter (PO, PR #32):** 0.1 deg x 0.1 deg lat/lon cells (about 11 x 8.5 km at 40 N) for the distinct-vessel grid, with `coverage_bin_minutes` bins | Not calibrated Q1 coverage evidence and not a replacement for GS-07's conservative spatial cover; cell = floor(value / size) in exact decimal arithmetic on the coordinate text (40.8 -> 408, -74.05 -> -741); exact MapReduce/Spark parity |
 | baseline | trailing 28 days, >= 4 comparable windows, observed/baseline >= 0.50 | Earlier data only; missing or zero denominator -> unknown, not supported or outage |
 | encounter geometry | <= 500 m, both valid SOG <= 1 kn | Sweep 250/500/1000 m and 0.5/1/2 kn; include cell/time boundaries |
 | temporal support | report separation <= 60 s; contact gaps <= 5 min; sampled span >= 2 h | Sweep temporal tolerance; exact threshold tests; break on unsupported intervals |

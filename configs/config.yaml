@@ -18,6 +18,7 @@ capacity_reserved_fraction: 0.30
 dark_gap_min_minutes: 60
 dark_gap_max_review_hours: 24
 coverage_bin_minutes: 15
+coverage_grid_cell_deg: 0.1 # MapReduce/Spark coverage-grid cell, degrees of lat and lon
 coverage_radius_km: 10
 coverage_max_endpoint_separation_km: 10
 coverage_min_distinct_peers: 5 # exclude the focal vessel

@@ -37,7 +37,7 @@ jobs:
       - name: Python and shell syntax
         run: |
           python3 -m compileall -q src scripts jobs dashboard tests
-          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh scripts/prepare_nyu_runtime.sh
+          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh scripts/prepare_nyu_runtime.sh scripts/run_coverage_grid_hadoop.sh
   spark-parity:
     runs-on: ubuntu-latest
     steps:
