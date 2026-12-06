@@ -28,6 +28,7 @@ these evidence-sufficiency criteria before opening holdout labels.
 | stream watermark | 15 min allowed-lateness hypothesis | Idle input, late/reordered data, restart and finite-state tests; not a latency SLA |
 | processing target | <= 60 s from sufficient evidence ingestion/timer to sink ack | Acquisition and finalization delay are reported separately |
 | GFW comparison | exact participant set; interval compatibility with 15-min tolerance; <= 10 km | One-to-one matches; ambiguity excluded; no reference overlap -> N/A; compare stricter tolerances |
+| `ui_max_events` | U1 snapshot loads at most 500 evaluation-day events, in (window_start, id) order | Display budget (ui_plan rule 8), not a detector threshold: truncation is stated in the banner and manifest, never silent; the 2024-02-05 pilot day has 217 events, under the cap |
 
 ## Review protocol
 

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Ships — pilot map (U1)</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
+    --supported:#3fb950; --unknown:#d29922; --drop:#58a6ff; --warn:#f85149;
+    --sea:#0b1a2a; --land-line:#6e7681; --core:#8b949e;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
+           --supported:#1a7f37; --unknown:#9a6700; --drop:#0969da; --warn:#cf222e;
+           --sea:#eef4fb; --land-line:#57606a; --core:#656d76; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .banner{background:#9a6700;color:#fff;padding:10px 16px;font-weight:600;letter-spacing:.01em}
+  .banner.error{background:var(--warn)}
+  header{padding:16px 16px 8px}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px}
+  .manifest{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 12px;font-size:12px;color:var(--dim)}
+  .manifest b{color:var(--fg);font-weight:600}
+  .manifest .bad{color:var(--warn);font-weight:600}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:0 16px 24px}
+  @media (max-width:900px){ .wrap{grid-template-columns:minmax(0,1fr)} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  select,input,button{background:var(--bg);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;font:inherit}
+  input[type=range]{padding:0;width:140px}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--drop);outline-offset:2px}
+  .map{display:block;width:100%;height:auto;background:var(--sea)}
+  .coast{fill:none;stroke:var(--land-line);stroke-width:1.2;vector-effect:non-scaling-stroke}
+  .core{fill:none;stroke:var(--core);stroke-dasharray:6 4;stroke-width:1;vector-effect:non-scaling-stroke}
+  .grat{stroke:var(--line);stroke-width:.5;vector-effect:non-scaling-stroke}
+  .glabel{fill:var(--dim);font-size:11px}
+  .marker{cursor:pointer}
+  .marker .pt{stroke:var(--bg);stroke-width:1.5}
+  .marker .start{fill-opacity:0;stroke-width:2.5}
+  .marker.supported .pt{fill:var(--supported)} .marker.supported .start{stroke:var(--supported)}
+  .marker.unknown .pt{fill:var(--unknown)}     .marker.unknown .start{stroke:var(--unknown)}
+  .marker.coverage_drop .pt{fill:var(--drop)}  .marker.coverage_drop .start{stroke:var(--drop)}
+  .marker[aria-pressed="true"] .ring{stroke:var(--fg);stroke-width:2;fill:none}
+  .marker .ring{fill:none;stroke:none}
+  .marker[hidden]{display:none}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--dim);
+    border-top:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}
+  tbody tr{cursor:pointer}
+  tbody tr[aria-selected="true"]{outline:2px solid var(--drop);outline-offset:-2px}
+  .tablewrap{max-height:420px;overflow:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid}
+  .supported{color:var(--supported);border-color:var(--supported)}
+  .unknown{color:var(--unknown);border-color:var(--unknown)}
+  .coverage_drop{color:var(--drop);border-color:var(--drop)}
+  .panel-body{padding:12px}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px}
+  dt{color:var(--dim)}
+  dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
+    border-radius:0 6px 6px 0;margin-bottom:12px}
+  code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+  .count{color:var(--dim);padding:10px 12px;font-size:13px}
+  footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
+  .empty{padding:24px;color:var(--dim);text-align:center}
+  .stack{display:grid;gap:16px}
+  .disclaimer{margin:0 0 8px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="banner error" id="provenance-banner">NO SNAPSHOT LOADED — build one with
+scripts/build_ui_snapshot.py and serve this directory with make ui. Nothing below is data.</div>
+
+<header>
+  <h1>Ghost Ships — pilot map</h1>
+  <div class="sub">UI iteration <strong>U1</strong>: real pilot gap candidates on a map, linked to
+  the table and evidence panel. Candidates for human review — never a verdict about any vessel.</div>
+</header>
+<div class="manifest" id="manifest" aria-label="Snapshot manifest"></div>
+
+<div class="wrap">
+  <div class="stack">
+    <section class="card" aria-label="Map of candidate endpoints">
+      <div class="toolbar">
+        <label>Detector <select id="f-detector"><option value="">all</option></select></label>
+        <label>Coverage <select id="f-coverage"><option value="">all</option></select></label>
+        <label>Status <select id="f-status"><option value="">all</option></select></label>
+        <label>Disposition <select id="f-disposition"><option value="">all</option></select></label>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <div class="toolbar" aria-label="Time brush">
+        <span>Gap start (UTC)</span>
+        <label>from <input type="range" id="t-from" min="0" max="1440" step="15" value="0"></label>
+        <label>to <input type="range" id="t-to" min="0" max="1440" step="15" value="1440"></label>
+        <output id="t-label" for="t-from t-to">00:00–24:00</output>
+      </div>
+      <svg class="map" id="map" role="group" aria-label="Pilot region map" viewBox="0 0 1000 600"></svg>
+      <div class="legend">
+        <span>○ last report before the gap · ● first report after it · no route is drawn between them (unobserved)</span>
+        <span>coverage: <span class="pill supported">supported</span> <span class="pill coverage_drop">coverage_drop</span>
+          <span class="pill unknown">unknown</span> (each marker's tooltip and the table state it in words)</span>
+        <span>dashed box: study core region; markers outside it are counted as endpoint_outside_core</span>
+        <span id="markers-check" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Candidate events">
+      <div class="count" id="count" role="status"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th scope="col">Detector</th><th scope="col">Participants</th>
+            <th scope="col">Window (UTC)</th><th scope="col">Coverage</th>
+            <th scope="col">Status</th><th scope="col">Disposition</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="empty" hidden>No events match these filters.</div>
+    </section>
+  </div>
+
+  <aside class="card" aria-label="Evidence">
+    <div class="toolbar"><strong>Evidence</strong></div>
+    <div class="panel-body" id="detail">
+      <div class="sub">Select a row or a map marker to inspect its evidence, limits and source references.</div>
+    </div>
+  </aside>
+</div>
+
+<footer id="footer">
+  No Global Fishing Watch data is used in this view.
+  U2 adds the review workspace and coverage charts; U3 the replay alert feed; U4 the demo build.
+</footer>
+
+<script>
+const SNAPSHOT_URL = 'data/u1_snapshot.json';
+const SVGNS = 'http://www.w3.org/2000/svg';
+const W = 1000;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const keyOf = e => e.event_id || e.alert_id;
+let doc = null, all = [], markers = new Map(), proj = null, H = 600;
+
+function projection(v){
+  const k = Math.cos((v.north + v.south) / 2 * Math.PI / 180);
+  const s = W / ((v.east - v.west) * k);
+  H = Math.round((v.north - v.south) * s);
+  return ([lon, lat]) => [(lon - v.west) * k * s, (v.north - lat) * s];
+}
+function el(tag, attrs, parent){
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function drawBase(){
+  const svg = $('map'), v = doc.view;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const step = 0.25;
+  for (let lon = Math.ceil(v.west / step) * step; lon <= v.east; lon += step) {
+    const [x] = proj([lon, v.north]);
+    el('line', {class:'grat', x1:x, x2:x, y1:0, y2:H}, svg);
+    el('text', {class:'glabel', x:x + 3, y:H - 4}, svg).textContent = `${lon.toFixed(2)}°`;
+  }
+  for (let lat = Math.ceil(v.south / step) * step; lat <= v.north; lat += step) {
+    const [, y] = proj([v.west, lat]);
+    el('line', {class:'grat', x1:0, x2:W, y1:y, y2:y}, svg);
+    el('text', {class:'glabel', x:4, y:y - 3}, svg).textContent = `${lat.toFixed(2)}°`;
+  }
+  for (const line of doc.basemap.lines)  // display context only, clipped to the view
+    el('polyline', {class:'coast', points: line.map(p => proj(p).join(',')).join(' ')}, svg);
+  const r = doc.scope.region, [x0, y0] = proj([r.west, r.north]), [x1, y1] = proj([r.east, r.south]);
+  el('rect', {class:'core', x:x0, y:y0, width:x1 - x0, height:y1 - y0}, svg);
+}
+function drawMarkers(){
+  // One marker per event with geometry: its known endpoints only. Never a path through the gap.
+  const svg = $('map');
+  for (const e of all) {
+    if (!e.geometry) continue;
+    const g = el('g', {class:`marker ${e.coverage_status}`, tabindex:0, role:'button',
+                       'aria-pressed':'false',
+                       'aria-label':`${e.detector} ${e.participants.join(', ')} ${e.coverage_status} ${e.status}, ${e.window_start}`}, svg);
+    el('title', {}, g).textContent =
+      `${e.participants.join(', ')} — ${e.coverage_status} / ${e.status} / ${e.disposition}\n${e.window_start} → ${e.window_end || 'open / right-censored'}`;
+    const pts = e.geometry.coordinates.map(proj);
+    const [cx, cy] = pts[0];
+    el('circle', {class:'ring', cx, cy, r:11}, g);
+    pts.forEach(([x, y], i) => el('circle', {class:`pt ${i === 0 ? 'start' : 'end'}`, cx:x, cy:y, r:i === 0 ? 6 : 4}, g));
+    const pick = () => select(e, true);
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
+    markers.set(keyOf(e), g);
+  }
+}
+function checkMarkers(){
+  const drawn = $('map').querySelectorAll('g.marker').length;
+  const expected = doc.manifest.markers;
+  const ok = drawn === expected;
+  $('markers-check').innerHTML = ok
+    ? `markers drawn: ${esc(drawn)} = manifest ${esc(expected)}`
+    : `<span class="bad">markers drawn: ${esc(drawn)} ≠ manifest ${esc(expected)} — do not trust this view</span>`;
+  if (!ok) { $('provenance-banner').classList.add('error');
+             $('provenance-banner').textContent += ' MARKER COUNT MISMATCH WITH MANIFEST.'; }
+}
+function hhmm(m){ return `${String(Math.floor(m / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`; }
+function minuteOfDay(ts){ return Number(ts.slice(11,13)) * 60 + Number(ts.slice(14,16)); }
+function fill(sel, values){
+  for (const v of [...new Set(values)].sort()) {
+    const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o);
+  }
+}
+function visible(){
+  const d = $('f-detector').value, c = $('f-coverage').value, s = $('f-status').value,
+        p = $('f-disposition').value;
+  let a = +$('t-from').value, b = +$('t-to').value;
+  if (a > b) [a, b] = [b, a];
+  $('t-label').textContent = `${hhmm(a)}–${hhmm(b)}`;
+  return all.filter(e => (!d || e.detector === d) && (!c || e.coverage_status === c) &&
+                         (!s || e.status === s) && (!p || e.disposition === p) &&
+                         minuteOfDay(e.window_start) >= a && minuteOfDay(e.window_start) <= b);
+}
+function render(){
+  const rowsEl = $('rows'), list = visible(), shown = new Set(list.map(keyOf));
+  rowsEl.innerHTML = '';
+  for (const e of list) {
+    const tr = document.createElement('tr');
+    tr.tabIndex = 0; tr.dataset.key = keyOf(e);
+    tr.innerHTML = `<td>${esc(e.detector)}</td>
+      <td><code>${esc(e.participants.join(', ') || '—')}</code></td>
+      <td>${esc(e.window_start || '—')}<br><span class="sub">${esc(e.window_end || 'open / right-censored')}</span></td>
+      <td><span class="pill ${esc(e.coverage_status)}">${esc(e.coverage_status)}</span></td>
+      <td>${esc(e.status)}</td><td>${esc(e.disposition)}</td>`;
+    const pick = () => select(e, false);
+    tr.addEventListener('click', pick);
+    tr.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
+    rowsEl.appendChild(tr);
+  }
+  for (const [k, g] of markers) g.toggleAttribute('hidden', !shown.has(k));
+  const onMap = list.filter(e => e.geometry).length;
+  $('count').textContent = `${list.length} of ${all.length} pilot candidate(s) shown · ${onMap} with mapped endpoints, `
+    + `${list.length - onMap} without a mappable position (listed, not on the map)`;
+  $('empty').hidden = list.length !== 0;
+}
+function select(e, fromMap){
+  for (const r of $('rows').children) r.setAttribute('aria-selected', String(r.dataset.key === keyOf(e)));
+  for (const [k, g] of markers) g.setAttribute('aria-pressed', String(k === keyOf(e)));
+  if (fromMap) { const row = [...$('rows').children].find(r => r.dataset.key === keyOf(e));
+                 if (row) row.scrollIntoView({block:'nearest'}); }
+  detail(e);
+}
+function detail(e){
+  const rows = Object.entries(e.evidence).map(([k,v]) =>
+    `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? (v.join(', ') || '—') : v)}</dd>`).join('');
+  const geo = e.geometry
+    ? e.geometry.coordinates.map(([lon, lat], i) => `${i === 0 ? 'before gap' : 'after gap'}: ${esc(lat)}, ${esc(lon)} (lat, lon)`).join('<br>')
+    : 'no mappable position — reason in limits';
+  $('detail').innerHTML = `
+    <dl><dt>id</dt><dd><code>${esc(keyOf(e) || '—')}</code></dd>
+        <dt>detector</dt><dd>${esc(e.detector)} <span class="sub">${esc(e.detector_version)}</span></dd>
+        <dt>participants</dt><dd><code>${esc(e.participants.join(', '))}</code></dd>
+        <dt>window</dt><dd>${esc(e.window_start)} → ${esc(e.window_end || 'open / right-censored')}</dd>
+        <dt>disposition</dt><dd>${esc(e.disposition)}</dd>
+        <dt>endpoints</dt><dd>${e.geometry ? geo /* every value escaped above */ : esc(geo)}</dd>
+        <dt>triage score</dt><dd>${e.triage_score === null ? 'unknown (not scored)' : esc(e.triage_score)}</dd></dl>
+    <p class="disclaimer">Candidate for human review only — not a finding about any vessel.</p>
+    <div class="limits"><strong>Limits:</strong> ${esc(e.limitations)}</div>
+    <dl>${rows}</dl>
+    <div class="sub">Source refs</div>
+    <div>${e.evidence_refs.map(r => `<code>${esc(r)}</code>`).join('<br>') || '<span class="sub">none</span>'}</div>`;
+}
+function showManifest(){
+  const m = doc.manifest;
+  const nl = Object.entries(m.not_loaded).map(([k, v]) => `${v} ${k}`).join(', ') || 'none';
+  $('manifest').innerHTML = [
+    ['run', m.run_id], ['source snapshot', m.source_snapshot.slice(0, 12) + '…'],
+    ['detector', m.detector_version], ['config', m.config_hash],
+    ['events', `${m.events_in_snapshot} shown of ${m.events_in_run} in run`],
+    ['counted, not loaded', nl],
+    ['display cap', m.truncated ? `${m.cap} (${m.omitted} omitted)` : `${m.cap} (not reached)`],
+    ['provenance', m.provenance.verified ? 'source chain verified'
+      : 'UNVERIFIED: ' + Object.entries(m.provenance.checks).filter(([, v]) => v !== 'pass').map(([k]) => k).join(', ')],
+  ].map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+  const attr = doc.basemap.attribution ? `Basemap: ${doc.basemap.attribution}` : doc.basemap.note;
+  $('footer').insertAdjacentHTML('afterbegin', `${esc(attr)}<br>`);
+}
+fetch(SNAPSHOT_URL)
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(d => {
+    if (!['PILOT_SAMPLE', 'UNVERIFIED_RUN'].includes(d.data_provenance))
+      throw new Error(`unexpected provenance ${d.data_provenance}`);
+    doc = d; all = d.events;
+    const banner = $('provenance-banner');
+    banner.textContent = d.banner;
+    // Only a verified source chain loses the red banner; UNVERIFIED_RUN stays red.
+    banner.classList.toggle('error', !(d.data_provenance === 'PILOT_SAMPLE' && d.manifest.provenance.verified === true));
+    proj = projection(d.view);
+    showManifest(); drawBase(); drawMarkers(); checkMarkers();
+    fill($('f-detector'), all.map(e => e.detector));
+    fill($('f-coverage'), all.map(e => e.coverage_status));
+    fill($('f-status'), all.map(e => e.status));
+    fill($('f-disposition'), all.map(e => e.disposition));
+    render();
+  })
+  .catch(err => { $('count').textContent = `Could not load ${SNAPSHOT_URL}: ${err}`; });
+for (const id of ['f-detector','f-coverage','f-status','f-disposition','t-from','t-to'])
+  $(id).addEventListener('input', render);
+$('reset').addEventListener('click', () => {
+  for (const id of ['f-detector','f-coverage','f-status','f-disposition']) $(id).value = '';
+  $('t-from').value = 0; $('t-to').value = 1440; render();
+});
+</script>
+</body>
+</html>
