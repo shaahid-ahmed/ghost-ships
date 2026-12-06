@@ -8,8 +8,9 @@
 Writes dashboard/data/u1_snapshot.json (git-ignored: it holds MMSIs). The run must reconcile with
 its own summary.json or nothing is written. It is labelled PILOT_SAMPLE (real NOAA AIS) only if the
 source chain verifies against data/raw (bytes + ingest manifest) and the committed trust anchor
-docs/q1_pilot_summary.json; otherwise (including any other --expected-summary) it is written as
-UNVERIFIED_RUN and the banner says so. The display cap is ui_max_events in
+docs/q1_pilot_summary.json, and the anchor's bytes and the run's events.jsonl match the reviewed
+digests pinned in ghost_ships.ui.snapshot.PILOT_ANCHOR; otherwise (including any other
+--expected-summary or any edited event) it is written as UNVERIFIED_RUN and the banner says so. The display cap is ui_max_events in
 configs/config.yaml. The coastline (display context only) is read from data/reference/coastline
 when present; fetch it with scripts/fetch_reference.py --fetch coastline.
 """

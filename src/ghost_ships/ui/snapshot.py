@@ -19,12 +19,13 @@ Internal consistency is not provenance. The snapshot is labelled ``PILOT_SAMPLE`
 only when the whole source chain verifies (raw file bytes -> latest ``complete`` ingest-manifest
 row from the NOAA source -> the run's per-day source hashes -> its recomputed source snapshot ->
 the expected pilot summary) **and** that expected summary is the committed trust anchor
-``docs/q1_pilot_summary.json``, whose per-day SHA-256 values synthetic bytes cannot reproduce.
-A caller-supplied expected summary can still be compared, but the result is ``UNVERIFIED_RUN``.
-Anything else is labelled ``UNVERIFIED_RUN`` with the failing checks listed. This is a local hash
-chain: it shows the run used the bytes the ingest step downloaded and validated against the
-committed pilot, not that the remote publisher is authentic; local edits to the committed anchor
-show up in ``git status``.
+``docs/q1_pilot_summary.json`` with exactly the reviewed content digest in ``PILOT_ANCHOR``
+**and** the run's whole ``events.jsonl`` has the reviewed digest of the pilot's events (a replay
+is byte-identical), so no event field (end time, endpoint, anything) can be edited under the
+real-data label. A caller-supplied or locally edited expected summary can still be compared, but
+the result is ``UNVERIFIED_RUN``. Anything else is labelled ``UNVERIFIED_RUN`` with the failing
+checks listed. The pinned digests live in reviewed code: this guards against changed data files,
+not against changed code, and it does not show that the remote publisher is authentic.
 
 The output contains MMSIs, so it must stay in a git-ignored location. Nothing here scores or
 interprets an event.
@@ -49,6 +50,13 @@ from ghost_ships.detectors import q1_pilot as q1
 VERIFIED, UNVERIFIED = "PILOT_SAMPLE", "UNVERIFIED_RUN"
 # Trust anchor for the real-data label: the committed, reviewed pilot summary.
 TRUSTED_SUMMARY = Path(__file__).resolve().parents[3] / "docs/q1_pilot_summary.json"
+# Reviewed digests of the committed pilot: the summary file's bytes and the full events.jsonl a
+# replay of that pilot produces (byte-identical on re-run; contains no identifiers itself).
+# Changing these is a reviewed code change; a test pins the summary digest to the committed file.
+PILOT_ANCHOR = {
+    "summary_sha256": "0a75eff097d1e47daba595439a239f3169d3ee99c7f40aaa6fbad96df67937b8",
+    "events_sha256": "2e426f8d75ada87aa1df9a0706053b90f5a526ef81be81db0b9f631e057be277",
+}
 NOAA_PREFIX = "https://noaaocm.blob.core.windows.net/ais/"
 # Appended by coverage_gaps._event when an event has no geometry (drift is tested).
 NO_LOCATION_SUFFIX = (" No single location: an endpoint position is missing or contradictory, "
@@ -165,10 +173,10 @@ def _hex64(x) -> bool:
 
 
 def verify_provenance(summary: dict, *, source_manifest=None, raw_dir=None,
-                      expected_summary=None) -> dict:
+                      expected_summary=None, events_path=None) -> dict:
     """Check each link of the source chain; every check is ``pass``, ``fail: ...`` or ``not checked``."""
     checks = dict.fromkeys(("source_hashes", "source_snapshot", "ingest_manifest", "raw_files",
-                            "expected_pilot", "trusted_summary"), "not checked")
+                            "expected_pilot", "trusted_summary", "pinned_events"), "not checked")
     scope = summary["scope"]
     days = sorted(scope["baseline_dates"] + [scope["eval_date"]])
     hashes = (summary.get("input") or {}).get("source_sha256")
@@ -223,9 +231,17 @@ def verify_provenance(summary: dict, *, source_manifest=None, raw_dir=None,
                     diff.append(f"scope.{k}")
             checks["expected_pilot"] = f"fail: differs from expected pilot in {diff}" if diff else "pass"
         trusted = Path(TRUSTED_SUMMARY)
-        checks["trusted_summary"] = (
-            "pass" if trusted.is_file() and path.resolve() == trusted.resolve()
-            else f"fail: expected pilot is not the committed trust anchor {trusted.name}")
+        if not (trusted.is_file() and path.is_file() and path.resolve() == trusted.resolve()):
+            checks["trusted_summary"] = f"fail: expected pilot is not the committed trust anchor {trusted.name}"
+        elif _sha256(path) != PILOT_ANCHOR["summary_sha256"]:
+            checks["trusted_summary"] = f"fail: {trusted.name} content differs from the reviewed digest"
+        else:
+            checks["trusted_summary"] = "pass"
+
+    if events_path is not None:
+        checks["pinned_events"] = (
+            "pass" if Path(events_path).is_file() and _sha256(Path(events_path)) == PILOT_ANCHOR["events_sha256"]
+            else "fail: events.jsonl is not the reviewed pilot run (digest differs)")
 
     return {"verified": all(v == "pass" for v in checks.values()), "checks": checks,
             "source_sha256": hashes}
@@ -337,7 +353,7 @@ def build_snapshot(run_dir, *, max_events, coastline=None, source_manifest=None,
                    "note": "Coastline not loaded (fetch it with scripts/fetch_reference.py)."}
 
     prov = verify_provenance(summary, source_manifest=source_manifest, raw_dir=raw_dir,
-                             expected_summary=expected_summary)
+                             expected_summary=expected_summary, events_path=events_path)
     n_base = len(scope["baseline_dates"])
     if prov["verified"]:
         banner = (f"PILOT SAMPLE (1 evaluation day {eval_day}, region {region.name}) — real NOAA AIS "

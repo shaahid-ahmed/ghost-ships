@@ -116,8 +116,16 @@ def verified_world(root):
     doc = json.loads((run / "summary.json").read_text())
     doc.pop("run_dir")
     expected.write_text(json.dumps(doc))
+    anchor = {"summary_sha256": hashlib.sha256(expected.read_bytes()).hexdigest(),
+              "events_sha256": hashlib.sha256((run / "events.jsonl").read_bytes()).hexdigest()}
     return {"run": run, "source_manifest": manifest, "raw_dir": raw, "expected_summary": expected,
-            "hashes": hashes}
+            "hashes": hashes, "anchor": anchor}
+
+
+def trust_world(w):
+    """Let a synthetic world stand in for the committed pilot: both the path and the pinned digests."""
+    return [mock.patch.object(snap, "TRUSTED_SUMMARY", w["expected_summary"]),
+            mock.patch.object(snap, "PILOT_ANCHOR", w["anchor"])]
 
 
 def shp_zip(lines):
@@ -339,10 +347,10 @@ class TestProvenance(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.w = verified_world(self.tmp.name)
-        # The synthetic chain plays the committed docs/q1_pilot_summary.json only through this patch.
-        patcher = mock.patch.object(snap, "TRUSTED_SUMMARY", self.w["expected_summary"])
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # The synthetic chain plays the committed pilot only through these patches.
+        for patcher in trust_world(self.w):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def build(self, **over):
         kw = {k: self.w[k] for k in ("source_manifest", "raw_dir", "expected_summary")}
@@ -455,6 +463,42 @@ class TestProvenance(unittest.TestCase):
         doc = self.build(expected_summary=ROOT / "docs/q1_pilot_summary.json")
         self.assert_unverified(doc, "expected_pilot")
         self.assertEqual(doc["manifest"]["provenance"]["checks"]["trusted_summary"], "pass")
+
+
+    def test_pinned_digests_match_the_committed_pilot(self):
+        mock.patch.stopall()
+        self.assertEqual(hashlib.sha256(snap.TRUSTED_SUMMARY.read_bytes()).hexdigest(),
+                         snap.PILOT_ANCHOR["summary_sha256"])
+        self.assertTrue(all(snap._hex64(v) for v in snap.PILOT_ANCHOR.values()))
+
+    def test_trusted_path_with_replaced_content_is_not_verified(self):
+        # PR #33 re-review 3: synthetic bytes written to the trusted path must not authorize a run.
+        mock.patch.stopall()
+        with mock.patch.object(snap, "TRUSTED_SUMMARY", self.w["expected_summary"]):
+            doc = self.build()  # real pinned digests, synthetic content at the trusted path
+        self.assert_unverified(doc, "trusted_summary")
+        self.assertEqual(doc["manifest"]["provenance"]["checks"]["expected_pilot"], "pass")
+
+    def test_edited_trusted_content_is_not_verified(self):
+        exp = json.loads(self.w["expected_summary"].read_text())
+        self.w["expected_summary"].write_text(json.dumps(exp, indent=1))  # same facts, other bytes
+        self.assert_unverified(self.build(), "trusted_summary")
+
+    def test_event_end_and_endpoint_edits_are_not_verified(self):
+        # PR #33 re-review 3 reproduction: move an endpoint_outside_core event's second endpoint,
+        # shift window_end by an hour and make the end ref match. Ids and counts still reconcile.
+        path = self.w["run"] / "events.jsonl"
+        evs = [json.loads(x) for x in path.read_text().splitlines()]
+        e = evs[2]
+        self.assertEqual(snap.disposition(e, REGION, EVAL), "endpoint_outside_core")
+        t1 = int(e["evidence_refs"][1].rsplit(":", 1)[1]) + 3600
+        e["geometry"]["coordinates"][1] = [-73.8, 41.6]
+        e["window_end"] = datetime.fromtimestamp(t1, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        e["evidence_refs"][1] = f"heard_at:{e['participants'][0]}:{t1}"
+        path.write_text("".join(json.dumps(x, sort_keys=True) + "\n" for x in evs))
+        doc = self.build()  # still builds: the edit is self-consistent ...
+        self.assert_unverified(doc, "pinned_events")  # ... but it is not the reviewed run
+        self.assertNotIn("source chain verified", doc["banner"])
 
 
 class TestEventProvenance(unittest.TestCase):

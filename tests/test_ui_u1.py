@@ -207,7 +207,8 @@ class TestBrowserLinking(unittest.TestCase):
             (site / "u1_pilot_map.html").write_text(page)
             if verified:
                 w = verified_world(Path(d) / "world")
-                with mock.patch.object(snap, "TRUSTED_SUMMARY", w["expected_summary"]):
+                with mock.patch.object(snap, "TRUSTED_SUMMARY", w["expected_summary"]), \
+                        mock.patch.object(snap, "PILOT_ANCHOR", w["anchor"]):
                     doc = snap.build_snapshot(w["run"], max_events=500, source_manifest=w["source_manifest"],
                                               raw_dir=w["raw_dir"], expected_summary=w["expected_summary"])
             else:
