@@ -51,7 +51,7 @@ class FakeOpener:
         return FakeResponse(self.pages[int(q.get("offset", ["0"])[0])], self.headers)
 
 
-def page(ids, next_offset, total=5, versions=("public-global-gaps-events:v4.0",)):
+def page(ids, next_offset, total=5, versions=("public-global-gaps-events:v5.0",)):
     return {"entries": [{"id": i} for i in ids], "total": total, "limit": 2,
             "offset": 0, "nextOffset": next_offset, "metadata": {"datasets": list(versions)}}
 
@@ -65,7 +65,7 @@ class TestRequests(unittest.TestCase):
         self.assertEqual(req.get_header("Authorization"), "Bearer tok")
         self.assertTrue(req.get_header("User-agent").startswith("ghost-ships"))
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
-        self.assertEqual(q["datasets[0]"], [gfw.GAPS_DATASET])
+        self.assertEqual(q["datasets[0]"], ["public-global-gaps-events:v5.0"])
         self.assertEqual(q["end-date"], ["2024-01-04"])
 
     def test_missing_token_is_blocked_not_zero(self):
@@ -103,7 +103,8 @@ class TestPagination(unittest.TestCase):
         r = gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", page_size=2, opener=op)
         self.assertEqual([e["id"] for e in r["entries"]], [1, 2, 3, 4, 5])
         self.assertEqual((r["pages"], r["total"], r["complete"]), (3, 5, True))
-        self.assertEqual(r["versions"], ["public-global-gaps-events:v4.0"])
+        self.assertEqual(r["versions"], ["public-global-gaps-events:v5.0"])
+        self.assertEqual(r["duplicate_ids"], 0)
 
     def test_page_cap_is_reported_incomplete(self):
         op = FakeOpener({0: page([1, 2], 2), 2: page([3, 4], 4)})
@@ -115,6 +116,44 @@ class TestPagination(unittest.TestCase):
         op = FakeOpener({0: page([1], 0)})
         with self.assertRaisesRegex(gfw.GFWError, "did not advance"):
             gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=op)
+
+    def test_truncated_walk_fails_instead_of_reporting_complete(self):
+        op = FakeOpener({0: page([1], None, total=5)})
+        with self.assertRaisesRegex(gfw.GFWError, "inconsistent pagination"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=op)
+
+    def test_total_changing_mid_walk_fails(self):
+        op = FakeOpener({0: page([1, 2], 2, total=4), 2: page([3, 4], None, total=6)})
+        with self.assertRaisesRegex(gfw.GFWError, "total changed"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", page_size=2, opener=op)
+
+    def test_malformed_page_shape_fails(self):
+        bad = {"entries": None, "total": 1, "nextOffset": None}
+        with self.assertRaisesRegex(gfw.GFWError, "entries"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=FakeOpener({0: bad}))
+        with self.assertRaisesRegex(gfw.GFWError, "total"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b",
+                          opener=FakeOpener({0: {"entries": [], "nextOffset": None}}))
+
+    def test_duplicate_ids_are_reported_separately(self):
+        op = FakeOpener({0: page([1, 1, 2], None, total=3)})
+        r = gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=op)
+        self.assertEqual((len(r["entries"]), r["duplicate_ids"], r["complete"]), (3, 1, True))
+
+    def test_pinned_version_is_enforced(self):
+        ok = gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0",
+                           opener=FakeOpener({0: page([1], None, total=1)}))
+        self.assertTrue(ok["complete"])
+        drift = FakeOpener({0: page([1], None, total=1, versions=("public-global-gaps-events:v6.0",))})
+        with self.assertRaisesRegex(gfw.GFWError, "expected v5.0"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0", opener=drift)
+        silent = FakeOpener({0: page([1], None, total=1, versions=())})
+        with self.assertRaisesRegex(gfw.GFWError, "cannot be verified"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0", opener=silent)
+
+    def test_requests_use_explicit_version_not_latest(self):
+        for name in (gfw.GAPS_DATASET, *gfw.ENCOUNTER_DATASETS, gfw.PORT_VISITS_DATASET):
+            self.assertTrue(name.endswith(":v5.0"), name)
 
     def test_version_also_read_from_header(self):
         self.assertEqual(gfw.dataset_versions({}, {"x-datasets": "a:v1, b:v2"}), ["a:v1", "b:v2"])
@@ -146,11 +185,90 @@ class TestEventHelpers(unittest.TestCase):
         self.assertEqual(gfw.ssvid(self.ev), "367535260")
         self.assertIsNone(gfw.ssvid({"vessel": {"ssvid": ""}}))
 
-    def test_payload_ssvid_search_is_field_exact(self):
-        payload = {"entries": [{"selfReportedInfo": [{"ssvid": "367535260"}]}]}
-        self.assertTrue(gfw.payload_has_ssvid(payload, "367535260"))
-        self.assertFalse(gfw.payload_has_ssvid(payload, "36753526"))
-        self.assertFalse(gfw.payload_has_ssvid({"name": "367535260"}, "367535260"))
+    def test_encounter_has_two_participants(self):
+        enc = {"vessel": {"ssvid": "210631000"},
+               "encounter": {"vessel": {"ssvid": "273355780", "type": "fishing"}}}
+        self.assertEqual(gfw.partner_ssvid(enc), "273355780")
+        self.assertEqual(gfw.participant_ssvids(enc), ["210631000", "273355780"])
+        self.assertEqual(gfw.participant_ssvids(self.ev), ["367535260"])
+
+
+class TestVesselIdentity(unittest.TestCase):
+    def rec(self, mmsi, frm, to):
+        return {"ssvid": mmsi, "transmissionDateFrom": frm, "transmissionDateTo": to}
+
+    def test_only_a_record_transmitting_in_the_window_is_a_match(self):
+        old = [{"selfReportedInfo": [self.rec("367000001", "2012-05-25 15:16:29 UTC",
+                                              "2013-11-02 08:00:00 UTC")]}]
+        self.assertEqual(gfw.dated_identity_match(old, "367000001", "2024-01-01", "2024-01-02"),
+                         "ssvid_outside_window")
+        cur = old + [{"selfReportedInfo": [self.rec("367000001", "2023-06-01 00:00:00 UTC",
+                                                    "2024-03-01 00:00:00 UTC")]}]
+        self.assertEqual(gfw.dated_identity_match(cur, "367000001", "2024-01-01", "2024-01-02"),
+                         "dated_match")
+
+    def test_registry_or_undated_ssvid_is_not_a_broadcast_match(self):
+        reg = [{"registryInfo": [self.rec("367000001", "2023-01-01 00:00:00 UTC",
+                                          "2025-01-01 00:00:00 UTC")]}]
+        self.assertEqual(gfw.dated_identity_match(reg, "367000001", "2024-01-01", "2024-01-02"),
+                         "no_ssvid_match")
+        undated = [{"selfReportedInfo": [{"ssvid": "367000001"}]}]
+        self.assertEqual(gfw.dated_identity_match(undated, "367000001", "2024-01-01", "2024-01-02"),
+                         "ssvid_outside_window")
+
+    def test_search_follows_since_token_across_pages(self):
+        pages = {None: {"entries": [{"id": "a"}], "since": "tok2", "total": 2},
+                 "tok2": {"entries": [{"id": "b"}], "since": None, "total": 2}}
+        seen = []
+
+        def opener(req, timeout=None):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
+            since = q.get("since", [None])[0]
+            seen.append(since)
+            return FakeResponse(pages[since])
+        r = gfw.search_vessel_all("tok", "367000001", opener=opener)
+        self.assertEqual(([e["id"] for e in r["entries"]], r["complete"], seen),
+                         (["a", "b"], True, [None, "tok2"]))
+
+    def test_capped_search_without_a_dated_match_is_inconclusive(self):
+        old = [{"selfReportedInfo": [self.rec("367000001", "2012-05-25 15:16:29 UTC",
+                                              "2013-11-02 08:00:00 UTC")]}]
+        hit = [{"selfReportedInfo": [self.rec("367000001", "2023-06-01 00:00:00 UTC",
+                                              "2024-03-01 00:00:00 UTC")]}]
+        win = ("367000001", "2024-01-01", "2024-01-02")
+        self.assertEqual(gfw.identity_outcome({"entries": [], "complete": False}, *win),
+                         "inconclusive_capped")
+        self.assertEqual(gfw.identity_outcome({"entries": old, "complete": False}, *win),
+                         "inconclusive_capped")
+        self.assertEqual(gfw.identity_outcome({"entries": hit, "complete": False}, *win),
+                         "dated_match")
+        self.assertEqual(gfw.identity_outcome({"entries": [], "complete": True}, *win),
+                         "no_ssvid_match")
+
+    def test_identity_search_is_pinned_and_checked(self):
+        self.assertEqual(gfw.VESSEL_IDENTITY_DATASET, "public-global-vessel-identity:v5.0")
+        urls = []
+
+        def ok(req, timeout=None):
+            urls.append(req.full_url)
+            return FakeResponse({"entries": [], "since": None},
+                                {"x-deprecated-dataset": "a:v4.0=a:v5.0"})
+        r = gfw.search_vessel_all("tok", "367000001", expected_version="v5.0", opener=ok)
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(urls[0]).query)
+        self.assertEqual(q["datasets[0]"], ["public-global-vessel-identity:v5.0"])
+        self.assertEqual(r["deprecated"], ["a:v4.0=a:v5.0"])
+        drift = lambda req, timeout=None: FakeResponse(  # noqa: E731
+            {"entries": [], "since": None}, {"x-datasets": "public-global-vessel-identity:v6.0"})
+        with self.assertRaisesRegex(gfw.GFWError, "expected v5.0"):
+            gfw.search_vessel_all("tok", "367000001", expected_version="v5.0", opener=drift)
+
+    def test_search_repeating_token_fails_and_cap_is_incomplete(self):
+        loop = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": "same"})  # noqa: E731
+        with self.assertRaisesRegex(gfw.GFWError, "repeated"):
+            gfw.search_vessel_all("tok", "367000001", opener=loop)
+        n = iter(range(100))
+        fresh = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": f"t{next(n)}"})  # noqa: E731
+        self.assertFalse(gfw.search_vessel_all("tok", "367000001", max_pages=3, opener=fresh)["complete"])
 
 
 class TestProbeHelpers(unittest.TestCase):
@@ -183,6 +301,51 @@ class TestProbeHelpers(unittest.TestCase):
             s = json.loads(out.read_text())
             self.assertEqual(s["status"], "BLOCKED")
             self.assertEqual(s["datasets"], {})
+        finally:
+            if old is not None:
+                os.environ["GFW_TOKEN"] = old
+
+    def test_encounter_partner_absent_from_noaa_is_reported(self):
+        events = [{"id": "e1", "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"},
+                   "encounter": {"vessel": {"ssvid": "111000000", "type": "fishing"}}}]
+        missing = self.f.with_name("ais-2024-01-02.csv.zst")
+        r = probe.noaa_presence(events, ("8456",), [self.f, missing], ["cat"])
+        self.assertEqual(r["primary"], {"mmsis": 1, "present": 1})
+        self.assertEqual(r["partner"], {"mmsis": 1, "present": 0})
+        self.assertEqual((r["events_with_partner"], r["events_all_participants_present"]), (1, 0))
+        self.assertEqual((r["noaa_files_checked"], r["noaa_files_missing"]),
+                         ([self.f.name], [missing.name]))
+
+    def test_other_dataset_spelling_only_after_not_found(self):
+        calls = []
+
+        def fake(token, name, *args, **kw):
+            calls.append(name)
+            if name.startswith("public-global-encounters-events"):
+                raise gfw.GFWHTTPError(404, "HTTP 404: nf")
+            return {"dataset": name}
+        orig = gfw.fetch_all
+        gfw.fetch_all = fake
+        try:
+            r, errs = probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+            self.assertEqual(r["dataset"], "public-global-encounter-events:v5.0")
+            self.assertEqual(len(errs), 1)
+            gfw.fetch_all = lambda *a, **k: (_ for _ in ()).throw(gfw.GFWError("total changed"))
+            with self.assertRaises(gfw.GFWError):
+                probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+        finally:
+            gfw.fetch_all = orig
+
+    def test_tiny_mode_is_small_and_labelled(self):
+        old = os.environ.pop("GFW_TOKEN", None)
+        try:
+            out = pathlib.Path(self.tmp.name) / "tiny.json"
+            rc = probe.main(["--tiny", "--summary", str(out), "--cache-dir", self.tmp.name,
+                             "--raw-dir", self.tmp.name])
+            s = json.loads(out.read_text())
+            self.assertEqual((rc, s["status"], s["mode"]), (2, "BLOCKED", "tiny"))
+            self.assertEqual(s["window"], {"start": "2024-01-01", "end_exclusive": "2024-01-02"})
+            self.assertEqual((s["page_size"], s["max_pages"]), (2, 3))
         finally:
             if old is not None:
                 os.environ["GFW_TOKEN"] = old

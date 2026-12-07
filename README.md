@@ -20,7 +20,7 @@ review—not proof of intent, illegal activity or physical transfers**.
 | GS-05 evidence adapter | Partial stdlib row contract plus PO-approved **planned** GS-07 handoff: valid positioned fixes in `silver/positions`, invalid-position receipts in `silver/heard_at`; T2 derives H3. In-memory projection tested (14 adapter tests); see `docs/silver_positions_contract.md` | Neither silver branch is persisted yet; no typed bronze Parquet, conflict-grouping stage or snapshot publisher; GS-03 port layer still pending |
 | GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet: local PyArrow 204,129,962 B; **Spark/YARN/HDFS 170,169,578 B at replication 1, 7,292,731 read-back rows, application `_8979` SUCCEEDED**; see `docs/cluster_capacity_probe.json` | Not typed bronze, representative seasonal throughput, replicated snapshots/spill, silver/gold, or annual approval |
 | Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels; Spark job on the lake not done. See `docs/q1_coverage_gaps.md` |
-| GFW access probe (GS-04) | **Completed** — authenticated v3 access; versions resolved (v5.0); complete paging for gaps (11,611) and encounters (9,394); 19/20 NOAA MMSIs found in GFW by `ssvid`; US EEZ IDs confirmed. See `docs/gfw_probe.md` | Port visits need a region-filtered walk; matching is GS-10 |
+| GFW access probe (GS-04) | **In progress** — authenticated v3 access; complete paging for gaps (11,611) and encounters (9,394) in the 2026-11-28 run; client now pins `:v5.0` for events and vessel identity and enforces it, fails closed on inconsistent pagination, checks both encounter participants and does dated, fully paginated identity matching. See `docs/gfw_probe.md` | Tiny authenticated run with the pinned client (`--tiny`) to record versions, paging and identity results; port visits need a region-filtered walk; matching is GS-10 |
 | Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -108,14 +108,15 @@ network access, and at least one NOAA pilot file in `data/raw/` for the MMSI che
 ```bash
 export GFW_TOKEN=...
 python3 scripts/probe_gfw.py --start 2024-01-01 --end 2024-01-04
+python3 scripts/probe_gfw.py --tiny     # small acceptance run: 1 day, 2 events/page, ≤ 3 pages
 ```
 
 The client always sends a custom `User-Agent` (Cloudflare refuses default client signatures).
 It writes aggregate counts to `data/gfw_probe/summary.json` and caches raw responses
 beside it; `data/gfw_probe/` is gitignored. A missing token or refused access exits 2 and is
 recorded as BLOCKED, never as zero events. GFW events are algorithm output, not ground truth.
-The 2026-11-28 run resolved every dataset to v5.0 (frozen as `gfw_dataset_version`); results
-and per-question comparability are in `docs/gfw_probe.md`.
+Dataset identifiers are pinned to `validation.gfw_dataset_version` (`v5.0`) and the probe stops
+if GFW reports another version. Results, withdrawn claims and comparability: `docs/gfw_probe.md`.
 
 ## NYU Dataproc access
 

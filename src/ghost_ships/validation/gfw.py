@@ -23,18 +23,41 @@ BASE_URL = "https://gateway.api.globalfishingwatch.org"
 # observed 2026-11-23 with the default urllib/curl User-Agent), so always send our own.
 USER_AGENT = "ghost-ships-gs04-probe/0.2 (NYU CS-GY 6513 course project)"
 
-GAPS_DATASET = "public-global-gaps-events:latest"
+# Datasets are pinned to an explicit version: ``:latest`` moved from v4 to v5 on 2026-10-21
+# (GFW release notes), so an alias would let a rerun change data under a frozen setting.
+# ``fetch_all(expected_version=...)`` fails if the response metadata reports anything else.
+PINNED_VERSION = "v5.0"
+GAPS_BASE = "public-global-gaps-events"
 # GFW documentation spells the encounters dataset both ways; the probe records which works.
-ENCOUNTER_DATASETS = ("public-global-encounters-events:latest",
-                      "public-global-encounter-events:latest")
-PORT_VISITS_DATASET = "public-global-port-visits-events:latest"
-VESSEL_IDENTITY_DATASET = "public-global-vessel-identity:latest"
+ENCOUNTER_BASES = ("public-global-encounters-events", "public-global-encounter-events")
+PORT_VISITS_BASE = "public-global-port-visits-events"
+
+
+def pinned(base: str, version: str = PINNED_VERSION) -> str:
+    """``public-global-gaps-events`` + ``v5.0`` -> ``public-global-gaps-events:v5.0``."""
+    return f"{base}:{version}"
+
+
+GAPS_DATASET = pinned(GAPS_BASE)
+ENCOUNTER_DATASETS = tuple(pinned(b) for b in ENCOUNTER_BASES)
+PORT_VISITS_DATASET = pinned(PORT_VISITS_BASE)
+# Vessel identity is pinned too: GFW's key-concepts page lists
+# public-global-vessel-identity:v5.0 as the current explicit version.
+VESSEL_IDENTITY_BASE = "public-global-vessel-identity"
+VESSEL_IDENTITY_DATASET = pinned(VESSEL_IDENTITY_BASE)
 
 Opener = Callable[..., Any]
 
 
 class GFWError(RuntimeError):
     """The request failed for a reason other than refused access (bad request, 5xx, network)."""
+
+
+class GFWHTTPError(GFWError):
+    """A non-access HTTP error; ``code`` lets callers tell "no such dataset" from the rest."""
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 class GFWBlocked(GFWError):
@@ -67,7 +90,7 @@ def _request(path: str, params: list[tuple[str, Any]], token: str | None,
         detail = (e.read() or b"").decode("utf-8", "replace")[:500]
         if e.code in (401, 403):
             raise GFWBlocked(f"HTTP {e.code}: {detail}") from e
-        raise GFWError(f"HTTP {e.code}: {detail}") from e
+        raise GFWHTTPError(e.code, f"HTTP {e.code}: {detail}") from e
     except urllib.error.URLError as e:
         raise GFWError(f"network error: {e.reason}") from e
     try:
@@ -115,38 +138,160 @@ def dataset_versions(payload: dict, headers: dict | None = None) -> list[str]:
     return found
 
 
+def _version_ok(reported: str, expected: str) -> bool:
+    return reported.rsplit(":", 1)[-1] == expected
+
+
 def fetch_all(token: str | None, dataset: str, start: str, end: str,
               page_size: int = 100, max_pages: int = 50,
+              expected_version: str | None = None,
               opener: Opener = urllib.request.urlopen) -> dict:
-    """Follow ``nextOffset`` until it is null. ``complete`` is False if ``max_pages`` stopped
-    the walk early, so a capped run can never be reported as the whole population."""
+    """Follow ``nextOffset`` until it is null, failing closed on anything inconsistent.
+
+    - every page must carry an ``entries`` list and an integer ``total`` that never changes;
+    - when the walk ends on its own, the entries collected must equal ``total``;
+    - ``complete`` is False only when ``max_pages`` stopped the walk (a capped run is never
+      reported as the whole population);
+    - duplicate event IDs are counted and reported, not hidden;
+    - with ``expected_version``, every version the response reports must match it, and a
+      response that reports none is an error (the pin cannot be verified).
+    """
     entries: list[dict] = []
     versions: list[str] = []
     offset, pages, total = 0, 0, None
     while offset is not None and pages < max_pages:
         payload, headers = get_events(token, [dataset], start, end, page_size, offset,
                                       opener=opener)
-        entries.extend(payload.get("entries") or [])
-        total = payload.get("total", total)
+        page = payload.get("entries")
+        if not isinstance(page, list):
+            raise GFWError(f"malformed page at offset {offset}: 'entries' is not a list")
+        t = payload.get("total")
+        if not isinstance(t, int) or isinstance(t, bool) or t < 0:
+            raise GFWError(f"malformed page at offset {offset}: 'total' is {t!r}")
+        if total is not None and t != total:
+            raise GFWError(f"total changed during the walk ({total} -> {t}); data moved underneath")
+        total = t
+        entries.extend(page)
         for v in dataset_versions(payload, headers):
             if v not in versions:
                 versions.append(v)
         nxt = payload.get("nextOffset")
-        if nxt is not None and nxt <= offset:
-            raise GFWError(f"pagination did not advance (offset={offset}, nextOffset={nxt})")
+        if nxt is not None and (not isinstance(nxt, int) or nxt <= offset):
+            raise GFWError(f"pagination did not advance (offset={offset}, nextOffset={nxt!r})")
         offset = nxt
         pages += 1
+    complete = offset is None
+    if complete and len(entries) != total:
+        raise GFWError(f"inconsistent pagination: walk ended with {len(entries)} entries "
+                       f"but total={total}")
+    if expected_version is not None:
+        if not versions:
+            raise GFWError(f"{dataset}: response reported no dataset version; pin to "
+                           f"{expected_version} cannot be verified")
+        wrong = [v for v in versions if not _version_ok(v, expected_version)]
+        if wrong:
+            raise GFWError(f"{dataset}: response resolved {wrong}, expected {expected_version}")
+    ids = [e.get("id") for e in entries]
     return {"dataset": dataset, "entries": entries, "total": total, "pages": pages,
-            "complete": offset is None, "versions": versions}
+            "complete": complete, "versions": versions,
+            "duplicate_ids": len(ids) - len(set(ids))}
 
 
 def search_vessel(token: str | None, query: str,
-                  dataset: str = VESSEL_IDENTITY_DATASET,
+                  dataset: str = VESSEL_IDENTITY_DATASET, limit: int = 50,
+                  since: str | None = None,
                   opener: Opener = urllib.request.urlopen) -> dict:
-    """GET /v3/vessels/search for an MMSI (or name/IMO) in the vessel-identity dataset."""
-    payload, _ = _request("/v3/vessels/search", [("query", query), ("datasets[0]", dataset)],
-                          token, opener)
-    return payload
+    """One page of GET /v3/vessels/search (``since`` = the next-page token GFW returned)."""
+    return _search_page(token, query, dataset, limit, since, opener)[0]
+
+
+def _search_page(token, query, dataset, limit, since, opener) -> tuple[dict, dict]:
+    params: list[tuple[str, Any]] = [("query", query), ("datasets[0]", dataset), ("limit", limit)]
+    if since:
+        params.append(("since", since))
+    return _request("/v3/vessels/search", params, token, opener)
+
+
+def search_vessel_all(token: str | None, query: str,
+                      dataset: str = VESSEL_IDENTITY_DATASET, limit: int = 50,
+                      max_pages: int = 20, expected_version: str | None = None,
+                      opener: Opener = urllib.request.urlopen) -> dict:
+    """Every page of a vessel search, following the ``since`` token until GFW stops sending
+    one. ``complete`` is False if ``max_pages`` stopped it; a repeated token is an error.
+    With ``expected_version``, any version the response reports (metadata or ``x-datasets``)
+    must match it; an ``x-deprecated-dataset`` header is recorded."""
+    entries: list[dict] = []
+    versions: list[str] = []
+    deprecated: list[str] = []
+    token_seen: set[str] = set()
+    since, pages, total = None, 0, None
+    while pages < max_pages:
+        payload, headers = _search_page(token, query, dataset, limit, since, opener)
+        if headers.get("x-deprecated-dataset") and headers["x-deprecated-dataset"] not in deprecated:
+            deprecated.append(headers["x-deprecated-dataset"])
+        page = payload.get("entries")
+        if not isinstance(page, list):
+            raise GFWError(f"malformed vessel-search page for {query!r}: 'entries' is not a list")
+        entries.extend(page)
+        total = payload.get("total", total)
+        for v in dataset_versions(payload, headers):
+            if expected_version is not None and not _version_ok(v, expected_version):
+                raise GFWError(f"{dataset}: search resolved {v}, expected {expected_version}")
+            if v not in versions:
+                versions.append(v)
+        pages += 1
+        nxt = payload.get("since")
+        if not nxt or not page:
+            return {"entries": entries, "total": total, "pages": pages, "complete": True,
+                    "versions": versions, "deprecated": deprecated}
+        if nxt in token_seen:
+            raise GFWError(f"vessel-search pagination repeated its token for {query!r}")
+        token_seen.add(nxt)
+        since = nxt
+    return {"entries": entries, "total": total, "pages": pages, "complete": False,
+            "versions": versions, "deprecated": deprecated}
+
+
+def _gfw_time(v: Any) -> str | None:
+    """'2012-05-25 15:16:29 UTC' or ISO '2012-05-25T15:16:29Z' -> '2012-05-25T15:16:29'."""
+    if not v:
+        return None
+    t = str(v).strip().replace(" UTC", "").replace("Z", "").replace(" ", "T")
+    return t[:19] if len(t) >= 10 else None
+
+
+def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -> str:
+    """Classify a vessel search against one MMSI and a UTC window [start, end).
+
+    Only ``selfReportedInfo[]`` records count: they are the AIS broadcasts (``ssvid`` = MMSI)
+    with ``transmissionDateFrom``/``transmissionDateTo``. Registry arrays are not broadcasts.
+
+    - ``dated_match``: a self-reported record with this ssvid transmitted during the window;
+    - ``ssvid_outside_window``: this ssvid exists, but no record's dates cover the window
+      (e.g. a 2012-13 record for a 2024 sample) or the dates are missing;
+    - ``no_ssvid_match``: no self-reported record carries this ssvid.
+    """
+    lo, hi = f"{start}T00:00:00", f"{end}T00:00:00"
+    seen_ssvid = False
+    for e in entries:
+        for rec in (e.get("selfReportedInfo") or []):
+            if str(rec.get("ssvid", "")) != str(mmsi):
+                continue
+            seen_ssvid = True
+            a, b = _gfw_time(rec.get("transmissionDateFrom")), _gfw_time(rec.get("transmissionDateTo"))
+            if a and b and a < hi and b >= lo:
+                return "dated_match"
+    return "ssvid_outside_window" if seen_ssvid else "no_ssvid_match"
+
+
+def identity_outcome(search: dict, mmsi: str, start: str, end: str) -> str:
+    """Outcome for one MMSI from a ``search_vessel_all`` result. A search stopped by the page
+    cap can still prove a dated match, but anything else from it is ``inconclusive_capped``:
+    the missing pages could hold the record."""
+    outcome = dated_identity_match(search["entries"], mmsi, start, end)
+    if outcome != "dated_match" and not search.get("complete"):
+        return "inconclusive_capped"
+    return outcome
 
 
 # ------------------------------------------------------------------ event helpers
@@ -188,15 +333,19 @@ def ssvid(event: dict) -> str | None:
     return str(v) if v not in (None, "") else None
 
 
-def payload_has_ssvid(payload: Any, mmsi: str) -> bool:
-    """Does any ``ssvid`` field anywhere in a GFW response equal this MMSI?"""
-    if isinstance(payload, dict):
-        if str(payload.get("ssvid", "")) == str(mmsi):
-            return True
-        return any(payload_has_ssvid(v, mmsi) for v in payload.values())
-    if isinstance(payload, list):
-        return any(payload_has_ssvid(v, mmsi) for v in payload)
-    return False
+def partner_ssvid(event: dict) -> str | None:
+    """The second participant of an encounter: ``encounter.vessel.ssvid`` (GFW events API)."""
+    v = ((event.get("encounter") or {}).get("vessel") or {}).get("ssvid")
+    return str(v) if v not in (None, "") else None
+
+
+def participant_ssvids(event: dict) -> list[str]:
+    """Distinct MMSIs of every participant: the vessel, plus the encounter partner if any."""
+    out: list[str] = []
+    for m in (ssvid(event), partner_ssvid(event)):
+        if m and m not in out:
+            out.append(m)
+    return out
 
 
 # ----------------------------------------------------------------------- GS-10

@@ -46,7 +46,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "completed",
+    "status": "in_progress",
     "acceptance": "Tiny authenticated 2024 query, exact dataset/version, pagination and identity mapping checked; record missing gap-comparability variables and blockers without calling them negatives."
   },
   {

@@ -61,7 +61,7 @@ streaming:
 
 validation:
   gfw_token_env: GFW_TOKEN # process environment; .env is not auto-loaded
-  gfw_dataset_version: v5.0 # resolved from :latest for gaps, encounters, port visits (GS-04 probe 2026-11-28)
+  gfw_dataset_version: v5.0 # pinned: requests use :v5.0 and fail if the response reports another version
   match_participants: exact_unordered
   match_assignment: one_to_one
   time_tolerance_minutes: 15 # compare intervals, not just event start timestamps

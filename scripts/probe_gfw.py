@@ -28,6 +28,18 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ghost_ships.validation import gfw  # noqa: E402
 
+CONFIG = ROOT / "configs/config.yaml"
+
+
+def configured_version(path: pathlib.Path = CONFIG) -> str:
+    """The frozen GFW dataset version from configs/config.yaml (validation.gfw_dataset_version)."""
+    import yaml  # pinned core dependency
+    cfg = yaml.safe_load(path.read_text()) or {}
+    v = (cfg.get("validation") or {}).get("gfw_dataset_version")
+    if not v:
+        raise SystemExit("validation.gfw_dataset_version is not set in configs/config.yaml")
+    return str(v)
+
 # GFW regions.eez values are Marine Regions MRGIDs: 8456 = United States EEZ,
 # 8453 = United States EEZ (Hawaii). US territories (e.g. Puerto Rico) are not included yet.
 DEFAULT_EEZ = ("8456", "8453")
@@ -113,8 +125,11 @@ def summarize(result: dict, eez: tuple[str, ...], start: str, end: str) -> dict:
         "total_reported": result["total"],
         "fetched": len(entries),
         "unique_ids": len(set(ids)),
+        "duplicate_ids": result.get("duplicate_ids", 0),
         "pages": result["pages"],
         "pagination_complete": result["complete"],
+        "us_eez_rule": "GFW regions.eez label (the event's mean point); the track need not "
+                       "intersect the EEZ",
         "in_us_eez": len(us),
         "in_us_eez_by_region": dict(collections.Counter(
             ",".join(sorted(gfw.eez_ids(e) & set(eez))) for e in us)),
@@ -128,20 +143,50 @@ def summarize(result: dict, eez: tuple[str, ...], start: str, end: str) -> dict:
     }
 
 
-def fetch_dataset(token, dataset: str, start: str, end: str, page_size: int, max_pages: int):
-    """Encounters has two documented spellings: try each, record which one worked."""
-    candidates = gfw.ENCOUNTER_DATASETS if dataset == "encounters" else (
-        (gfw.GAPS_DATASET,) if dataset == "gaps" else
-        (gfw.PORT_VISITS_DATASET,) if dataset == "port-visits" else (dataset,))
+def fetch_dataset(token, dataset: str, start: str, end: str, page_size: int, max_pages: int,
+                  version: str):
+    """Pinned identifiers. Encounters has two documented spellings: only a "no such
+    dataset" answer (HTTP 400/404/422) moves on to the other one; any other failure
+    (version drift, inconsistent pagination, network) stops the probe."""
+    bases = (gfw.ENCOUNTER_BASES if dataset == "encounters" else
+             (gfw.GAPS_BASE,) if dataset == "gaps" else
+             (gfw.PORT_VISITS_BASE,) if dataset == "port-visits" else (dataset.split(":")[0],))
     errors = []
-    for name in candidates:
+    for base in bases:
+        name = gfw.pinned(base, version)
         try:
-            return gfw.fetch_all(token, name, start, end, page_size, max_pages), errors
-        except gfw.GFWBlocked:
-            raise
-        except gfw.GFWError as e:
+            return gfw.fetch_all(token, name, start, end, page_size, max_pages,
+                                 expected_version=version), errors
+        except gfw.GFWHTTPError as e:
+            if e.code not in (400, 404, 422):
+                raise
             errors.append(f"{name}: {e}")
     return None, errors
+
+
+def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.Path],
+                  decoder: list[str]) -> dict:
+    """Bounded membership check: does each participant MMSI of the US-tagged, non-gear events
+    appear anywhere in the NOAA files that exist locally? Not a check at the event's own
+    times, so it says nothing about why a vessel is absent."""
+    us = [e for e in events if gfw.in_eez(e, eez) and not gfw.is_gear(e)]
+    primary = {m for e in us if (m := gfw.ssvid(e))}
+    partner = {m for e in us if (m := gfw.partner_ssvid(e))}
+    avail = [f for f in files if f.exists()]
+    every = primary | partner
+    counts = count_mmsis_in_noaa(every, avail, decoder) if every and avail else {}
+    present = {m for m, c in counts.items() if any(c.values())}
+    out = {"noaa_files_checked": [f.name for f in avail],
+           "noaa_files_missing": [f.name for f in files if not f.exists()],
+           "rule": "MMSI appears in the listed NOAA files; not checked at the event's times",
+           "primary": {"mmsis": len(primary), "present": len(primary & present) if avail else None}}
+    if partner:
+        both = [e for e in us if gfw.partner_ssvid(e)]
+        out["partner"] = {"mmsis": len(partner), "present": len(partner & present) if avail else None}
+        out["events_with_partner"] = len(both)
+        out["events_all_participants_present"] = (
+            sum(all(m in present for m in gfw.participant_ssvids(e)) for e in both) if avail else None)
+    return out
 
 
 def main(argv=None) -> int:
@@ -158,9 +203,20 @@ def main(argv=None) -> int:
                    help="NOAA MMSIs to look up in GFW vessel search (0 to skip)")
     p.add_argument("--cache-dir", default=str(ROOT / "data/gfw_probe"))
     p.add_argument("--summary", default=str(ROOT / "data/gfw_probe/summary.json"))
+    p.add_argument("--version", default=None,
+                   help="GFW dataset version to pin and enforce (default: configs/config.yaml)")
     p.add_argument("--decoder", default="zstd -dc", help=argparse.SUPPRESS)
+    p.add_argument("--tiny", action="store_true",
+                   help="acceptance probe: one day (start..start+1), gaps + encounters, 2 events "
+                        "per page, at most 3 pages each, 5 identity lookups; summary_tiny.json")
     a = p.parse_args(argv)
+    if a.tiny:
+        a.end = (dt.date.fromisoformat(a.start) + dt.timedelta(days=1)).isoformat()
+        a.datasets, a.page_size, a.max_pages, a.sample_mmsis = "gaps,encounters", 2, 3, 5
+        if a.summary == str(ROOT / "data/gfw_probe/summary.json"):
+            a.summary = str(ROOT / "data/gfw_probe/summary_tiny.json")
 
+    version = a.version or configured_version()
     eez = tuple(x.strip() for x in a.eez.split(",") if x.strip())
     raw_dir = pathlib.Path(a.raw_dir)
     cache = pathlib.Path(a.cache_dir)
@@ -173,15 +229,19 @@ def main(argv=None) -> int:
 
     summary = {"probe": "GS-04", "run_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                "window": {"start": a.start, "end_exclusive": a.end}, "us_eez_ids": list(eez),
+               "dataset_version_pinned": version,
+               "mode": "tiny" if a.tiny else "full", "page_size": a.page_size,
+               "max_pages": a.max_pages,
                "status": "ok", "datasets": {}, "blocked_reason": None}
     token = gfw.gfw_token()
     code = 0
-    pending: dict[str, set[str]] = {}
+    pending: dict[str, list[dict]] = {}
     try:
         if not token:
             raise gfw.GFWBlocked("GFW_TOKEN is not set in the process environment")
         for name in [x.strip() for x in a.datasets.split(",") if x.strip()]:
-            result, errors = fetch_dataset(token, name, a.start, a.end, a.page_size, a.max_pages)
+            result, errors = fetch_dataset(token, name, a.start, a.end, a.page_size, a.max_pages,
+                                           version)
             if result is None:
                 summary["datasets"][name] = {"status": "error", "errors": errors}
                 code = 1
@@ -190,25 +250,32 @@ def main(argv=None) -> int:
             (cache / f"{name}.entries.json").write_text(json.dumps(result["entries"]))
             s = summarize(result, eez, a.start, a.end)
             s["spelling_errors"] = errors
+            # Reaching here means fetch_all's checks held on every page read: entries list,
+            # stable integer total, nextOffset strictly advancing, pinned version reported.
+            s["pagination_checks"] = {
+                "pages_read": result["pages"], "page_size": a.page_size,
+                "entries_list_and_stable_total": True, "offsets_advanced": True,
+                "version_verified": result["versions"],
+                "walk_complete": result["complete"],
+                "note": ("bounded sample: walk_complete is expected to be false" if a.tiny
+                         else "full walk: fetched must equal total when complete")}
             summary["datasets"][name] = s
-            pending[name] = {m for e in result["entries"]
-                             if gfw.in_eez(e, eez) and not gfw.is_gear(e) and (m := gfw.ssvid(e))}
+            pending[name] = result["entries"]
 
-        # GFW -> NOAA: are the US non-gear vessels in our files for the window? One scan total.
+        # GFW -> NOAA: bounded membership of every participant MMSI in the local NOAA files.
         files = [noaa_file(raw_dir, x) for x in dates]
-        avail = [f.name for f in files if f.exists()]
-        every = set().union(*pending.values()) if pending else set()
-        counts = count_mmsis_in_noaa(every, files, decoder) if every and avail else {}
-        for name, mmsis in pending.items():
+        for name, events in pending.items():
             s = summary["datasets"][name]
-            s["gfw_to_noaa"] = {"mmsis_checked": len(mmsis), "noaa_files_available": avail,
-                                "found_in_noaa": (sum(any(counts[m].values()) for m in mmsis)
-                                                  if avail else None)}
+            s["gfw_to_noaa"] = g2n = noaa_presence(events, eez, files, decoder)
+            part = (f" partner_present={g2n['partner']['present']}/{g2n['partner']['mmsis']}"
+                    f" events_all_present={g2n['events_all_participants_present']}/"
+                    f"{g2n['events_with_partner']}") if "partner" in g2n else ""
             print(f"{name}: versions={s['dataset_versions']} total={s['total_reported']} "
-                  f"fetched={s['fetched']} unique={s['unique_ids']} pages={s['pages']} "
-                  f"complete={s['pagination_complete']} us_eez={s['in_us_eez']} "
-                  f"non_gear={s['in_us_eez_non_gear']} found_in_noaa="
-                  f"{s['gfw_to_noaa']['found_in_noaa']}/{len(mmsis)}")
+                  f"fetched={s['fetched']} unique={s['unique_ids']} dup={s['duplicate_ids']} "
+                  f"pages={s['pages']} complete={s['pagination_complete']} "
+                  f"us_eez_tagged={s['in_us_eez']} non_gear={s['in_us_eez_non_gear']} "
+                  f"primary_present={g2n['primary']['present']}/{g2n['primary']['mmsis']}{part} "
+                  f"(NOAA files: {','.join(g2n['noaa_files_checked']) or 'none'})")
 
         # NOAA -> GFW: ships we know were broadcasting; does GFW know them by the same MMSI?
         if a.sample_mmsis > 0:
@@ -217,13 +284,32 @@ def main(argv=None) -> int:
                 summary["noaa_to_gfw"] = {"status": "skipped", "reason": "no NOAA pilot file in raw-dir"}
             else:
                 sample = sample_noaa_mmsis(src, a.sample_mmsis, decoder)
-                found = 0
+                day = src.name[4:14]
+                day_end = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+                classes: dict[str, int] = collections.Counter()
+                versions, deprecated = [], []
                 for m in sample:
-                    found += gfw.payload_has_ssvid(gfw.search_vessel(token, m), m)
+                    r = gfw.search_vessel_all(token, m, gfw.pinned(gfw.VESSEL_IDENTITY_BASE, version),
+                                              expected_version=version)
+                    versions += [v for v in r["versions"] if v not in versions]
+                    deprecated += [d for d in r["deprecated"] if d not in deprecated]
+                    classes[gfw.identity_outcome(r, m, day, day_end)] += 1
                     time.sleep(0.2)
-                summary["noaa_to_gfw"] = {"status": "ok", "noaa_file": src.name,
-                                          "sampled": len(sample), "found_by_ssvid": found}
-                print(f"NOAA->GFW vessel search: {found} of {len(sample)} MMSIs found by ssvid")
+                summary["noaa_to_gfw"] = {
+                    "status": "ok", "noaa_file": src.name, "window": [day, day_end],
+                    "identity_dataset": gfw.pinned(gfw.VESSEL_IDENTITY_BASE, version),
+                    "identity_versions_reported": versions,
+                    "identity_deprecation_headers": deprecated, "sampled": len(sample),
+                    "dated_match": classes["dated_match"],
+                    "ssvid_outside_window": classes["ssvid_outside_window"],
+                    "no_ssvid_match_after_full_search": classes["no_ssvid_match"],
+                    "inconclusive_search_capped": classes["inconclusive_capped"],
+                    "rule": "selfReportedInfo ssvid == MMSI with transmissionDateFrom/To covering "
+                            "the sample day; all result pages followed"}
+                print(f"NOAA->GFW dated identity ({day}): {classes['dated_match']} of {len(sample)} "
+                      f"dated matches; {classes['ssvid_outside_window']} ssvid only outside the day; "
+                      f"{classes['no_ssvid_match']} no ssvid after full search; "
+                      f"{classes['inconclusive_capped']} inconclusive (search capped)")
     except gfw.GFWBlocked as e:
         summary["status"], summary["blocked_reason"], code = "BLOCKED", str(e), 2
         print(f"BLOCKED: {e}", file=sys.stderr)
