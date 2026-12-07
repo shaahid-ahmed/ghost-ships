@@ -2,9 +2,10 @@
 
 Owner: T3 (@vrathod07). Status: **in progress** — a tiny authenticated 2024 run with the
 fixed, pinned client was recorded on 2026-12-07 (below): access, pinned v5.0 versions, bounded
-pagination checks and dated identity matching held. A second review (PR #30, 2026-12-07)
-then tightened the client further (below); the tiny run predates those checks and must be
-repeated with the current client before GS-04 can close. GFW events are the output of GFW's own
+pagination checks and dated identity matching held. After a second review (PR #30) tightened
+the client, the tiny run was repeated with the current client at 16:48 UTC and every check
+held, including exact dataset identity and vessel-search total reconciliation. Closure awaits
+review of that evidence. GFW events are the output of GFW's own
 algorithms: **not ground truth**. Absence in GFW is not a negative label; disagreement is not
 a false positive (AGENT_RULES §2). Matching itself is GS-10.
 
@@ -31,8 +32,9 @@ python3 scripts/probe_gfw.py          # 2024-01-01..03, US EEZ 8456/8453, gaps+e
   integer `total`; the search is complete only when GFW sends no further `since` cursor AND
   the entries collected equal `total`. An empty page that still carries a cursor, or a final
   count short of `total`, is an error, never a completed "no match".
-- **Encounter partners are never dropped.** Every US-tagged, non-gear encounter stays in the
-  denominator; one whose partner `encounter.vessel.ssvid` is missing is counted as
+- **Events without an MMSI are never dropped.** Every US-tagged, non-gear event stays in the
+  count (`events`); one with no `vessel.ssvid` is counted as `primary_ssvid_missing`. For
+  encounters, one whose partner `encounter.vessel.ssvid` is missing is counted as
   `partner_ssvid_missing` and its all-participants outcome as unknown.
 - **Pagination fails closed.** Every page must carry an `entries` list and an integer `total`
   that does not change; a walk that ends must have collected exactly `total` entries; duplicate
@@ -75,25 +77,27 @@ refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API ho
 | `gfw_dataset_version: v5.0` "frozen" | Requests still asked for `:latest` | **Fixed**: event and vessel-identity identifiers pinned to `:v5.0` and checked against the versions the response reports |
 | Pagination "complete" | A walk ending early with fewer entries than `total` would still have been marked complete | **Fixed** with count and shape checks (no such case occurred in the recorded run: fetched = total for gaps and encounters) |
 
-## Tiny authenticated run with the fixed client (2026-12-07 15:37 UTC)
+## Tiny authenticated run with the current client (2026-12-07 16:48 UTC)
 
 ```bash
 python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
 ```
 
-Artifact: `data/gfw_probe/summary_tiny.json` (aggregate only, gitignored, not committed with the
-raw entries). Status `ok`; no request blocked.
+Client: commit `34a2f5d` (all second-review checks). Artifact: `data/gfw_probe/summary_tiny.json`
+(aggregate only, gitignored, not committed with the raw entries). Status `ok`; no request
+blocked. An earlier tiny run at 15:37 UTC, made before the second-review checks, gave the same
+counts and is superseded by this one.
 
 | Check | Gaps | Encounters | Vessel identity |
 |---|---|---|---|
 | Identifier requested | `public-global-gaps-events:v5.0` | `public-global-encounters-events:v5.0` | `public-global-vessel-identity:v5.0` |
-| Version the response reported | v5.0 (matches pin) | v5.0 (matches pin) | v5.0 (matches pin); no deprecation header |
+| Dataset the response reported | exactly the requested identifier | exactly the requested identifier | exactly the requested identifier; no deprecation header |
 | Events overlapping 2024-01-01 (`total`) | 8,711 | 3,082 | — |
 | Pages read × page size | 3 × 2 | 3 × 2 | every result page followed |
 | Fetched / unique / duplicate IDs | 6 / 6 / 0 | 6 / 6 / 0 | — |
 | Checks held on every page | `entries` list, stable integer `total`, `nextOffset` advancing | same | `since` token followed to the end |
-| Walk complete | **no, by design** (bounded sample) | **no, by design** | yes for all 5 searches (none capped) |
-| Sampled events tagged US EEZ (8456 / 8453) | 0 of 6 | 0 of 6 | — |
+| Walk complete | **no, by design** (bounded sample) | **no, by design** | yes for all 5 searches: no cursor left and entries = `total` in each |
+| Sampled events tagged US EEZ (8456 / 8453) | 0 of 6 | 0 of 6 (0 with a missing partner `ssvid`) | — |
 
 **Identity mapping (NOAA → GFW).** 5 MMSIs sampled from `ais-2024-01-01.csv.zst`: **5 dated
 matches** (a `selfReportedInfo` record with that `ssvid` transmitting on 2024-01-01), 0 with
@@ -112,10 +116,10 @@ the ssvid only outside the day, 0 with no ssvid after a full search, 0 inconclus
   carry US EEZ labels. For the same reason no event was eligible for the GFW → NOAA membership
   check (0 MMSIs), and the encounter-partner check was not exercised live: no live
   encounter-partner lookup has been made yet; the logic is unit-tested only.
-- **The tiny run predates the second-review checks** (exact dataset identity, mandatory
-  identity-search version, vessel-search total reconciliation, explicit unknown partners). Its
-  results are recorded as observed; a repeat of `--tiny` with the current client is required
-  to show those checks hold against the live API.
+- **The second-review checks held against the live API**: each response named exactly the
+  requested dataset and version, the identity searches reported their version, and every
+  identity search ended with entries equal to `total`. Missing-partner accounting was not
+  exercised live (no US-tagged encounter in the sample).
 - **Identity linking works for broadcasting vessels** with the pinned dataset, in a sample of
   five. That is evidence the MMSI ↔ `ssvid` mapping can be used, not a match rate.
 - **The gap-comparability limitation is unchanged:** NOAA has none of GFW's satellite-reception
@@ -129,7 +133,7 @@ that came from the old client.
 
 | Field | Value |
 |---|---|
-| Pinned v5.0 identifiers accepted, versions verified | observed in the tiny run (above); exact-identity check to be confirmed by a `--tiny` repeat |
+| Pinned v5.0 identifiers accepted, exact dataset identity verified | verified in the 16:48 UTC tiny run (above) |
 | Full walk ends with fetched = total (gaps, encounters) | not run with the fixed client |
 | US-EEZ-tagged encounters: primary / partner / all-participants present in local NOAA files | not run with the fixed client |
 | NOAA → GFW on a larger sample: dated / outside day / none after full search / inconclusive | not run beyond the 5-MMSI tiny sample |

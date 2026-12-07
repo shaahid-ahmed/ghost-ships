@@ -184,13 +184,14 @@ def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.
     out = {"noaa_files_checked": [f.name for f in avail],
            "noaa_files_missing": [f.name for f in files if not f.exists()],
            "rule": "MMSI appears in the listed NOAA files; not checked at the event's times",
-           "primary": {"mmsis": len(primary), "present": len(primary & present) if avail else None}}
+           "primary": {"mmsis": len(primary), "present": len(primary & present) if avail else None},
+           # every US-tagged non-gear event stays visible, including those GFW gives no MMSI
+           "events": len(us),
+           "primary_ssvid_missing": sum(1 for e in us if not gfw.ssvid(e))}
     if pairs:
         known = [e for e in us if gfw.ssvid(e) and gfw.partner_ssvid(e)]
         out["partner"] = {"mmsis": len(partner), "present": len(partner & present) if avail else None}
-        out["events"] = len(us)
         out["partner_ssvid_missing"] = sum(1 for e in us if not gfw.partner_ssvid(e))
-        out["primary_ssvid_missing"] = sum(1 for e in us if not gfw.ssvid(e))
         out["events_all_participants_present"] = (
             sum(all(m in present for m in gfw.participant_ssvids(e)) for e in known)
             if avail else None)
@@ -285,7 +286,8 @@ def main(argv=None) -> int:
                   f"fetched={s['fetched']} unique={s['unique_ids']} dup={s['duplicate_ids']} "
                   f"pages={s['pages']} complete={s['pagination_complete']} "
                   f"us_eez_tagged={s['in_us_eez']} non_gear={s['in_us_eez_non_gear']} "
-                  f"primary_present={g2n['primary']['present']}/{g2n['primary']['mmsis']}{part} "
+                  f"primary_present={g2n['primary']['present']}/{g2n['primary']['mmsis']} "
+                  f"(events={g2n['events']}, ssvid missing={g2n['primary_ssvid_missing']}){part} "
                   f"(NOAA files: {','.join(g2n['noaa_files_checked']) or 'none'})")
 
         # NOAA -> GFW: ships we know were broadcasting; does GFW know them by the same MMSI?

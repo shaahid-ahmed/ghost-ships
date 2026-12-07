@@ -360,7 +360,13 @@ class TestProbeHelpers(unittest.TestCase):
         self.assertEqual(r["events_all_participants_unknown"], 1)
         self.assertEqual(r["events_all_participants_present"], 0)
         gaps = probe.noaa_presence(events, ("8456",), [self.f], ["cat"])
-        self.assertNotIn("events", gaps)                     # non-pair datasets report primary only
+        self.assertNotIn("partner", gaps)                    # non-pair datasets have no partner block
+
+    def test_event_without_primary_ssvid_stays_visible(self):
+        events = [{"id": "g1", "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"}},
+                  {"id": "g2", "regions": {"eez": ["8456"]}, "vessel": {"type": "fishing"}}]
+        r = probe.noaa_presence(events, ("8456",), [self.f], ["cat"])
+        self.assertEqual((r["events"], r["primary_ssvid_missing"], r["primary"]["mmsis"]), (2, 1, 1))
 
     def test_other_dataset_spelling_only_after_not_found(self):
         calls = []

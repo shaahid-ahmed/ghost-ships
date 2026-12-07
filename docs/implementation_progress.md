@@ -357,8 +357,10 @@ totals (8,711 gaps, 3,082 encounters) and advancing offsets, intentionally not a
 sampled NOAA MMSIs had dated identity matches. A second review then required exact
 dataset-identity checks, a mandatory identity-search version, vessel-search total
 reconciliation (an empty page with a cursor fails) and explicit unknowns for missing encounter
-partners; all are implemented with regression tests. The tiny run predates them, so GS-04
-stays in progress until `--tiny` is repeated with the current client. Still open beyond
+partners; all are implemented with regression tests. `--tiny` was repeated with that client
+at 16:48 UTC: status ok, exact dataset identity for gaps, encounters and vessel identity, all 5
+identity searches reconciled with `total`, same counts as before; no live encounter-partner
+lookup yet (no US-tagged encounter sampled). Closure awaits review. Still open beyond
 acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates
