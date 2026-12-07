@@ -5,7 +5,8 @@ oracle the Spark job must match). Tests: `tests/test_coverage_gaps.py`. Threshol
 `configs/config.yaml` (see [thresholds](thresholds.md)); a missing key fails closed. Synthetic
 fixtures plus one bounded real-data pilot (below). Spark version:
 `src/ghost_ships/detectors/coverage_gaps_spark.py`, parity tests `tests/test_coverage_gaps_spark.py`
-(section "Spark run"); no lake or cluster results yet.
+(section "Spark run"). A whole pilot run on Spark/YARN from raw files on HDFS matches the oracle
+exactly (section "Spark on YARN"); no lake results yet.
 
 ## Pipeline, exactly
 
@@ -159,6 +160,50 @@ Spark run produced the same 2,640 events with zero missing, zero extra and zero 
 file reading (shared), 7.9 s frame build, 30.6 s Spark detection and collect, on a laptop. Aggregate
 record (no vessel identifiers): [q1_spark_parity.json](q1_spark_parity.json).
 
+## Spark on YARN (whole pilot from raw files on HDFS)
+
+The local parity run above still read the files in Python on one machine. On the cluster the whole
+pilot runs in Spark: `ghost_ships.detectors.q1_spark_input` reads the raw daily files from HDFS
+with Spark's text source (one task per `.zst` day, since zstd is not splittable), and the executors
+parse every line with q1_pilot's own rules (MMSI pattern, GS-02 timestamp validation, outside-day
+quarantine, position validity, core/margin boxes). Focal vessels are a distinct set joined back to
+the evaluation day; baseline days keep margin receipts only. The receipts then go to
+`coverage_gaps_spark.detect_spark` and the events are written to HDFS. Spark's line-based reader
+is only safe for line-framed days, so the runner checks every day with the GS-05 reader before
+upload, and a line that ends inside a quoted field also fails the job itself.
+
+```bash
+python3 scripts/q1_yarn_parity.py spec --run data/gold/q1_pilot/<oracle run>   # laptop: freeze the run
+python3 scripts/build_package.py --output build/ghost_ships.zip
+# copy ghost_ships.zip, scripts/q1_spark_yarn.py, scripts/run_q1_spark_yarn.sh and q1_spec.json to the master
+bash run_q1_spark_yarn.sh --root hdfs://NAMENODE/user/YOU/ghost-ships/q1-spark/run-UNIQUE --spec q1_spec.json
+python3 scripts/q1_yarn_parity.py compare --run <oracle run> --events q1-yarn-events.jsonl \
+    --summary q1-yarn-summary.json --runner q1-yarn-runner.json --write-doc   # laptop
+```
+
+The spec carries the oracle run's days, region, available days, source hashes, thresholds and
+detector version; the job refuses a spec that does not match the packaged code. The runner
+downloads each day from NOAA, checks its SHA-256 against the spec, runs `zstd -t`, checks the header
+and line framing, uploads to a new HDFS root and hashes the read-back copy. `compare` passes only if
+spec, detector, config, source snapshot, verified sources, receipts, per-day input counts and every
+event match. Tests (`tests/test_q1_spark_input.py`, in `make test-spark`): synthetic days with
+every row rule the oracle has (wrong width, blank line, bad MMSI/time, outside day, bad position,
+quoted comma, duplicates, same-second conflict, a vessel focal only through a bad-time row) give the
+same receipts and counts as the oracle, the submitted job reproduces an oracle run end to end,
+multi-line records and repeated headers fail closed, and five planted selection bugs are caught.
+
+**Cluster result (2026-12-07 UTC, NYU Dataproc, Spark 3.5.3 on YARN, Python 3.11):**
+`application_1788279331828_14646` read the 5 verified days (2024-01-08, -15, -22, -29 and 2024-02-05;
+36,320,724 data rows, all line-framed) from HDFS as 5 input partitions, selected the same 1,211,646
+receipts and 386 focal vessels as the oracle with identical per-day read/kept counts, and produced
+the same 2,640 events: 0 missing, 0 extra, 0 field differences (in the study region 89 supported /
+0 coverage_drop / 5 unknown). Resources were the cluster defaults: 2 executors x 1 core x 2 GiB,
+64 shuffle partitions. Time: 377.1 s to read, parse and select (the Python line parsing in 5
+non-splittable tasks on 2 cores dominates) and 63.6 s to detect and write. These timings are one
+run on shared defaults, not a scaling measurement. Record (aggregate, no vessel identifiers):
+[q1_spark_yarn_run.json](q1_spark_yarn_run.json); events stay on HDFS and in the git-ignored run
+directory.
+
 ## Coverage grid (Hadoop MapReduce and Spark)
 
 A reference primitive, not a coverage verdict: distinct MMSIs heard with a valid position per
@@ -229,5 +274,5 @@ combiner output re-split), and a test shows the default setting gives the wrong 
 
 ## Not done
 
-Spark run on the GS-05 lake and on YARN, and the injected-omission control
-run on real traffic.
+Spark run on the GS-05 lake (not built yet), more evaluation days and regions on YARN, a scaling
+measurement (executors, splittable input), and the injected-omission control run on real traffic.

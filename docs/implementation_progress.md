@@ -154,7 +154,18 @@ is identical cell for cell. PR #32 review fixes: exact decimal cell edges, a lin
 Follow-up: the local runner enforces the line-framing precondition itself, not only the scripts. A first YARN run was wrong (combiner output re-split by Hadoop's default
 reduce key setting) and was caught by the parity check; kept in coverage_grid_yarn_runs.json.
 
-Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission
+Whole pilot on Spark/YARN (2026-12-07): `q1_spark_input` reads the 5 raw days from HDFS in Spark
+and parses them on the executors with q1_pilot's rules; `scripts/run_q1_spark_yarn.sh` downloads,
+hash-checks, framing-checks and uploads the days, then submits `scripts/q1_spark_yarn.py`;
+`scripts/q1_yarn_parity.py` compares the result with the oracle run. Application
+`application_1788279331828_14646`: 36,320,724 rows read, the same 1,211,646 receipts, 386 focal
+vessels and per-day counts as the oracle, and all 2,640 events identical (0 missing, 0 extra, 0 field
+differences). 377.1 s read/parse/select and 63.6 s detection on the default 2 single-core executors;
+not a scaling measurement. 8 new tests (receipt/count parity on adversarial synthetic days, end-to-end
+job, fail-closed framing and headers); five planted selection bugs are caught. Record in
+q1_spark_yarn_run.json.
+
+Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
 controls on real traffic. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
