@@ -369,10 +369,13 @@ probe report `partial`/`error` (exit 1) when any dataset fails, narrowed the enc
 fallback to unknown-dataset answers, rejected unpinned `--datasets` versions, recorded
 `client_commit`/`client_dirty` in timestamped never-overwritten summaries, stated the US scope
 (8456 + 8453; Alaska 8463 excluded to match NOAA), took `pagination_checks` from the checks the
-client ran, and tightened identity date edges and UTC window buckets; these are unit-tested
+client ran, and tightened identity date edges and UTC window buckets; a further pass made `ok`
+also require a complete NOAA membership check, uncapped identity searches and a full identity
+sample, and checks dataset identity and the running count on every page; these are unit-tested
 (including end-to-end `main()` tests) and not yet run live. `configs/config.yaml` changes
 `gfw_dataset_version` from `null` to `v5.0` with a comment; as a shared file it needs the config
-owner's review. Closure awaits review. Still open beyond
+owner's review, and the GS-04 status lines in `docs/tasks.json`, `docs/execution_board.md` and
+`docs/data_dictionary.md` need the board owner's sign-off. Closure awaits review. Still open beyond
 acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates

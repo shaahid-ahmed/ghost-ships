@@ -493,16 +493,16 @@ def _http_error(url, code, msg="nf"):
     return urllib.error.HTTPError(url, code, msg, {}, io.BytesIO(json.dumps({"message": msg}).encode()))
 
 
-def _event(i, ssvid="123456789"):
+def _event(i, ssvid="123456789", eez="8404"):
     return {"id": f"e{i}", "type": "gap", "start": "2024-01-01T01:00:00.000Z",
-            "end": "2024-01-01T02:00:00.000Z", "regions": {"eez": ["8404"]},
+            "end": "2024-01-01T02:00:00.000Z", "regions": {"eez": [eez]},
             "vessel": {"ssvid": ssvid, "type": "fishing"}}
 
 
 class FakeGFW:
     """Routes urlopen(Request) by dataset; behaviour per dataset base is configurable."""
-    def __init__(self, behaviour):
-        self.behaviour = behaviour; self.urls = []
+    def __init__(self, behaviour, eez="8404"):
+        self.behaviour = behaviour; self.urls = []; self.eez = eez; self.n = 0
     def __call__(self, req, timeout=None):
         url = req.full_url if hasattr(req, "full_url") else req
         self.urls.append(url)
@@ -516,13 +516,20 @@ class FakeGFW:
             raise _http_error(url, how, "dataset not found" if how not in (400, 422) else "bad start-date")
         if how == "timeout":
             raise TimeoutError("timed out")
+        if "/vessels/search" in url and how == "capped":     # endless distinct cursors
+            self.n += 1
+            return _Resp({"entries": [{"id": f"x{self.n}", "selfReportedInfo": [{"ssvid": "999"}]}],
+                          "total": 1000, "since": f"c{self.n}", "metadata": {"datasets": [ds]}})
+        if "/vessels/search" in url and how == "bad_sri":
+            return _Resp({"entries": [{"id": "v", "selfReportedInfo": {"ssvid": "1"}}],
+                          "total": 1, "since": None, "metadata": {"datasets": [ds]}})
         if "/vessels/search" in url:
             m = q["query"][0]
             return _Resp({"entries": [{"id": "v" + m, "selfReportedInfo": [{
                 "ssvid": m, "transmissionDateFrom": "2023-01-01 00:00:00 UTC",
                 "transmissionDateTo": "2024-06-01 00:00:00 UTC"}]}],
                 "total": 1, "since": None, "metadata": {"datasets": [ds]}})
-        allev = [_event(0), _event(1)]
+        allev = [_event(0, eez=self.eez), _event(1, eez=self.eez)]
         lim, off = int(q.get("limit", ["100"])[0]), int(q.get("offset", ["0"])[0])
         page = allev[off:off + lim]
         nxt = off + len(page) if off + len(page) < len(allev) else None
@@ -536,9 +543,9 @@ class TestMainEndToEnd(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def run_main(self, behaviour, *extra, sample=None, sample_n="0"):
+    def run_main(self, behaviour, *extra, sample=None, sample_n="0", eez="8404"):
         out = pathlib.Path(self.tmp.name) / f"s{len(os.listdir(self.tmp.name))}.json"
-        fake = FakeGFW(behaviour)
+        fake = FakeGFW(behaviour, eez=eez)
         with mock.patch("urllib.request.urlopen", fake), \
              mock.patch.object(probe, "client_provenance", return_value={"client_commit": "x", "client_dirty": False}), \
              mock.patch.object(probe, "sample_noaa_mmsis", return_value=sample or []), \
@@ -616,6 +623,65 @@ class TestMainEndToEnd(unittest.TestCase):
             rc, s, _ = self.run_main({})
         self.assertEqual((rc, s["status"]), (1, "error"))
         self.assertIn("decoder died", s["errors"][-1])
+
+    def test_membership_without_all_noaa_days_is_not_ok(self):
+        rc, s, _ = self.run_main({}, eez="8456")             # US-tagged events, no NOAA files
+        g = s["datasets"]["gaps"]["gfw_to_noaa"]
+        self.assertEqual((rc, s["status"], g["status"]), (1, "partial", "incomplete"))
+
+    def test_membership_with_all_noaa_days_is_ok(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({}, eez="8456")
+        self.assertEqual((rc, s["status"], s["datasets"]["gaps"]["gfw_to_noaa"]["status"]),
+                         (0, "ok", "ok"))
+
+    def test_no_us_events_needs_no_noaa_file(self):
+        rc, s, _ = self.run_main({})                          # 8404 only: nothing to check
+        self.assertEqual((rc, s["status"]), (0, "ok"))
+
+    def test_capped_identity_search_is_not_ok(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({gfw.VESSEL_IDENTITY_BASE: "capped"},
+                                 sample=["111111111"], sample_n="1")
+        n = s["noaa_to_gfw"]
+        self.assertEqual((rc, s["status"], n["status"], n["inconclusive_search_capped"]),
+                         (1, "partial", "partial", 1))
+
+    def test_malformed_identity_record_is_a_search_error(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({gfw.VESSEL_IDENTITY_BASE: "bad_sri"},
+                                 sample=["111111111", "222222222"], sample_n="2")
+        n = s["noaa_to_gfw"]
+        self.assertEqual((rc, n["status"], n["search_error"]), (1, "error", 2))
+        self.assertEqual(s["datasets"]["gaps"]["status"], "ok")
+
+    def test_short_identity_sample_is_not_ok(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({}, sample=["111111111"], sample_n="2")
+        self.assertEqual((rc, s["status"], s["noaa_to_gfw"]["status"]), (1, "partial", "partial"))
+        self.assertEqual((s["noaa_to_gfw"]["requested"], s["noaa_to_gfw"]["sampled"]), (2, 1))
+
+    def test_version_source_recorded(self):
+        rc, s, _ = self.run_main({})
+        self.assertEqual(s["dataset_version_source"], "--version")
+
+    def test_bad_tiny_start_rejected_cleanly(self):
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as cm:
+            probe.main(["--tiny", "--start", "2024-13-01"])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_unreadable_config_version_rejected_cleanly(self):
+        with mock.patch.object(probe, "configured_version", side_effect=ValueError("not set")), \
+             mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as cm:
+            probe.main(["--sample-mmsis", "0"])
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_write_new_never_overwrites(self):
+        f = pathlib.Path(self.tmp.name) / "raw.json"
+        self.assertEqual(probe._write_new(f, "a"), f)
+        g = probe._write_new(f, "b")
+        self.assertNotEqual(g, f)
+        self.assertEqual((f.read_text(), g.read_text()), ("a", "b"))
 
     def test_abbreviated_flags_rejected(self):
         with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
@@ -733,6 +799,65 @@ class TestDuplicatesAndMissing(unittest.TestCase):
                                   opener=lambda req, timeout=None: _Resp(page))
         self.assertEqual(r["duplicate_entries"], 1)
         self.assertIn("no_repeated_cursor", r["checks_enforced"])
+
+
+class TestPerPageChecks(unittest.TestCase):
+    def pages(self, *payloads):
+        it = iter(payloads)
+        return lambda req, timeout=None: _Resp(next(it))
+
+    def test_event_page_without_dataset_metadata_fails(self):
+        ds = "public-global-gaps-events:v5.0"
+        op = self.pages(
+            {"entries": [{"id": "a"}], "total": 2, "offset": 0, "nextOffset": 1,
+             "metadata": {"datasets": [ds]}},
+            {"entries": [{"id": "b"}], "total": 2, "offset": 1, "nextOffset": None})
+        with self.assertRaises(gfw.GFWError):
+            gfw.fetch_all("t", ds, "2024-01-01", "2024-01-02", 1, 5, expected_version="v5.0", opener=op)
+
+    def test_search_page_without_dataset_metadata_fails(self):
+        ds = "public-global-vessel-identity:v5.0"
+        op = self.pages(
+            {"entries": [{"id": "a"}], "total": 2, "since": "c1", "metadata": {"datasets": [ds]}},
+            {"entries": [{"id": "b"}], "total": 2, "since": None})
+        with self.assertRaises(gfw.GFWError):
+            gfw.search_vessel_all("t", "1", ds, expected_version="v5.0", opener=op)
+
+    def test_search_running_count_above_total_fails(self):
+        ds = "public-global-vessel-identity:v5.0"
+        op = self.pages({"entries": [{"id": "a"}, {"id": "b"}, {"id": "c"}], "total": 1,
+                         "since": "c1", "metadata": {"datasets": [ds]}})
+        with self.assertRaises(gfw.GFWError):
+            gfw.search_vessel_all("t", "1", ds, expected_version="v5.0", max_pages=1, opener=op)
+
+
+class TestMalformedShapes(unittest.TestCase):
+    def test_non_string_dataset_entry_fails(self):
+        with self.assertRaises(gfw.GFWError):
+            gfw.dataset_versions({"metadata": {"datasets": [{"id": "x:v4.0"}]}},
+                                 {"x-datasets": "public-global-gaps-events:v5.0"})
+
+    def test_non_list_datasets_fails(self):
+        with self.assertRaises(gfw.GFWError):
+            gfw.dataset_versions({"metadata": {"datasets": "public-global-gaps-events:v5.0"}})
+
+    def test_non_string_cursor_fails(self):
+        ds = "public-global-vessel-identity:v5.0"
+        op = lambda req, timeout=None: _Resp({"entries": [{"id": "a"}], "total": 2,
+                                              "since": {"x": 1}, "metadata": {"datasets": [ds]}})
+        with self.assertRaises(gfw.GFWError):
+            gfw.search_vessel_all("t", "1", ds, expected_version="v5.0", opener=op)
+
+    def test_non_list_self_reported_info_fails(self):
+        with self.assertRaises(gfw.GFWError):
+            gfw.dated_identity_match([{"selfReportedInfo": {"ssvid": "1"}}], "1",
+                                     "2024-01-01", "2024-01-02")
+
+    def test_bad_sizes_rejected(self):
+        for args in (["--max-pages", "0"], ["--page-size", "0"], ["--sample-mmsis", "-1"]):
+            with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit) as cm:
+                probe.main(args)
+            self.assertEqual(cm.exception.code, 2)
 
 
 if __name__ == "__main__":

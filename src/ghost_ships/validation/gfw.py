@@ -132,8 +132,15 @@ def dataset_versions(payload: dict, headers: dict | None = None) -> list[str]:
     """Resolved dataset versions (``:latest`` is only an alias) from metadata or x-datasets."""
     found: list[str] = []
     meta = payload.get("metadata") or {}
-    for d in meta.get("datasets") or []:
-        if isinstance(d, str) and d not in found:
+    if not isinstance(meta, dict):
+        raise GFWError(f"malformed 'metadata': {type(meta).__name__}, expected an object")
+    listed = meta.get("datasets") or []
+    if not isinstance(listed, list):
+        raise GFWError(f"malformed 'metadata.datasets': {type(listed).__name__}, expected a list")
+    for d in listed:
+        if not isinstance(d, str):                  # never silently drop a reported identity
+            raise GFWError(f"malformed 'metadata.datasets' entry: {d!r}")
+        if d not in found:
             found.append(d)
     header = (headers or {}).get("x-datasets")
     if header:
@@ -147,8 +154,9 @@ def dataset_versions(payload: dict, headers: dict | None = None) -> list[str]:
 EVENT_WALK_CHECKS = ("entries_is_list", "integer_total_stable", "contiguous_offsets",
                      "running_count_le_total", "finished_walk_count_equals_total")
 SEARCH_WALK_CHECKS = ("entries_is_list", "integer_total_stable", "no_empty_page_with_cursor",
-                      "no_repeated_cursor", "finished_search_count_equals_total")
-IDENTITY_CHECK = "exact_dataset_identity"
+                      "no_repeated_cursor", "running_count_le_total",
+                      "finished_search_count_equals_total")
+IDENTITY_CHECK = "exact_dataset_identity_every_page"
 
 
 def _version_ok(reported: str, expected: str) -> bool:
@@ -187,8 +195,8 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
     - ``complete`` is False only when ``max_pages`` stopped the walk (a capped run is never
       reported as the whole population);
     - duplicate event IDs are counted and reported, not hidden;
-    - with ``expected_version``, the response must report exactly ``dataset`` (same dataset
-      AND version) and nothing else; reporting none is an error (see ``check_resolved``).
+    - with ``expected_version``, every page must report exactly ``dataset`` (same dataset
+      AND version) and nothing else; a page reporting none is an error (see ``check_resolved``).
     """
     entries: list[dict] = []
     versions: list[str] = []
@@ -208,7 +216,10 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
         entries.extend(page)
         if len(entries) > total:
             raise GFWError(f"pagination returned {len(entries)} entries, more than total={total}")
-        for v in dataset_versions(payload, headers):
+        page_versions = dataset_versions(payload, headers)
+        if expected_version is not None:            # every page, not just the walk as a whole
+            check_resolved(dataset, page_versions, expected_version)
+        for v in page_versions:
             if v not in versions:
                 versions.append(v)
         nxt = payload.get("nextOffset")
@@ -265,8 +276,9 @@ def search_vessel_all(token: str | None, query: str,
     - the walk is complete only when GFW sends no further ``since`` token AND the entries
       collected equal ``total``; an empty page that still carries a token, or a final count
       that differs from ``total``, is an error (never a completed "no match" search);
-    - a repeated token is an error; ``max_pages`` stopping the walk gives ``complete: False``;
-    - with ``expected_version``, the response must report exactly ``dataset`` (see
+    - a repeated token is an error; the running count may never exceed ``total``;
+      ``max_pages`` stopping the walk gives ``complete: False``;
+    - with ``expected_version``, every page must report exactly ``dataset`` (see
       ``check_resolved``); ``x-deprecated-dataset`` headers are recorded.
     """
     entries: list[dict] = []
@@ -288,11 +300,19 @@ def search_vessel_all(token: str | None, query: str,
             raise GFWError(f"vessel-search total changed for {query!r} ({total} -> {t})")
         total = t
         entries.extend(page)
-        for v in dataset_versions(payload, headers):
+        if len(entries) > total:
+            raise GFWError(f"vessel search for {query!r} returned {len(entries)} entries, "
+                           f"more than total={total}")
+        page_versions = dataset_versions(payload, headers)
+        if expected_version is not None:            # every page, not just the search as a whole
+            check_resolved(dataset, page_versions, expected_version)
+        for v in page_versions:
             if v not in versions:
                 versions.append(v)
         pages += 1
         nxt = payload.get("since")
+        if nxt is not None and not isinstance(nxt, str):
+            raise GFWError(f"malformed vessel-search cursor for {query!r}: {nxt!r}")
         if nxt and not page:
             raise GFWError(f"vessel-search page for {query!r} was empty but carried a cursor "
                            f"({len(entries)} of {total} collected)")
@@ -365,7 +385,13 @@ def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -
     hi = datetime.datetime.fromisoformat(end).replace(tzinfo=utc)
     seen_ssvid = undated = False
     for e in entries:
-        for rec in (e.get("selfReportedInfo") or []):
+        recs = e.get("selfReportedInfo") if isinstance(e, dict) else None
+        if recs is not None and not isinstance(recs, list):
+            raise GFWError(f"malformed 'selfReportedInfo' for {mmsi!r}: "
+                           f"{type(recs).__name__}, expected a list")
+        for rec in (recs or []):
+            if not isinstance(rec, dict):
+                raise GFWError(f"malformed 'selfReportedInfo' record for {mmsi!r}: {rec!r}")
             if str(rec.get("ssvid", "")) != str(mmsi):
                 continue
             seen_ssvid = True

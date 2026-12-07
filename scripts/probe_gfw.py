@@ -6,10 +6,11 @@ Run from the repository root with the token in the process environment (never co
     export GFW_TOKEN=...            # or: set -a; source .env; set +a
     python3 scripts/probe_gfw.py    # defaults: 2024-01-01 .. 2024-01-03, US EEZ 8456/8453
 
-Writes AGGREGATE metadata only to --summary (default data/gfw_probe/summary.json, gitignored).
+Writes AGGREGATE metadata only to --summary (default: a new timestamped
+data/gfw_probe/summary[_tiny]_<UTC stamp>.json, gitignored, never overwritten).
 Raw API entries are cached under --cache-dir (gitignored) and must not be committed
-(AGENT_RULES section 5). Exit codes: 0 = probe ran, 2 = BLOCKED (no token / access refused),
-1 = other failure. A blocked or empty result is recorded as such, never as zero agreement.
+(AGENT_RULES section 5). Exit codes: 0 = status ok (every requested check fully ran), 1 = partial or error,
+2 = BLOCKED (no token / access refused). A blocked or empty result is recorded as such, never as zero agreement.
 """
 from __future__ import annotations
 
@@ -39,8 +40,21 @@ def configured_version(path: pathlib.Path = CONFIG) -> str:
     cfg = yaml.safe_load(path.read_text()) or {}
     v = (cfg.get("validation") or {}).get("gfw_dataset_version")
     if not v:
-        raise SystemExit("validation.gfw_dataset_version is not set in configs/config.yaml")
+        raise ValueError("validation.gfw_dataset_version is not set in configs/config.yaml")
     return str(v)
+
+
+def _write_new(path: pathlib.Path, text: str) -> pathlib.Path:
+    """Write to a file that must not exist yet; if it does, add the process id. Returns the
+    path written. Evidence from an earlier run is never overwritten."""
+    for cand in (path, path.with_name(f"{path.stem}_{os.getpid()}{path.suffix}")):
+        try:
+            with open(cand, "x") as fh:
+                fh.write(text)
+            return cand
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"{path} and its per-process alternative both exist")
 
 # GFW regions.eez values are Marine Regions MRGIDs: 8456 = United States EEZ, 8453 = United
 # States EEZ (Hawaii). This is NOT all US waters: Alaska (8463) is left out on purpose because
@@ -290,6 +304,14 @@ def main(argv=None) -> int:
                    help="acceptance probe: one day (start..start+1), gaps + encounters, 2 events "
                         "per page, at most 3 pages each, 5 identity lookups")
     a = p.parse_args(argv)
+    try:
+        dt.date.fromisoformat(a.start)
+        if not a.tiny:
+            dt.date.fromisoformat(a.end)
+    except ValueError as e:
+        p.error(f"--start/--end must be YYYY-MM-DD: {e}")
+    if a.page_size < 1 or a.max_pages < 1 or a.sample_mmsis < 0:
+        p.error("--page-size and --max-pages must be >= 1, --sample-mmsis >= 0")
     if a.tiny:
         clash = [f for f in TINY_FIXED if _given(argv, f)]
         if clash:
@@ -303,7 +325,11 @@ def main(argv=None) -> int:
             p.error("--end must be after --start")
     except ValueError as e:
         p.error(f"--start/--end must be YYYY-MM-DD: {e}")
-    version = a.version or configured_version()
+    try:
+        version = a.version or configured_version()
+    except (OSError, ValueError, ImportError) as e:
+        p.error(f"cannot read the pinned version from {CONFIG}: {e}")
+    version_source = "--version" if a.version else "configs/config.yaml"
     wanted = [x.strip() for x in a.datasets.split(",") if x.strip()]
     if not wanted:
         p.error("--datasets is empty: nothing to probe")
@@ -331,7 +357,7 @@ def main(argv=None) -> int:
                **client_provenance(),
                "window": {"start": a.start, "end_exclusive": a.end}, "us_eez_ids": list(eez),
                "us_eez_scope": EEZ_SCOPE if eez == DEFAULT_EEZ else "custom --eez list",
-               "dataset_version_pinned": version,
+               "dataset_version_pinned": version, "dataset_version_source": version_source,
                "mode": "tiny" if a.tiny else "full", "page_size": a.page_size,
                "max_pages": a.max_pages,
                "status": None, "datasets": {}, "blocked_reason": None, "errors": []}
@@ -353,8 +379,8 @@ def main(argv=None) -> int:
                 continue
             ok_parts += 1
             cache.mkdir(parents=True, exist_ok=True)
-            cache_file = cache / f"{name}.entries_{stamp}.json"   # tied to this run's summary
-            cache_file.write_text(json.dumps(result["entries"]))
+            cache_file = _write_new(cache / f"{name}.entries_{stamp}.json",   # tied to this run
+                                    json.dumps(result["entries"]))
             s = summarize(result, eez, a.start, a.end)
             s["raw_cache"] = cache_file.name
             # A full run whose walk stopped at the page cap is incomplete evidence, not "ok".
@@ -382,6 +408,16 @@ def main(argv=None) -> int:
             s = summary["datasets"][name]
             s["gfw_to_noaa"] = g2n = noaa_presence(events, eez, files, decoder,
                                                    pairs=(name == "encounters"))
+            # Nothing US-tagged: nothing to check. Otherwise every day's NOAA file is needed,
+            # or the membership counts cover only part of the window and the run is not ok.
+            if g2n["events"] and g2n["noaa_files_missing"]:
+                g2n["status"] = "incomplete"
+                failed_parts += 1
+                summary["errors"].append(
+                    f"{name}: GFW->NOAA membership checked without "
+                    f"{', '.join(g2n['noaa_files_missing'])}")
+            else:
+                g2n["status"] = "ok"
             part = (f" partner_present={g2n['partner']['present']}/{g2n['partner']['mmsis']}"
                     f" events_all_present={g2n['events_all_participants_present']}/{g2n['events']}"
                     f" (unknown, ssvid missing: {g2n['events_all_participants_unknown']})"
@@ -416,6 +452,7 @@ def main(argv=None) -> int:
                 for m in sample:
                     try:
                         r = gfw.search_vessel_all(token, m, ident, expected_version=version)
+                        outcome = gfw.identity_outcome(r, m, day, day_end)   # may reject shape
                     except gfw.GFWBlocked:
                         raise
                     except gfw.GFWError as e:
@@ -426,13 +463,22 @@ def main(argv=None) -> int:
                     deprecated += [x for x in r["deprecated"] if x not in deprecated]
                     duplicates += r["duplicate_entries"]
                     checks = r["checks_enforced"]
-                    classes[gfw.identity_outcome(r, m, day, day_end)] += 1
+                    classes[outcome] += 1
                     time.sleep(0.2)
+                shortfall = len(sample) < a.sample_mmsis
+                capped = classes["inconclusive_capped"]
                 part_status = ("error" if not sample or len(search_errors) == len(sample) else
-                               "ok" if not search_errors else "partial")
+                               "partial" if search_errors or capped or shortfall else "ok")
                 if search_errors:
-                    failed_parts += 1
                     summary["errors"].append(f"vessel search: {search_errors[0]}")
+                if capped:
+                    summary["errors"].append(f"vessel search: {capped} search(es) stopped at "
+                                             f"the page cap without a dated match (inconclusive)")
+                if shortfall and sample:
+                    summary["errors"].append(f"identity sample short: {len(sample)} of "
+                                             f"{a.sample_mmsis} requested MMSIs in {src.name}")
+                if part_status != "ok" and sample:        # the empty case was counted above
+                    failed_parts += 1
                 if part_status != "error":
                     ok_parts += 1
                 summary["noaa_to_gfw"] = {
@@ -440,7 +486,8 @@ def main(argv=None) -> int:
                     "sample_rule": "first distinct 9-digit MMSIs in the file, not a random draw",
                     "identity_dataset": ident, "identity_versions_reported": versions,
                     "identity_deprecation_headers": deprecated, "checks_enforced": checks,
-                    "sampled": len(sample), "duplicate_entries": duplicates,
+                    "requested": a.sample_mmsis, "sampled": len(sample),
+                    "duplicate_entries": duplicates,
                     "dated_match": classes["dated_match"],
                     "ssvid_outside_window": classes["ssvid_outside_window"],
                     "ssvid_undated": classes["ssvid_undated"],
@@ -471,15 +518,10 @@ def main(argv=None) -> int:
         print(f"ERROR: {e!r}", file=sys.stderr)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with open(out, "x") as fh:                   # never overwrite earlier evidence
-            fh.write(json.dumps(summary, indent=2) + "\n")
-    except FileExistsError:                          # appeared during the run
-        alt = out.with_name(out.stem + f"_{os.getpid()}" + out.suffix)
-        with open(alt, "x") as fh:
-            fh.write(json.dumps(summary, indent=2) + "\n")
-        print(f"{out} appeared during the run; summary written to {alt}", file=sys.stderr)
-        out = alt
+    written = _write_new(out, json.dumps(summary, indent=2) + "\n")   # never overwrites
+    if written != out:
+        print(f"{out} appeared during the run; summary written to {written}", file=sys.stderr)
+        out = written
     print(f"summary -> {out}  (status {summary['status']})")
     return code
 

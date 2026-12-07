@@ -24,13 +24,26 @@ are not included yet. Every summary records this as `us_eez_scope`.
 Each run writes a new `data/gfw_probe/summary[_tiny]_<UTC stamp>.json` (an existing file is
 never overwritten) with `client_commit` and `client_dirty` (local edits to the client code).
 Raw entries go to `data/gfw_probe/<dataset>.entries_<UTC stamp>.json`, named in the summary
-(`raw_cache`). Top-level `status` is `ok` only when every requested dataset succeeded (in a
-full run, with its walk complete rather than stopped by `--max-pages`) and, when an identity
-sample was requested, it ran on at least one MMSI with no search errors; otherwise it is
-`partial` or `error` with the reason in `errors`, and the exit code is 1 (`BLOCKED`, exit 2,
-when access is refused; a summary is written in every case). Only encounters falls back to its
+(`raw_cache`), also never overwritten. Top-level `status` is `ok` only when every requested
+check fully ran:
+
+- every requested dataset succeeded, and in a full run its walk completed rather than stopping
+  at `--max-pages`;
+- the GFW → NOAA membership check, when there are US-tagged events to check, had the NOAA file
+  for every day of the window;
+- the identity sample, when requested, found as many MMSIs as asked for, and every search ended
+  without an error and without hitting the page cap.
+
+Otherwise it is `partial` or `error`, with each reason in `errors`, and the exit code is 1
+(`BLOCKED`, exit 2, when access is refused). Invalid arguments, an unreadable pinned version in
+`configs/config.yaml`, or an existing `--summary` path are rejected before any request, with
+no summary. Once the run starts, a summary is written however it ends. The summary records
+where the pinned version came from (`dataset_version_source`). Only encounters falls back to its
 second spelling, and only when GFW says the dataset is unknown (a 404, or a 400/422 whose
-message says the dataset is unknown or not found; a 400/422 about dates does not fall back). A
+message says the dataset is unknown or not found). The message test is a text match: a plain
+date or parameter error does not fall back, but a structured error that names the `datasets`
+field and contains "invalid" can; the final status is then still `error`, and the first error
+is kept in `fallback_attempts`. A
 full dataset ID in `--datasets` must carry the pinned version, and flags must be spelled in
 full (no abbreviations).
 
@@ -39,13 +52,17 @@ full (no abbreviations).
   array syntax, `start-date` inclusive / `end-date` **exclusive**.
 - **Versions are pinned and enforced.** Requests name `…:v5.0` explicitly (from
   `validation.gfw_dataset_version` in `configs/config.yaml`), never `:latest`, which GFW moved
-  from v4 to v5 on 2026-10-21. A response reporting another version, or none, stops the probe.
+  from v4 to v5 on 2026-10-21. Every page must report exactly the requested dataset and version;
+a page reporting another, or none, is an error for that dataset (marked `error`; the run ends
+`partial` or `error`).
   The vessel-identity search is pinned the same way (`public-global-vessel-identity:v5.0`, the
   current explicit version on GFW's key-concepts page). For every pinned request the response
   must report a dataset (metadata or `x-datasets`) and every reported identifier must equal
   the requested one exactly: same dataset and same version. A different dataset (for example
-  port-visits metadata on a gaps request), a different version, or no report at all stops the
-  probe. Any `x-deprecated-dataset` header is recorded.
+  port-visits metadata on a gaps request), a different version, no report at all, or a
+  malformed report (a non-string entry) is an error for that dataset or that identity search,
+  checked on every page; the run then ends `partial` or `error`. Any `x-deprecated-dataset`
+  header is recorded.
 - **Vessel search fails closed too.** Every page must carry an `entries` list and the same
   integer `total`; the search is complete only when GFW sends no further `since` cursor AND
   the entries collected equal `total`. An empty page that still carries a cursor, or a final
@@ -66,7 +83,7 @@ full (no abbreviations).
   day". Outcomes: dated match / ssvid only outside the day / ssvid undated / no ssvid after a
   full search / inconclusive (search capped).
 - Output: aggregate counts only to a new timestamped `data/gfw_probe/summary[_tiny]_<UTC stamp>.json`; raw API entries cached in
-  `data/gfw_probe/*.entries.json`. Both are gitignored and must not be committed (terms and
+  `data/gfw_probe/<dataset>.entries_<UTC stamp>.json`. Both are gitignored and must not be committed (terms and
   AGENT_RULES §5). Exit 2 = BLOCKED (no token / 401 / 403), never "zero events".
 - Requires the NOAA pilot file(s) in `data/raw/` and the `zstd` CLI for the MMSI checks.
 
@@ -111,7 +128,9 @@ python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 e
 ```
 
 Client: commit `9a7f141` (second- and third-review checks: exact dataset identity, page
-contiguity, running-count bound, `ssvid_undated`, UTC identity dates). Artifact:
+contiguity, running-count bound, `ssvid_undated`, UTC identity dates). That client did not yet
+write `client_commit` into the summary; the attribution rests on timing (commit 17:37:56 UTC,
+run 17:38:43 UTC, clean working tree), not on the artifact itself. Artifact:
 `data/gfw_probe/summary_tiny.json` from that run (aggregate only, gitignored; that client still
 overwrote one fixed path, so later runs write timestamped files instead). Status `ok`; no
 request blocked. Earlier tiny runs at 15:37 UTC (before the second review) and 16:48 UTC
@@ -156,7 +175,9 @@ the ssvid only outside the day or undated, 0 with no ssvid after a full search, 
   actually ran; missing event IDs and duplicate vessel-search entries counted; identity records
   with an inverted date range treated as undated and a record ending exactly at the day's start
   not counted as a match; event window buckets (`starts_inside`, `spans_window`,
-  `ended_inside`, `time_unparseable`, `time_inverted`) computed in UTC. End-to-end tests drive `main()` against a
+  `ended_inside`, `time_unparseable`, `time_inverted`) computed in UTC. A later pass made `ok`
+also require a complete GFW → NOAA membership check, uncapped identity searches and a full
+identity sample, and checks dataset identity on every page. End-to-end tests drive `main()` against a
   fake API (success, all-404, one dataset failing, encounters fallback, timeout).
 - **The second-review checks held against the live API**: each response named exactly the
   requested dataset and version, the identity searches reported their version, and every
@@ -185,7 +206,7 @@ that came from the old client.
 
 | Our question | Closest GFW product | Comparable? |
 |---|---|---|
-| Q1 coverage-qualified gaps (T1) | `public-global-gaps-events` ("AIS off", `gap.intentionalDisabling`) | **Partially.** GFW gaps in this window are long (median ~54 days among GFW-tagged US events) and rely on satellite reception (`positionsPerDaySatReception`, `positions12HoursBeforeSat`); ours start at 60 min near shore from terrestrial NOAA data, which lacks those variables |
+| Q1 coverage-qualified gaps (T1) | `public-global-gaps-events` ("AIS off", `gap.intentionalDisabling`) | **Partially.** GFW gaps in this window are long (median ~54 days among GFW-tagged US events in the 2026-11-28 old-client run) and rely on satellite reception (`positionsPerDaySatReception`, `positions12HoursBeforeSat`); ours start at 60 min near shore from terrestrial NOAA data, which lacks those variables |
 | Q2 close pairs (T2) | `public-global-encounters-events` | **Partially.** Fishing-related pairs only (fishing–carrier, –support, –bunker, fishing–fishing, tanker–fishing, carrier–bunker, support–bunker); both participants must be compared |
 | Q3 identity / position (T3) | none | **No GFW counterpart** for implied-speed jumps or same-time conflicts |
 
