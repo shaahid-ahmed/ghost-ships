@@ -221,6 +221,12 @@ def main(argv=None) -> int:
                         "per page, at most 3 pages each, 5 identity lookups; summary_tiny.json")
     a = p.parse_args(argv)
     if a.tiny:
+        fixed = {"--end": (a.end, "2024-01-04"), "--datasets": (a.datasets, "gaps,encounters,port-visits"),
+                 "--page-size": (a.page_size, 100), "--max-pages": (a.max_pages, 200),
+                 "--sample-mmsis": (a.sample_mmsis, 20)}
+        clash = [k for k, (got, default) in fixed.items() if got != default]
+        if clash:
+            p.error(f"--tiny sets {', '.join(fixed)} itself; do not combine it with {', '.join(clash)}")
         a.end = (dt.date.fromisoformat(a.start) + dt.timedelta(days=1)).isoformat()
         a.datasets, a.page_size, a.max_pages, a.sample_mmsis = "gaps,encounters", 2, 3, 5
         if a.summary == str(ROOT / "data/gfw_probe/summary.json"):
@@ -315,12 +321,14 @@ def main(argv=None) -> int:
                     "identity_deprecation_headers": deprecated, "sampled": len(sample),
                     "dated_match": classes["dated_match"],
                     "ssvid_outside_window": classes["ssvid_outside_window"],
+                    "ssvid_undated": classes["ssvid_undated"],
                     "no_ssvid_match_after_full_search": classes["no_ssvid_match"],
                     "inconclusive_search_capped": classes["inconclusive_capped"],
                     "rule": "selfReportedInfo ssvid == MMSI with transmissionDateFrom/To covering "
                             "the sample day; all result pages followed"}
                 print(f"NOAA->GFW dated identity ({day}): {classes['dated_match']} of {len(sample)} "
                       f"dated matches; {classes['ssvid_outside_window']} ssvid only outside the day; "
+                      f"{classes['ssvid_undated']} ssvid undated (unknown); "
                       f"{classes['no_ssvid_match']} no ssvid after full search; "
                       f"{classes['inconclusive_capped']} inconclusive (search capped)")
     except gfw.GFWBlocked as e:

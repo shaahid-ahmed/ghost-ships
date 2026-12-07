@@ -11,8 +11,10 @@ refused access or empty overlap is BLOCKED / not applicable, never a negative la
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -167,12 +169,15 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
     """Follow ``nextOffset`` until it is null, failing closed on anything inconsistent.
 
     - every page must carry an ``entries`` list and an integer ``total`` that never changes;
+    - pages must be contiguous: each ``nextOffset`` must equal ``offset`` + the entries on that
+      page (no skipped range, no empty page that still points onward), and the running count
+      may never exceed ``total`` -- so a capped walk is a true prefix, not a sample with holes;
     - when the walk ends on its own, the entries collected must equal ``total``;
     - ``complete`` is False only when ``max_pages`` stopped the walk (a capped run is never
       reported as the whole population);
     - duplicate event IDs are counted and reported, not hidden;
-    - with ``expected_version``, every version the response reports must match it, and a
-      response that reports none is an error (the pin cannot be verified).
+    - with ``expected_version``, the response must report exactly ``dataset`` (same dataset
+      AND version) and nothing else; reporting none is an error (see ``check_resolved``).
     """
     entries: list[dict] = []
     versions: list[str] = []
@@ -190,12 +195,16 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
             raise GFWError(f"total changed during the walk ({total} -> {t}); data moved underneath")
         total = t
         entries.extend(page)
+        if len(entries) > total:
+            raise GFWError(f"pagination returned {len(entries)} entries, more than total={total}")
         for v in dataset_versions(payload, headers):
             if v not in versions:
                 versions.append(v)
         nxt = payload.get("nextOffset")
-        if nxt is not None and (not isinstance(nxt, int) or nxt <= offset):
-            raise GFWError(f"pagination did not advance (offset={offset}, nextOffset={nxt!r})")
+        if nxt is not None and (not isinstance(nxt, int) or isinstance(nxt, bool)
+                                or nxt != offset + len(page) or not page):
+            raise GFWError(f"pagination not contiguous (offset={offset}, entries on page="
+                           f"{len(page)}, nextOffset={nxt!r})")
         offset = nxt
         pages += 1
     complete = offset is None
@@ -284,12 +293,28 @@ def search_vessel_all(token: str | None, query: str,
             "versions": versions, "deprecated": deprecated}
 
 
-def _gfw_time(v: Any) -> str | None:
-    """'2012-05-25 15:16:29 UTC' or ISO '2012-05-25T15:16:29Z' -> '2012-05-25T15:16:29'."""
-    if not v:
+_GFW_TS = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)"
+                     r"\s*(UTC|Z|[+-]\d{2}:\d{2})$")
+
+
+def _gfw_time(v: Any) -> datetime.datetime | None:
+    """Parse a GFW transmission timestamp into an aware UTC datetime, or None if unusable.
+
+    Accepts '2012-05-25 15:16:29 UTC' (GFW's documented format) and ISO 8601 with 'Z' or an
+    explicit offset, converting offsets to UTC. Anything else -- missing, date-only, no time
+    zone, or garbage -- is None (undated), never compared as raw text.
+    """
+    if not isinstance(v, str):
         return None
-    t = str(v).strip().replace(" UTC", "").replace("Z", "").replace(" ", "T")
-    return t[:19] if len(t) >= 10 else None
+    m = _GFW_TS.match(v.strip())
+    if not m:
+        return None
+    day, clock, zone = m.groups()
+    zone = "+00:00" if zone in ("UTC", "Z") else zone
+    try:
+        return datetime.datetime.fromisoformat(f"{day}T{clock}{zone}").astimezone(datetime.timezone.utc)
+    except ValueError:
+        return None
 
 
 def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -> str:
@@ -298,21 +323,31 @@ def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -
     Only ``selfReportedInfo[]`` records count: they are the AIS broadcasts (``ssvid`` = MMSI)
     with ``transmissionDateFrom``/``transmissionDateTo``. Registry arrays are not broadcasts.
 
-    - ``dated_match``: a self-reported record with this ssvid transmitted during the window;
-    - ``ssvid_outside_window``: this ssvid exists, but no record's dates cover the window
-      (e.g. a 2012-13 record for a 2024 sample) or the dates are missing;
+    - ``dated_match``: a record with this ssvid whose parsed UTC dates cover part of the window;
+    - ``ssvid_undated``: no dated match, and at least one record with this ssvid has a missing
+      or unparseable date -- it might cover the window, so the outcome is unknown;
+    - ``ssvid_outside_window``: every record with this ssvid is properly dated and none covers
+      the window (e.g. a 2012-13 record for a 2024 sample);
     - ``no_ssvid_match``: no self-reported record carries this ssvid.
     """
-    lo, hi = f"{start}T00:00:00", f"{end}T00:00:00"
-    seen_ssvid = False
+    utc = datetime.timezone.utc
+    lo = datetime.datetime.fromisoformat(start).replace(tzinfo=utc)
+    hi = datetime.datetime.fromisoformat(end).replace(tzinfo=utc)
+    seen_ssvid = undated = False
     for e in entries:
         for rec in (e.get("selfReportedInfo") or []):
             if str(rec.get("ssvid", "")) != str(mmsi):
                 continue
             seen_ssvid = True
-            a, b = _gfw_time(rec.get("transmissionDateFrom")), _gfw_time(rec.get("transmissionDateTo"))
-            if a and b and a < hi and b >= lo:
+            a = _gfw_time(rec.get("transmissionDateFrom"))
+            b = _gfw_time(rec.get("transmissionDateTo"))
+            if a is None or b is None:
+                undated = True
+                continue
+            if a < hi and b >= lo:
                 return "dated_match"
+    if undated:
+        return "ssvid_undated"
     return "ssvid_outside_window" if seen_ssvid else "no_ssvid_match"
 
 

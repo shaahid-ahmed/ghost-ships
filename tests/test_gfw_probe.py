@@ -114,7 +114,23 @@ class TestPagination(unittest.TestCase):
 
     def test_non_advancing_offset_fails_instead_of_looping(self):
         op = FakeOpener({0: page([1], 0)})
-        with self.assertRaisesRegex(gfw.GFWError, "did not advance"):
+        with self.assertRaisesRegex(gfw.GFWError, "not contiguous"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=op)
+
+    def test_capped_walk_with_skipped_offsets_fails(self):
+        # review: 0 -> 100 -> 5000 with an empty page used to pass as a "capped" walk
+        op = FakeOpener({0: page([1, 2], 100, total=8711), 100: page([], 5000, total=8711)})
+        with self.assertRaisesRegex(gfw.GFWError, "not contiguous"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", page_size=2, max_pages=2, opener=op)
+
+    def test_empty_page_that_points_onward_fails(self):
+        op = FakeOpener({0: page([1, 2], 2, total=9), 2: page([], 2, total=9)})
+        with self.assertRaisesRegex(gfw.GFWError, "not contiguous"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", page_size=2, max_pages=3, opener=op)
+
+    def test_running_count_above_total_fails(self):
+        op = FakeOpener({0: page([1, 2, 3], None, total=2)})
+        with self.assertRaisesRegex(gfw.GFWError, "more than total"):
             gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", opener=op)
 
     def test_truncated_walk_fails_instead_of_reporting_complete(self):
@@ -218,7 +234,30 @@ class TestVesselIdentity(unittest.TestCase):
                          "no_ssvid_match")
         undated = [{"selfReportedInfo": [{"ssvid": "367000001"}]}]
         self.assertEqual(gfw.dated_identity_match(undated, "367000001", "2024-01-01", "2024-01-02"),
-                         "ssvid_outside_window")
+                         "ssvid_undated")
+
+    def test_undated_or_unparseable_is_unknown_not_outside(self):
+        win = ("367000001", "2024-01-01", "2024-01-02")
+        no_end = [{"selfReportedInfo": [self.rec("367000001", "2023-01-01 00:00:00 UTC", None)]}]
+        junk = [{"selfReportedInfo": [self.rec("367000001", "garbage-value-xx", "garbage-value-zz")]}]
+        naive = [{"selfReportedInfo": [self.rec("367000001", "2023-01-01T00:00:00", "2025-01-01T00:00:00")]}]
+        for entries in (no_end, junk, naive):
+            self.assertEqual(gfw.dated_identity_match(entries, *win), "ssvid_undated")
+        old = [{"selfReportedInfo": [self.rec("367000001", "2012-05-25 15:16:29 UTC",
+                                              "2013-11-02 08:00:00 UTC")]}]
+        self.assertEqual(gfw.dated_identity_match(old + junk, *win), "ssvid_undated")  # unknown beats "outside"
+        self.assertEqual(gfw.dated_identity_match(old, *win), "ssvid_outside_window")
+
+    def test_timezone_offsets_are_converted_to_utc(self):
+        win = ("367000001", "2024-01-01", "2024-01-02")
+        # ends 2024-01-01T03:00+05:00 = 2023-12-31 22:00 UTC: before the window
+        before = [{"selfReportedInfo": [self.rec("367000001", "2023-01-01T00:00:00+05:00",
+                                                 "2024-01-01T03:00:00+05:00")]}]
+        self.assertEqual(gfw.dated_identity_match(before, *win), "ssvid_outside_window")
+        # ends 2023-12-31T20:00-05:00 = 2024-01-01 01:00 UTC: inside the window
+        inside = [{"selfReportedInfo": [self.rec("367000001", "2023-01-01T00:00:00Z",
+                                                 "2023-12-31T20:00:00-05:00")]}]
+        self.assertEqual(gfw.dated_identity_match(inside, *win), "dated_match")
 
     def test_search_follows_since_token_across_pages(self):
         pages = {None: {"entries": [{"id": "a"}], "since": "tok2", "total": 2},
@@ -401,6 +440,12 @@ class TestProbeHelpers(unittest.TestCase):
         finally:
             if old is not None:
                 os.environ["GFW_TOKEN"] = old
+
+    def test_tiny_refuses_options_it_would_override(self):
+        with self.assertRaises(SystemExit):
+            probe.main(["--tiny", "--end", "2024-01-05", "--summary", str(pathlib.Path(self.tmp.name) / "x.json")])
+        with self.assertRaises(SystemExit):
+            probe.main(["--tiny", "--datasets", "gaps", "--summary", str(pathlib.Path(self.tmp.name) / "x.json")])
 
     def test_summary_is_aggregate_only(self):
         result = {"dataset": gfw.GAPS_DATASET, "versions": ["v4"], "total": 3, "pages": 1,

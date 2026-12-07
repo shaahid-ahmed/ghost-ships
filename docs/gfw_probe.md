@@ -37,8 +37,16 @@ python3 scripts/probe_gfw.py          # 2024-01-01..03, US EEZ 8456/8453, gaps+e
   encounters, one whose partner `encounter.vessel.ssvid` is missing is counted as
   `partner_ssvid_missing` and its all-participants outcome as unknown.
 - **Pagination fails closed.** Every page must carry an `entries` list and an integer `total`
-  that does not change; a walk that ends must have collected exactly `total` entries; duplicate
-  IDs are reported separately; a walk stopped by the page cap is reported `complete: false`.
+  that does not change; pages must be contiguous (each `nextOffset` equals `offset` plus the
+  entries on that page, so no range is skipped and no empty page points onward) and the
+  running count may never exceed `total`, which makes a capped walk a true prefix; a walk
+  that ends must have collected exactly `total` entries; duplicate IDs are reported
+  separately; a walk stopped by the page cap is reported `complete: false`.
+- **Identity dates are parsed, not compared as text.** `transmissionDateFrom/To` are parsed as
+  UTC (GFW's `… UTC` form, or ISO 8601 with `Z` or an offset, converted to UTC). A record with a
+  missing or unparseable date makes the outcome `ssvid_undated` (unknown), never "outside the
+  day". Outcomes: dated match / ssvid only outside the day / ssvid undated / no ssvid after a
+  full search / inconclusive (search capped).
 - Output: aggregate counts only to `data/gfw_probe/summary.json`; raw API entries cached in
   `data/gfw_probe/*.entries.json`. Both are gitignored and must not be committed (terms and
   AGENT_RULES §5). Exit 2 = BLOCKED (no token / 401 / 403), never "zero events".
@@ -101,13 +109,14 @@ counts and is superseded by this one.
 
 **Identity mapping (NOAA → GFW).** 5 MMSIs sampled from `ais-2024-01-01.csv.zst`: **5 dated
 matches** (a `selfReportedInfo` record with that `ssvid` transmitting on 2024-01-01), 0 with
-the ssvid only outside the day, 0 with no ssvid after a full search, 0 inconclusive.
+the ssvid only outside the day or undated, 0 with no ssvid after a full search, 0 inconclusive.
 
 **How to read it.**
 
 - **Pagination was intentionally incomplete.** `--tiny` reads at most 3 pages of 2, so 6 of
   8,711 gap events and 6 of 3,082 encounters. That demonstrates authenticated paging, a stable
-  `total` and advancing offsets with the pinned identifiers; it is not a full walk. The
+  `total` and advancing offsets (contiguity was not yet checked; see below) with the pinned
+  identifiers; it is not a full walk. The
   "fetched must equal total" check runs only when a walk ends on its own: it is covered by unit
   tests, and the full walk of 2026-11-28 (old client) did end with fetched = total for gaps and
   encounters.
@@ -116,6 +125,11 @@ the ssvid only outside the day, 0 with no ssvid after a full search, 0 inconclus
   carry US EEZ labels. For the same reason no event was eligible for the GFW → NOAA membership
   check (0 MMSIs), and the encounter-partner check was not exercised live: no live
   encounter-partner lookup has been made yet; the logic is unit-tested only.
+- **Checks added after this run (third review pass) are not yet exercised live:** page
+  contiguity (`nextOffset` = `offset` + entries), the running-count bound, and the separate
+  `ssvid_undated` outcome with UTC date parsing. They are unit-tested; repeating `--tiny` with
+  the current client would record them against the live API. The run's counts are unaffected:
+  every identity search was a dated match, and its offsets advanced as each check then required.
 - **The second-review checks held against the live API**: each response named exactly the
   requested dataset and version, the identity searches reported their version, and every
   identity search ended with entries equal to `total`. Missing-partner accounting was not

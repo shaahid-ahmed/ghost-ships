@@ -360,7 +360,10 @@ reconciliation (an empty page with a cursor fails) and explicit unknowns for mis
 partners; all are implemented with regression tests. `--tiny` was repeated with that client
 at 16:48 UTC: status ok, exact dataset identity for gaps, encounters and vessel identity, all 5
 identity searches reconciled with `total`, same counts as before; no live encounter-partner
-lookup yet (no US-tagged encounter sampled). Closure awaits review. Still open beyond
+lookup yet (no US-tagged encounter sampled). A third, self-review pass then added page
+contiguity and a running-count bound to the event walk, a separate `ssvid_undated` identity
+outcome, UTC parsing of identity dates, and a refusal to combine `--tiny` with options it
+overrides; these are unit-tested and not yet exercised live. Closure awaits review. Still open beyond
 acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates
