@@ -161,9 +161,12 @@ compare entries with `total`; EEZ counts and NOAA presence were over-interpreted
 now pins and verifies `:v5.0`, fails closed on inconsistent pages, reports duplicates, checks
 both encounter participants, and matches identities on dated `selfReportedInfo` records across
 all result pages (pinned `public-global-vessel-identity:v5.0`; a capped search without a dated
-match is inconclusive, never a non-match). Still open (acceptance): a tiny authenticated 2024 run with the pinned client
-(`scripts/probe_gfw.py --tiny`) and its versions, pagination and identity results or blockers
-recorded in docs/gfw_probe.md; region-filtered port-visit walk; GS-10 matching.
+match is inconclusive, never a non-match). Tiny authenticated run with the pinned client recorded 2026-12-07 (`--tiny`, 2024-01-01):
+v5.0 reported for gaps, encounters and vessel identity; 3 pages × 2 per dataset with stable
+totals (8,711 gaps, 3,082 encounters) and advancing offsets, intentionally not a full walk;
+0 of 6 sampled events per dataset tagged US EEZ, which is not a negative finding; 5 of 5
+sampled NOAA MMSIs had dated identity matches. Closure awaits review of this evidence. Still
+open beyond acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates
 

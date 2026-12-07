@@ -1,8 +1,8 @@
 # GS-04 — Global Fishing Watch access and comparability probe
 
-Owner: T3 (@vrathod07). Status: **in progress** — access, versions and pagination are
-measured; the identity and encounter checks were corrected after review (PR #30) and must be
-re-run with the fixed client before GS-04 can close. GFW events are the output of GFW's own
+Owner: T3 (@vrathod07). Status: **in progress** — a tiny authenticated 2024 run with the
+fixed, pinned client was recorded on 2026-12-07 (below): access, pinned v5.0 versions, bounded
+pagination checks and dated identity matching held. Closure awaits review of that evidence. GFW events are the output of GFW's own
 algorithms: **not ground truth**. Absence in GFW is not a negative label; disagreement is not
 a false positive (AGENT_RULES §2). Matching itself is GS-10.
 
@@ -63,37 +63,60 @@ refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API ho
 | `gfw_dataset_version: v5.0` "frozen" | Requests still asked for `:latest` | **Fixed**: event and vessel-identity identifiers pinned to `:v5.0` and checked against the versions the response reports |
 | Pagination "complete" | A walk ending early with fewer entries than `total` would still have been marked complete | **Fixed** with count and shape checks (no such case occurred in the recorded run: fetched = total for gaps and encounters) |
 
-## To close GS-04: a tiny authenticated run with the fixed client
-
-The 2026-11-28 run walked thousands of events with the old client, so it is not the "tiny
-authenticated 2024 query" the acceptance asks for, and it predates the pin and pagination
-fixes. Closing evidence is a small run with the pinned client:
+## Tiny authenticated run with the fixed client (2026-12-07 15:37 UTC)
 
 ```bash
-export GFW_TOKEN=...
 python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
 ```
 
-It writes `data/gfw_probe/summary_tiny.json` (aggregate only). Record below: the resolved
-versions, the pagination checks that held, and the identity outcomes — or the exact blocker
-(HTTP status and message) if access or the pinned identifiers are refused. A blocker is
-recorded as BLOCKED, never as zero.
+Artifact: `data/gfw_probe/summary_tiny.json` (aggregate only, gitignored, not committed with the
+raw entries). Status `ok`; no request blocked.
 
-| Field (tiny run) | Value |
-|---|---|
-| HTTP access with the pinned identifiers | not yet run |
-| Versions reported for gaps / encounters / vessel identity | not yet run |
-| Pagination checks held (pages read, offsets advanced, stable total) | not yet run |
-| Identity outcomes for 5 NOAA MMSIs (dated / outside day / none after full search / inconclusive) | not yet run |
+| Check | Gaps | Encounters | Vessel identity |
+|---|---|---|---|
+| Identifier requested | `public-global-gaps-events:v5.0` | `public-global-encounters-events:v5.0` | `public-global-vessel-identity:v5.0` |
+| Version the response reported | v5.0 (matches pin) | v5.0 (matches pin) | v5.0 (matches pin); no deprecation header |
+| Events overlapping 2024-01-01 (`total`) | 8,711 | 3,082 | — |
+| Pages read × page size | 3 × 2 | 3 × 2 | every result page followed |
+| Fetched / unique / duplicate IDs | 6 / 6 / 0 | 6 / 6 / 0 | — |
+| Checks held on every page | `entries` list, stable integer `total`, `nextOffset` advancing | same | `since` token followed to the end |
+| Walk complete | **no, by design** (bounded sample) | **no, by design** | yes for all 5 searches (none capped) |
+| Sampled events tagged US EEZ (8456 / 8453) | 0 of 6 | 0 of 6 | — |
+
+**Identity mapping (NOAA → GFW).** 5 MMSIs sampled from `ais-2024-01-01.csv.zst`: **5 dated
+matches** (a `selfReportedInfo` record with that `ssvid` transmitting on 2024-01-01), 0 with
+the ssvid only outside the day, 0 with no ssvid after a full search, 0 inconclusive.
+
+**How to read it.**
+
+- **Pagination was intentionally incomplete.** `--tiny` reads at most 3 pages of 2, so 6 of
+  8,711 gap events and 6 of 3,082 encounters. That demonstrates authenticated paging, a stable
+  `total` and advancing offsets with the pinned identifiers; it is not a full walk. The
+  "fetched must equal total" check runs only when a walk ends on its own: it is covered by unit
+  tests, and the full walk of 2026-11-28 (old client) did end with fetched = total for gaps and
+  encounters.
+- **Zero US-EEZ-tagged events in six sampled events is not a negative finding.** The sample is
+  the first pages of a global, unfiltered result, so it says nothing about how many GFW events
+  carry US EEZ labels. For the same reason no event was eligible for the GFW → NOAA membership
+  check (0 MMSIs), and the encounter-partner check was not exercised live; it is unit-tested.
+- **Identity linking works for broadcasting vessels** with the pinned dataset, in a sample of
+  five. That is evidence the MMSI ↔ `ssvid` mapping can be used, not a match rate.
+- **The gap-comparability limitation is unchanged:** NOAA has none of GFW's satellite-reception
+  variables (`positionsPerDaySatReception`, `positions12HoursBeforeSat`), so matching GFW
+  AIS-off events does not reproduce their classification rule (see Comparability below).
 
 ## Optional: full re-run with the fixed client
 
+Not needed for the acceptance above; useful before GS-10 to replace the 2026-11-28 figures
+that came from the old client.
+
 | Field | Value |
 |---|---|
-| Pinned v5.0 identifiers accepted, versions verified | not yet re-run |
-| Encounters: primary / partner / all-participants present in local NOAA files | not yet re-run |
-| NOAA → GFW: dated matches, ssvid only outside the day, no ssvid after full search, inconclusive (search capped) | not yet re-run |
-| Duplicate IDs per dataset | not yet re-run |
+| Pinned v5.0 identifiers accepted, versions verified | verified in the tiny run (above) |
+| Full walk ends with fetched = total (gaps, encounters) | not run with the fixed client |
+| US-EEZ-tagged encounters: primary / partner / all-participants present in local NOAA files | not run with the fixed client |
+| NOAA → GFW on a larger sample: dated / outside day / none after full search / inconclusive | not run beyond the 5-MMSI tiny sample |
+| Duplicate IDs per dataset over a full walk | not run with the fixed client |
 
 ## Comparability with our detectors
 
