@@ -7,13 +7,15 @@ Every PR also updates README.md content in the same PR. The required `stdlib-tes
 checks this against the PR merge base; reviewers verify accuracy, not just a changed file.
 Merged temporary source branches are automatically deleted by GitHub repository settings.
 
-**Status: pilot ingestion implemented; analytical pipeline NOT implemented.**
-GS-02 and GS-13 now have measured pilot evidence but remain open. Current acceptance gaps,
+**Status (2026-12-06): pilot ingestion and packaged cluster runtime completed; the
+approved analytical pipeline and full-year lake are NOT complete.** GS-01 and GS-02
+are completed; GS-05/GS-13 remain in progress, with GS-13 capacity unapproved.
+GS-05 has a bounded in-memory receipt/position projection and an input-set verifier
+that rechecks the latest ingest manifest and current compressed archives, but no
+persisted typed tables or row-to-archive attestation. Current acceptance gaps,
 progress and ownership: [implementation progress](docs/implementation_progress.md).
-NYU SSH and a 100-row Spark/YARN/HDFS roundtrip are verified; actual versions and
-reproduction command: [cluster environment](docs/nyu_environment.md). GS-01 remains open
-for dependency/connector locking and project executor-import/URI checks.
-Review date: November 18, 2026. Decisions and open gates: [execution board](docs/execution_board.md).
+NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
+Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
 Confirmed weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20
 (435 total), supplied by the PO. [Tool/objective mapping](docs/technology_alignment.md)
@@ -180,7 +182,15 @@ Detailed field policy: [data dictionary](docs/data_dictionary.md). Starter confi
   Reported SOG is nullable and missing speed is never slow by default. GS-07 derives
   H3/time-bin candidates (not stored by GS-05) and proves conservative-covering parity.
   Field names, types, nullability and the remaining implementation gates are in
-  [the silver positions contract](docs/silver_positions_contract.md).
+  [the silver positions contract](docs/silver_positions_contract.md). A bounded
+  in-memory `project_evidence` now derives receipt/position rows and computes exact
+  raw-tuple multiplicity plus same-time positioned conflicts; the proposed GS-06
+  [`silver/heard_at` contract](docs/silver_heard_at_contract.md) pins nullable
+  coordinates and receipt provenance. This is not full-day Spark grouping, a
+  persisted typed lake, or an atomic snapshot publisher. `verify_input_set`
+  now rechecks latest GS-02 manifest entries against the complete compressed files
+  and derives an order-independent input-set identifier; it does **not** bind
+  arbitrary projected rows to those files or authenticate the publisher.
 
 ### Boundary/state policy
 
@@ -416,7 +426,7 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-11-27, M1/M2 have missed their exit gates and M3 is not verified; these dates are missed targets, not completed milestones.** GS-05 has a partial row adapter only; GS-13 capacity is not approved. Do not silently claim all 366 days or reduce scope. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
+The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-06, M1/M2 missed their exit gates and M3 is not verified; these dates are missed targets, not completed milestones.** GS-05 has bounded receipt/conflict and source-set verification only; GS-13 capacity is not approved. Do not silently claim all 366 days or reduce scope. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|

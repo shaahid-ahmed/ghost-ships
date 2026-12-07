@@ -71,14 +71,15 @@ def position_view(evidence: dict, *, source_snapshot: str, source_file: str,
                   same_time_conflict: bool, duplicate_multiplicity: int) -> dict | None:
     """GS-07 handoff: positioned receipts only; never repair or choose conflicts.
 
-    Snapshot, same-time conflict and duplicate multiplicity are mandatory upstream
-    determinations, not optimistic defaults. This is an in-memory contract, not a
-    persisted silver table or a proof that those upstream determinations exist.
+    Snapshot shape, same-time conflict and duplicate multiplicity are mandatory
+    upstream inputs, not optimistic defaults. This function cannot authenticate
+    a snapshot against a manifest; it is an in-memory contract, not a persisted
+    silver table or proof of verified input content.
     """
     if not isinstance(source_snapshot, str) or not _SHA256.fullmatch(source_snapshot):
-        raise ValueError("source_snapshot must identify verified input content")
+        raise ValueError("source_snapshot must be a lowercase 64-character hex digest")
     if not isinstance(source_file, str) or source_file != f"ais-{evidence['source_date']}.csv.zst":
-        raise ValueError("source_file must match the verified NOAA daily source")
+        raise ValueError("source_file must match source_date NOAA daily naming")
     if type(same_time_conflict) is not bool:
         raise ValueError("same_time_conflict must be explicitly determined")
     if type(duplicate_multiplicity) is not int or duplicate_multiplicity < 1:
