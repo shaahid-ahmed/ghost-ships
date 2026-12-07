@@ -2,10 +2,11 @@
 
 Owner: T3 (@vrathod07). Status: **in progress** — a tiny authenticated 2024 run with the
 fixed, pinned client was recorded on 2026-12-07 (below): access, pinned v5.0 versions, bounded
-pagination checks and dated identity matching held. After a second review (PR #30) tightened
-the client, the tiny run was repeated with the current client at 16:48 UTC and every check
-held, including exact dataset identity and vessel-search total reconciliation. Closure awaits
-review of that evidence. GFW events are the output of GFW's own
+pagination checks and dated identity matching held. After the second and third review passes
+(PR #30) tightened the client, the tiny run was repeated at 17:38 UTC with commit `9a7f141` and
+every check held, including exact dataset identity, page contiguity and vessel-search total
+reconciliation. A fourth, independent review then changed failure reporting and provenance
+(listed below; unit-tested, not yet run live). Closure awaits review of that evidence. GFW events are the output of GFW's own
 algorithms: **not ground truth**. Absence in GFW is not a negative label; disagreement is not
 a false positive (AGENT_RULES §2). Matching itself is GS-10.
 
@@ -15,6 +16,23 @@ a false positive (AGENT_RULES §2). Matching itself is GS-10.
 export GFW_TOKEN=...                  # process environment only; never commit
 python3 scripts/probe_gfw.py          # 2024-01-01..03, US EEZ 8456/8453, gaps+encounters+port visits
 ```
+
+The US scope is **US EEZ 8456 + Hawaii 8453 only**. Alaska (8463) is left out on purpose,
+because the NOAA MarineCadastre 2024 release we compare against excludes Alaska; US territories
+are not included yet. Every summary records this as `us_eez_scope`.
+
+Each run writes a new `data/gfw_probe/summary[_tiny]_<UTC stamp>.json` (an existing file is
+never overwritten) with `client_commit` and `client_dirty` (local edits to the client code).
+Raw entries go to `data/gfw_probe/<dataset>.entries_<UTC stamp>.json`, named in the summary
+(`raw_cache`). Top-level `status` is `ok` only when every requested dataset succeeded (in a
+full run, with its walk complete rather than stopped by `--max-pages`) and, when an identity
+sample was requested, it ran on at least one MMSI with no search errors; otherwise it is
+`partial` or `error` with the reason in `errors`, and the exit code is 1 (`BLOCKED`, exit 2,
+when access is refused; a summary is written in every case). Only encounters falls back to its
+second spelling, and only when GFW says the dataset is unknown (a 404, or a 400/422 whose
+message says the dataset is unknown or not found; a 400/422 about dates does not fall back). A
+full dataset ID in `--datasets` must carry the pinned version, and flags must be spelled in
+full (no abbreviations).
 
 - Client: `src/ghost_ships/validation/gfw.py` (stdlib `urllib`, no new dependency).
   `GET https://gateway.api.globalfishingwatch.org/v3/events`, Bearer token, `datasets[i]`
@@ -47,7 +65,7 @@ python3 scripts/probe_gfw.py          # 2024-01-01..03, US EEZ 8456/8453, gaps+e
   missing or unparseable date makes the outcome `ssvid_undated` (unknown), never "outside the
   day". Outcomes: dated match / ssvid only outside the day / ssvid undated / no ssvid after a
   full search / inconclusive (search capped).
-- Output: aggregate counts only to `data/gfw_probe/summary.json`; raw API entries cached in
+- Output: aggregate counts only to a new timestamped `data/gfw_probe/summary[_tiny]_<UTC stamp>.json`; raw API entries cached in
   `data/gfw_probe/*.entries.json`. Both are gitignored and must not be committed (terms and
   AGENT_RULES §5). Exit 2 = BLOCKED (no token / 401 / 403), never "zero events".
 - Requires the NOAA pilot file(s) in `data/raw/` and the `zstd` CLI for the MMSI checks.
@@ -69,7 +87,8 @@ These results come from the client before the review fixes. Where they still sta
 mean point; the track need not intersect that EEZ
 ([GFW data caveats](https://api-doc.globalfishingwatch.org/our-apis/documentation/docs/v3/general-api-doc/data-caveats)).
 The counts above are "events GFW labels with a US EEZ ID", nothing more. EEZ IDs are Marine
-Regions MRGIDs (8456 United States EEZ, 8453 United States EEZ (Hawaii), 8404 Bahamian EEZ, excluded).
+Regions MRGIDs (8456 United States EEZ, 8453 United States EEZ (Hawaii), 8404 Bahamian EEZ, excluded;
+Alaska 8463 excluded to match NOAA MarineCadastre coverage).
 
 **Client requirements found.** The API sits behind Cloudflare: the default client signature is
 refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API host is
@@ -85,16 +104,18 @@ refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API ho
 | `gfw_dataset_version: v5.0` "frozen" | Requests still asked for `:latest` | **Fixed**: event and vessel-identity identifiers pinned to `:v5.0` and checked against the versions the response reports |
 | Pagination "complete" | A walk ending early with fewer entries than `total` would still have been marked complete | **Fixed** with count and shape checks (no such case occurred in the recorded run: fetched = total for gaps and encounters) |
 
-## Tiny authenticated run with the current client (2026-12-07 16:48 UTC)
+## Tiny authenticated run with the third-pass client (2026-12-07 17:38 UTC)
 
 ```bash
 python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
 ```
 
-Client: commit `34a2f5d` (all second-review checks). Artifact: `data/gfw_probe/summary_tiny.json`
-(aggregate only, gitignored, not committed with the raw entries). Status `ok`; no request
-blocked. An earlier tiny run at 15:37 UTC, made before the second-review checks, gave the same
-counts and is superseded by this one.
+Client: commit `9a7f141` (second- and third-review checks: exact dataset identity, page
+contiguity, running-count bound, `ssvid_undated`, UTC identity dates). Artifact:
+`data/gfw_probe/summary_tiny.json` from that run (aggregate only, gitignored; that client still
+overwrote one fixed path, so later runs write timestamped files instead). Status `ok`; no
+request blocked. Earlier tiny runs at 15:37 UTC (before the second review) and 16:48 UTC
+(commit `34a2f5d`, before the third pass) gave the same counts and are superseded by this one.
 
 | Check | Gaps | Encounters | Vessel identity |
 |---|---|---|---|
@@ -103,7 +124,7 @@ counts and is superseded by this one.
 | Events overlapping 2024-01-01 (`total`) | 8,711 | 3,082 | — |
 | Pages read × page size | 3 × 2 | 3 × 2 | every result page followed |
 | Fetched / unique / duplicate IDs | 6 / 6 / 0 | 6 / 6 / 0 | — |
-| Checks held on every page | `entries` list, stable integer `total`, `nextOffset` advancing | same | `since` token followed to the end |
+| Checks held on every page | `entries` list, stable integer `total`, contiguous offsets (`nextOffset` = `offset` + entries), running count ≤ `total` | same | `since` token followed to the end, no repeated cursor |
 | Walk complete | **no, by design** (bounded sample) | **no, by design** | yes for all 5 searches: no cursor left and entries = `total` in each |
 | Sampled events tagged US EEZ (8456 / 8453) | 0 of 6 | 0 of 6 (0 with a missing partner `ssvid`) | — |
 
@@ -115,8 +136,7 @@ the ssvid only outside the day or undated, 0 with no ssvid after a full search, 
 
 - **Pagination was intentionally incomplete.** `--tiny` reads at most 3 pages of 2, so 6 of
   8,711 gap events and 6 of 3,082 encounters. That demonstrates authenticated paging, a stable
-  `total` and advancing offsets (contiguity was not yet checked; see below) with the pinned
-  identifiers; it is not a full walk. The
+  `total` and contiguous offsets with the pinned identifiers; it is not a full walk. The
   "fetched must equal total" check runs only when a walk ends on its own: it is covered by unit
   tests, and the full walk of 2026-11-28 (old client) did end with fetched = total for gaps and
   encounters.
@@ -125,11 +145,19 @@ the ssvid only outside the day or undated, 0 with no ssvid after a full search, 
   carry US EEZ labels. For the same reason no event was eligible for the GFW → NOAA membership
   check (0 MMSIs), and the encounter-partner check was not exercised live: no live
   encounter-partner lookup has been made yet; the logic is unit-tested only.
-- **Checks added after this run (third review pass) are not yet exercised live:** page
-  contiguity (`nextOffset` = `offset` + entries), the running-count bound, and the separate
-  `ssvid_undated` outcome with UTC date parsing. They are unit-tested; repeating `--tiny` with
-  the current client would record them against the live API. The run's counts are unaffected:
-  every identity search was a dated match, and its offsets advanced as each check then required.
+- **The third-pass checks held live:** page contiguity, the running-count bound, and UTC
+  identity dates with the separate `ssvid_undated` outcome (0 undated in the sample).
+- **Changed after this run (fourth, independent review), unit-tested only, not yet run live:**
+  `partial`/`error` status with exit 1 and per-dataset errors (previously a failed dataset could
+  still give `ok`); encounters-only fallback on an unknown-dataset answer; rejection of a
+  `--datasets` version other than the pin; `--tiny` refusing any explicitly passed option it
+  overrides; network errors and timeouts reported as errors; `client_commit`/`client_dirty` and
+  timestamped summaries; `pagination_checks.checks_enforced` listing the checks the client
+  actually ran; missing event IDs and duplicate vessel-search entries counted; identity records
+  with an inverted date range treated as undated and a record ending exactly at the day's start
+  not counted as a match; event window buckets (`starts_inside`, `spans_window`,
+  `ended_inside`, `time_unparseable`, `time_inverted`) computed in UTC. End-to-end tests drive `main()` against a
+  fake API (success, all-404, one dataset failing, encounters fallback, timeout).
 - **The second-review checks held against the live API**: each response named exactly the
   requested dataset and version, the identity searches reported their version, and every
   identity search ended with entries equal to `total`. Missing-partner accounting was not
@@ -147,7 +175,7 @@ that came from the old client.
 
 | Field | Value |
 |---|---|
-| Pinned v5.0 identifiers accepted, exact dataset identity verified | verified in the 16:48 UTC tiny run (above) |
+| Pinned v5.0 identifiers accepted, exact dataset identity verified | verified in the 17:38 UTC tiny run (above) |
 | Full walk ends with fetched = total (gaps, encounters) | not run with the fixed client |
 | US-EEZ-tagged encounters: primary / partner / all-participants present in local NOAA files | not run with the fixed client |
 | NOAA → GFW on a larger sample: dated / outside day / none after full search / inconclusive | not run beyond the 5-MMSI tiny sample |

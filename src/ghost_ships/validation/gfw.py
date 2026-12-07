@@ -12,6 +12,7 @@ refused access or empty overlap is BLOCKED / not applicable, never a negative la
 from __future__ import annotations
 
 import datetime
+import http.client
 import json
 import os
 import re
@@ -73,11 +74,12 @@ def gfw_token() -> str | None:
 
 # --------------------------------------------------------------------------- HTTP
 def _request(path: str, params: list[tuple[str, Any]], token: str | None,
-             opener: Opener = urllib.request.urlopen, timeout: float = 60.0
+             opener: Opener | None = None, timeout: float = 60.0
              ) -> tuple[dict, dict]:
     """GET ``BASE_URL + path`` and return (json payload, lower-cased response headers)."""
     if not token:
         raise GFWBlocked("GFW_TOKEN is not set in the process environment")
+    opener = opener or urllib.request.urlopen
     url = f"{BASE_URL}{path}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, method="GET", headers={
         "Authorization": f"Bearer {token}",
@@ -95,6 +97,8 @@ def _request(path: str, params: list[tuple[str, Any]], token: str | None,
         raise GFWHTTPError(e.code, f"HTTP {e.code}: {detail}") from e
     except urllib.error.URLError as e:
         raise GFWError(f"network error: {e.reason}") from e
+    except (OSError, http.client.HTTPException) as e:   # timeout, reset, truncated body
+        raise GFWError(f"network error: {e!r}") from e
     try:
         return json.loads(body), headers
     except json.JSONDecodeError as e:
@@ -118,7 +122,7 @@ def events_params(datasets: Iterable[str], start: str | None = None, end: str | 
 def get_events(token: str | None, datasets: Iterable[str], start: str | None = None,
                end: str | None = None, limit: int = 100, offset: int = 0,
                vessels: Iterable[str] | None = None,
-               opener: Opener = urllib.request.urlopen) -> tuple[dict, dict]:
+               opener: Opener | None = None) -> tuple[dict, dict]:
     """One page of GET /v3/events."""
     return _request("/v3/events", events_params(datasets, start, end, limit, offset, vessels),
                     token, opener)
@@ -138,6 +142,13 @@ def dataset_versions(payload: dict, headers: dict | None = None) -> list[str]:
             if d and d not in found:
                 found.append(d)
     return found
+
+
+EVENT_WALK_CHECKS = ("entries_is_list", "integer_total_stable", "contiguous_offsets",
+                     "running_count_le_total", "finished_walk_count_equals_total")
+SEARCH_WALK_CHECKS = ("entries_is_list", "integer_total_stable", "no_empty_page_with_cursor",
+                      "no_repeated_cursor", "finished_search_count_equals_total")
+IDENTITY_CHECK = "exact_dataset_identity"
 
 
 def _version_ok(reported: str, expected: str) -> bool:
@@ -165,7 +176,7 @@ def check_resolved(requested: str, reported: list[str], expected_version: str) -
 def fetch_all(token: str | None, dataset: str, start: str, end: str,
               page_size: int = 100, max_pages: int = 50,
               expected_version: str | None = None,
-              opener: Opener = urllib.request.urlopen) -> dict:
+              opener: Opener | None = None) -> dict:
     """Follow ``nextOffset`` until it is null, failing closed on anything inconsistent.
 
     - every page must carry an ``entries`` list and an integer ``total`` that never changes;
@@ -214,15 +225,18 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
     if expected_version is not None:
         check_resolved(dataset, versions, expected_version)
     ids = [e.get("id") for e in entries]
+    real = [i for i in ids if i not in (None, "")]
     return {"dataset": dataset, "entries": entries, "total": total, "pages": pages,
             "complete": complete, "versions": versions,
-            "duplicate_ids": len(ids) - len(set(ids))}
+            "duplicate_ids": len(real) - len(set(real)), "missing_ids": len(ids) - len(real),
+            "checks_enforced": list(EVENT_WALK_CHECKS)
+                               + ([IDENTITY_CHECK] if expected_version is not None else [])}
 
 
 def search_vessel(token: str | None, query: str,
                   dataset: str = VESSEL_IDENTITY_DATASET, limit: int = 50,
                   since: str | None = None,
-                  opener: Opener = urllib.request.urlopen) -> dict:
+                  opener: Opener | None = None) -> dict:
     """One page of GET /v3/vessels/search (``since`` = the next-page token GFW returned)."""
     return _search_page(token, query, dataset, limit, since, opener)[0]
 
@@ -234,10 +248,17 @@ def _search_page(token, query, dataset, limit, since, opener) -> tuple[dict, dic
     return _request("/v3/vessels/search", params, token, opener)
 
 
+def _entry_key(e: Any) -> str:
+    """Identity of a vessel-search entry for duplicate counting (its id, else its content)."""
+    if isinstance(e, dict) and e.get("id"):
+        return f"id:{e['id']}"
+    return "json:" + json.dumps(e, sort_keys=True, default=str)
+
+
 def search_vessel_all(token: str | None, query: str,
                       dataset: str = VESSEL_IDENTITY_DATASET, limit: int = 50,
                       max_pages: int = 20, expected_version: str | None = None,
-                      opener: Opener = urllib.request.urlopen) -> dict:
+                      opener: Opener | None = None) -> dict:
     """Every page of a vessel search, following the ``since`` token, failing closed.
 
     - every page must carry an ``entries`` list and the same integer ``total``;
@@ -281,16 +302,24 @@ def search_vessel_all(token: str | None, query: str,
                                f"but total={total}")
             if expected_version is not None:
                 check_resolved(dataset, versions, expected_version)
-            return {"entries": entries, "total": total, "pages": pages, "complete": True,
-                    "versions": versions, "deprecated": deprecated}
+            return _search_result(entries, total, pages, True, versions, deprecated,
+                                  expected_version)
         if nxt in token_seen:
             raise GFWError(f"vessel-search pagination repeated its token for {query!r}")
         token_seen.add(nxt)
         since = nxt
     if expected_version is not None:
         check_resolved(dataset, versions, expected_version)
-    return {"entries": entries, "total": total, "pages": pages, "complete": False,
-            "versions": versions, "deprecated": deprecated}
+    return _search_result(entries, total, pages, False, versions, deprecated, expected_version)
+
+
+def _search_result(entries, total, pages, complete, versions, deprecated, expected_version):
+    keys = [_entry_key(e) for e in entries]
+    return {"entries": entries, "total": total, "pages": pages, "complete": complete,
+            "versions": versions, "deprecated": deprecated,
+            "duplicate_entries": len(keys) - len(set(keys)),
+            "checks_enforced": list(SEARCH_WALK_CHECKS)
+                               + ([IDENTITY_CHECK] if expected_version is not None else [])}
 
 
 _GFW_TS = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)"
@@ -323,9 +352,10 @@ def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -
     Only ``selfReportedInfo[]`` records count: they are the AIS broadcasts (``ssvid`` = MMSI)
     with ``transmissionDateFrom``/``transmissionDateTo``. Registry arrays are not broadcasts.
 
-    - ``dated_match``: a record with this ssvid whose parsed UTC dates cover part of the window;
-    - ``ssvid_undated``: no dated match, and at least one record with this ssvid has a missing
-      or unparseable date -- it might cover the window, so the outcome is unknown;
+    - ``dated_match``: a record with this ssvid transmitting during the window: From < end and
+      To > start (a record ending exactly at the window's start does not count);
+    - ``ssvid_undated``: no dated match, and at least one record with this ssvid has a missing,
+      unparseable or inverted (From after To) date range -- the outcome is unknown;
     - ``ssvid_outside_window``: every record with this ssvid is properly dated and none covers
       the window (e.g. a 2012-13 record for a 2024 sample);
     - ``no_ssvid_match``: no self-reported record carries this ssvid.
@@ -341,10 +371,10 @@ def dated_identity_match(entries: list[dict], mmsi: str, start: str, end: str) -
             seen_ssvid = True
             a = _gfw_time(rec.get("transmissionDateFrom"))
             b = _gfw_time(rec.get("transmissionDateTo"))
-            if a is None or b is None:
+            if a is None or b is None or a > b:     # missing, unparseable or inverted range
                 undated = True
                 continue
-            if a < hi and b >= lo:
+            if a < hi and b > lo:                   # some transmission inside [lo, hi)
                 return "dated_match"
     if undated:
         return "ssvid_undated"
@@ -372,17 +402,49 @@ def in_eez(event: dict, ids: Iterable[str]) -> bool:
     return bool(eez_ids(event) & {str(i) for i in ids})
 
 
+def _event_time(event: dict, key: str) -> datetime.datetime | None:
+    return _gfw_time(event.get(key))
+
+
+def _day(d: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc)
+
+
+def window_position(event: dict, start: str, end: str) -> str:
+    """Where an event sits relative to the UTC window [start, end), using parsed UTC times.
+
+    ``starts_inside`` | ``spans_window`` (began before, still open at the end, or no end)
+    | ``ended_inside`` (began before, ended inside) | ``outside`` | ``time_unparseable``
+    | ``time_inverted`` (end before start).
+    """
+    lo, hi = _day(start), _day(end)
+    s = _event_time(event, "start")
+    if s is None:
+        return "time_unparseable"
+    raw_end = event.get("end")
+    e = _event_time(event, "end")
+    if raw_end not in (None, "") and e is None:
+        return "time_unparseable"
+    if e is not None and e < s:                     # ends before it starts: not placeable
+        return "time_inverted"
+    if lo <= s < hi:
+        return "starts_inside"
+    if s < lo:
+        if e is None or e >= hi:
+            return "spans_window"
+        if e > lo:
+            return "ended_inside"
+    return "outside"
+
+
 def starts_in_window(event: dict, start: str, end: str) -> bool:
-    """True if the event starts on a UTC date in [start, end); ``end`` is exclusive."""
-    s = str(event.get("start") or "")[:10]
-    return bool(s) and start <= s < end
+    """True if the event starts inside the UTC window [start, end); ``end`` is exclusive."""
+    return window_position(event, start, end) == "starts_inside"
 
 
 def spans_window(event: dict, start: str, end: str) -> bool:
     """True if the event began before ``start`` and had not ended by ``end``."""
-    s = str(event.get("start") or "")[:10]
-    e = str(event.get("end") or "")[:10]
-    return bool(s) and s < start and (not e or e >= end)
+    return window_position(event, start, end) == "spans_window"
 
 
 def vessel_type(event: dict) -> str | None:

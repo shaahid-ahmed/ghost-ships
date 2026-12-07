@@ -418,12 +418,21 @@ class TestProbeHelpers(unittest.TestCase):
         orig = gfw.fetch_all
         gfw.fetch_all = fake
         try:
-            r, errs = probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+            r, attempts, err = probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
             self.assertEqual(r["dataset"], "public-global-encounter-events:v5.0")
-            self.assertEqual(len(errs), 1)
+            self.assertEqual((len(attempts), err), (1, None))
+            # a non-"unknown dataset" failure is this dataset's error, never a fallback
             gfw.fetch_all = lambda *a, **k: (_ for _ in ()).throw(gfw.GFWError("total changed"))
-            with self.assertRaises(gfw.GFWError):
-                probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+            r, attempts, err = probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+            self.assertIsNone(r); self.assertEqual(attempts, []); self.assertIn("total changed", err)
+            # a 400 about dates is not a spelling problem
+            gfw.fetch_all = lambda *a, **k: (_ for _ in ()).throw(gfw.GFWHTTPError(400, "HTTP 400: bad start-date"))
+            r, attempts, err = probe.fetch_dataset("tok", "encounters", "a", "b", 10, 1, "v5.0")
+            self.assertIsNone(r); self.assertEqual(attempts, [])
+            # gaps never falls back
+            gfw.fetch_all = lambda *a, **k: (_ for _ in ()).throw(gfw.GFWHTTPError(404, "HTTP 404: nf"))
+            r, attempts, err = probe.fetch_dataset("tok", "gaps", "a", "b", 10, 1, "v5.0")
+            self.assertIsNone(r); self.assertEqual(attempts, []); self.assertIn("404", err)
         finally:
             gfw.fetch_all = orig
 
@@ -450,18 +459,280 @@ class TestProbeHelpers(unittest.TestCase):
     def test_summary_is_aggregate_only(self):
         result = {"dataset": gfw.GAPS_DATASET, "versions": ["v4"], "total": 3, "pages": 1,
                   "complete": True, "entries": [
-                      {"id": "a", "start": "2023-01-01", "end": "2024-02-01",
+                      {"id": "a", "start": "2023-01-01T00:00:00.000Z", "end": "2024-02-01T00:00:00.000Z",
                        "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"},
                        "distances": {"startDistanceFromShoreKm": 120}, "gap": {"durationHours": "10"}},
-                      {"id": "b", "start": "2024-01-02", "regions": {"eez": ["8453"]},
+                      {"id": "b", "start": "2024-01-02T00:00:00.000Z", "regions": {"eez": ["8453"]},
                        "vessel": {"ssvid": "941000000", "type": "gear"}},
-                      {"id": "c", "start": "2024-01-02", "regions": {"eez": ["8404"]},
+                      {"id": "c", "start": "2024-01-02T00:00:00.000Z", "regions": {"eez": ["8404"]},
                        "vessel": {"ssvid": "311000000", "type": "cargo"}}]}
         s = probe.summarize(result, ("8456", "8453"), "2024-01-01", "2024-01-04")
         self.assertEqual((s["in_us_eez"], s["in_us_eez_non_gear"]), (2, 1))
         self.assertEqual(s["non_gear_spanning_whole_window"], 1)
         self.assertEqual(s["non_gear_starting_in_window"], 0)
         self.assertNotIn("367000001", json.dumps(s))
+
+
+
+
+# ---------------------------------------------------------------- end-to-end main()
+import io, urllib.error, urllib.parse
+from unittest import mock
+
+
+class _Resp:
+    def __init__(self, body, headers=None):
+        self._b = json.dumps(body).encode(); self.headers = headers or {}
+    def read(self): return self._b
+    def getheader(self, k, d=None): return self.headers.get(k, d)
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+def _http_error(url, code, msg="nf"):
+    return urllib.error.HTTPError(url, code, msg, {}, io.BytesIO(json.dumps({"message": msg}).encode()))
+
+
+def _event(i, ssvid="123456789"):
+    return {"id": f"e{i}", "type": "gap", "start": "2024-01-01T01:00:00.000Z",
+            "end": "2024-01-01T02:00:00.000Z", "regions": {"eez": ["8404"]},
+            "vessel": {"ssvid": ssvid, "type": "fishing"}}
+
+
+class FakeGFW:
+    """Routes urlopen(Request) by dataset; behaviour per dataset base is configurable."""
+    def __init__(self, behaviour):
+        self.behaviour = behaviour; self.urls = []
+    def __call__(self, req, timeout=None):
+        url = req.full_url if hasattr(req, "full_url") else req
+        self.urls.append(url)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        ds = q.get("datasets[0]", [""])[0]
+        base, ver = ds.split(":")
+        how = self.behaviour.get(base, "ok")
+        if isinstance(how, tuple):
+            raise _http_error(url, how[0], how[1])
+        if isinstance(how, int):
+            raise _http_error(url, how, "dataset not found" if how not in (400, 422) else "bad start-date")
+        if how == "timeout":
+            raise TimeoutError("timed out")
+        if "/vessels/search" in url:
+            m = q["query"][0]
+            return _Resp({"entries": [{"id": "v" + m, "selfReportedInfo": [{
+                "ssvid": m, "transmissionDateFrom": "2023-01-01 00:00:00 UTC",
+                "transmissionDateTo": "2024-06-01 00:00:00 UTC"}]}],
+                "total": 1, "since": None, "metadata": {"datasets": [ds]}})
+        allev = [_event(0), _event(1)]
+        lim, off = int(q.get("limit", ["100"])[0]), int(q.get("offset", ["0"])[0])
+        page = allev[off:off + lim]
+        nxt = off + len(page) if off + len(page) < len(allev) else None
+        return _Resp({"entries": page, "total": len(allev), "limit": lim, "offset": off,
+                      "nextOffset": nxt, "metadata": {"datasets": [ds]}})
+
+
+@mock.patch.dict(os.environ, {"GFW_TOKEN": "test-token"})
+class TestMainEndToEnd(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def run_main(self, behaviour, *extra, sample=None, sample_n="0"):
+        out = pathlib.Path(self.tmp.name) / f"s{len(os.listdir(self.tmp.name))}.json"
+        fake = FakeGFW(behaviour)
+        with mock.patch("urllib.request.urlopen", fake), \
+             mock.patch.object(probe, "client_provenance", return_value={"client_commit": "x", "client_dirty": False}), \
+             mock.patch.object(probe, "sample_noaa_mmsis", return_value=sample or []), \
+             mock.patch.object(probe.time, "sleep", lambda *_: None), \
+             mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            rc = probe.main(["--summary", str(out), "--cache-dir", self.tmp.name,
+                             "--raw-dir", self.tmp.name, "--sample-mmsis", sample_n,
+                             "--decoder", "cat", "--end", "2024-01-02",
+                             "--datasets", "gaps,encounters", "--version", "v5.0", *extra])
+        return rc, json.loads(out.read_text()), fake
+
+    def noaa_day(self):
+        probe.noaa_file(pathlib.Path(self.tmp.name), "2024-01-01").write_text("")
+
+    def test_identity_path_ok(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({}, sample=["111111111", "222222222"], sample_n="2")
+        self.assertEqual((rc, s["status"]), (0, "ok"))
+        self.assertEqual((s["noaa_to_gfw"]["status"], s["noaa_to_gfw"]["dated_match"]), ("ok", 2))
+        self.assertIn("no_repeated_cursor", s["noaa_to_gfw"]["checks_enforced"])
+
+    def test_identity_skipped_is_not_ok(self):
+        rc, s, _ = self.run_main({}, sample_n="2")        # no NOAA file in raw-dir
+        self.assertEqual((rc, s["status"], s["noaa_to_gfw"]["status"]), (1, "partial", "skipped"))
+
+    def test_identity_empty_sample_is_not_ok(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({}, sample=[], sample_n="2")
+        self.assertEqual((rc, s["status"], s["noaa_to_gfw"]["status"]), (1, "partial", "error"))
+
+    def test_all_datasets_fail_identity_ok_is_partial(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({gfw.GAPS_BASE: 404, **{b: 404 for b in gfw.ENCOUNTER_BASES}},
+                                 sample=["111111111"], sample_n="1")
+        self.assertEqual((rc, s["status"]), (1, "partial"))
+
+    def test_blocked_mid_run_keeps_earlier_datasets(self):
+        rc, s, _ = self.run_main({gfw.ENCOUNTER_BASES[0]: (403, "forbidden")})
+        self.assertEqual((rc, s["status"]), (2, "BLOCKED"))
+        self.assertEqual(s["datasets"]["gaps"]["status"], "ok")
+
+    def test_blocked_during_identity(self):
+        self.noaa_day()
+        rc, s, _ = self.run_main({gfw.VESSEL_IDENTITY_BASE: (401, "unauthorized")},
+                                 sample=["111111111"], sample_n="1")
+        self.assertEqual((rc, s["status"]), (2, "BLOCKED"))
+
+    def test_422_about_dates_does_not_fall_back(self):
+        rc, s, fake = self.run_main({gfw.ENCOUNTER_BASES[0]: (422, "start-date must be before end-date")})
+        self.assertEqual(s["datasets"]["encounters"]["status"], "error")
+        self.assertFalse(any(gfw.ENCOUNTER_BASES[1] in u for u in fake.urls))
+
+    def test_422_unknown_dataset_falls_back(self):
+        rc, s, _ = self.run_main({gfw.ENCOUNTER_BASES[0]: (422, "Dataset public-global-encounters-events:v5.0 not found")})
+        self.assertEqual((rc, s["status"]), (0, "ok"))
+
+    def test_400_echoing_datasets_param_does_not_fall_back(self):
+        rc, s, fake = self.run_main({gfw.ENCOUNTER_BASES[0]: (400, "datasets[0]: limit must be <= 100")})
+        self.assertFalse(any(gfw.ENCOUNTER_BASES[1] in u for u in fake.urls))
+
+    def test_full_walk_stopped_by_cap_is_partial(self):
+        # page size 1, cap 1 page, total 2: the walk cannot finish
+        rc, s, _ = self.run_main({}, "--page-size", "1", "--max-pages", "1")
+        self.assertEqual((rc, s["status"], s["datasets"]["gaps"]["status"]), (1, "partial", "capped"))
+
+    def test_raw_cache_is_per_run(self):
+        rc, s, _ = self.run_main({})
+        name = s["datasets"]["gaps"]["raw_cache"]
+        self.assertRegex(name, r"^gaps\.entries_\d{8}T\d{6}Z\.json$")
+        self.assertTrue((pathlib.Path(self.tmp.name) / name).exists())
+
+    def test_unexpected_failure_still_writes_summary(self):
+        self.noaa_day()
+        with mock.patch.object(probe, "noaa_presence", side_effect=RuntimeError("decoder died")):
+            rc, s, _ = self.run_main({})
+        self.assertEqual((rc, s["status"]), (1, "error"))
+        self.assertIn("decoder died", s["errors"][-1])
+
+    def test_abbreviated_flags_rejected(self):
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+            probe.main(["--tiny", "--page", "100"])
+
+    def test_empty_dataset_list_rejected(self):
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+            probe.main(["--datasets", ",", "--sample-mmsis", "0"])
+
+    def test_success_is_ok(self):
+        rc, s, _ = self.run_main({})
+        self.assertEqual((rc, s["status"]), (0, "ok"))
+        self.assertEqual(s["datasets"]["gaps"]["pagination_checks"]["checks_enforced"],
+                         list(gfw.EVENT_WALK_CHECKS) + [gfw.IDENTITY_CHECK])
+        self.assertIn("Alaska", s["us_eez_scope"])
+        self.assertEqual(s["client_commit"], "x")
+
+    def test_all_404_is_error(self):
+        rc, s, _ = self.run_main({gfw.GAPS_BASE: 404, **{b: 404 for b in gfw.ENCOUNTER_BASES}})
+        self.assertEqual((rc, s["status"]), (1, "error"))
+        self.assertEqual(s["datasets"]["gaps"]["status"], "error")
+
+    def test_gaps_400_is_partial(self):
+        rc, s, fake = self.run_main({gfw.GAPS_BASE: 400})
+        self.assertEqual((rc, s["status"]), (1, "partial"))
+        self.assertEqual(s["datasets"]["encounters"]["status"], "ok")
+        self.assertEqual(sum(gfw.GAPS_BASE in u for u in fake.urls), 1)
+
+    def test_encounters_fallback_on_unknown_dataset(self):
+        rc, s, _ = self.run_main({gfw.ENCOUNTER_BASES[0]: 404})
+        self.assertEqual((rc, s["status"]), (0, "ok"))
+        self.assertEqual(len(s["datasets"]["encounters"]["fallback_attempts"]), 1)
+
+    def test_timeout_writes_error_summary(self):
+        rc, s, _ = self.run_main({gfw.GAPS_BASE: "timeout"})
+        self.assertEqual((rc, s["status"]), (1, "partial"))
+        self.assertIn("network error", s["datasets"]["gaps"]["error"])
+
+    def test_other_version_suffix_rejected(self):
+        with mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+            probe.main(["--datasets", "public-global-gaps-events:v4.0", "--version", "v5.0",
+                        "--summary", str(pathlib.Path(self.tmp.name) / "x.json")])
+
+    def test_tiny_clash_detected_from_argv_even_at_default_value(self):
+        def no_network(*a, **k):
+            raise AssertionError("clash check must stop before any request")
+        with mock.patch("urllib.request.urlopen", no_network), \
+             mock.patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+            probe.main(["--tiny", "--page-size", "100"])
+
+    def test_summary_never_overwritten(self):
+        out = pathlib.Path(self.tmp.name) / "fixed.json"
+        out.write_text("{}")
+        fake = FakeGFW({})
+        self.addCleanup(lambda: self.assertEqual(fake.urls, []))   # refused before any request
+        with mock.patch("urllib.request.urlopen", fake), \
+             mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            rc = probe.main(["--summary", str(out), "--cache-dir", self.tmp.name, "--raw-dir",
+                             self.tmp.name, "--sample-mmsis", "0", "--datasets", "gaps",
+                             "--version", "v5.0"])
+        self.assertEqual((rc, out.read_text()), (1, "{}"))
+
+    def test_default_summary_path_is_timestamped(self):
+        self.assertTrue(probe.default_summary_path(True, "20261207T000000Z").name
+                        .startswith("summary_tiny_20261207T000000Z"))
+
+
+class TestEdgeCases(unittest.TestCase):
+    def rec(self, a, b):
+        return [{"selfReportedInfo": [{"ssvid": "1", "transmissionDateFrom": a,
+                                                  "transmissionDateTo": b}]}]
+
+    def test_inverted_range_is_undated(self):
+        r = self.rec("2024-02-01 00:00:00 UTC", "2023-01-01 00:00:00 UTC")
+        self.assertEqual(gfw.dated_identity_match(r, "1", "2024-01-01", "2024-01-02"), "ssvid_undated")
+
+    def test_ending_exactly_at_window_start_is_outside(self):
+        r = self.rec("2023-01-01 00:00:00 UTC", "2024-01-01 00:00:00 UTC")
+        self.assertEqual(gfw.dated_identity_match(r, "1", "2024-01-01", "2024-01-02"),
+                         "ssvid_outside_window")
+
+    def test_window_position_uses_utc(self):
+        e = {"start": "2023-12-31T20:00:00-05:00", "end": "2024-01-01T03:00:00Z"}
+        self.assertEqual(gfw.window_position(e, "2024-01-01", "2024-01-02"), "starts_inside")
+        e = {"start": "2023-12-31T20:00:00Z", "end": "2024-01-01T03:00:00Z"}
+        self.assertEqual(gfw.window_position(e, "2024-01-01", "2024-01-02"), "ended_inside")
+        self.assertEqual(gfw.window_position({"start": "2024-01-01"}, "2024-01-01", "2024-01-02"),
+                         "time_unparseable")
+        e = {"start": "2024-01-01T05:00:00Z", "end": "2024-01-01T01:00:00Z"}
+        self.assertEqual(gfw.window_position(e, "2024-01-01", "2024-01-02"), "time_inverted")
+
+    def test_unique_ids_ignore_missing(self):
+        r = {"dataset": "d", "versions": [], "total": 4, "pages": 1, "complete": True,
+             "duplicate_ids": 1, "missing_ids": 2,
+             "entries": [{"id": "a"}, {"id": "a"}, {"id": ""}, {}]}
+        s = probe.summarize(r, probe.DEFAULT_EEZ, "2024-01-01", "2024-01-02")
+        self.assertEqual((s["unique_ids"], s["duplicate_ids"], s["missing_ids"]), (1, 1, 2))
+        self.assertEqual(s["unique_ids"] + s["duplicate_ids"] + s["missing_ids"], s["fetched"])
+
+
+class TestDuplicatesAndMissing(unittest.TestCase):
+    def test_event_walk_counts_missing_and_duplicate_ids(self):
+        ds = "public-global-gaps-events:v5.0"
+        page = {"entries": [{"id": "a"}, {"id": "a"}, {"id": ""}, {}], "total": 4, "limit": 100,
+                "offset": 0, "nextOffset": None, "metadata": {"datasets": [ds]}}
+        r = gfw.fetch_all("t", ds, "2024-01-01", "2024-01-02", 100, 5, expected_version="v5.0",
+                          opener=lambda req, timeout=None: _Resp(page))
+        self.assertEqual((r["duplicate_ids"], r["missing_ids"]), (1, 2))
+
+    def test_vessel_search_reports_duplicate_entries(self):
+        ds = "public-global-vessel-identity:v5.0"
+        e = {"id": "v1", "selfReportedInfo": [{"ssvid": "1"}]}
+        page = {"entries": [e, dict(e)], "total": 2, "since": None, "metadata": {"datasets": [ds]}}
+        r = gfw.search_vessel_all("t", "1", ds, expected_version="v5.0",
+                                  opener=lambda req, timeout=None: _Resp(page))
+        self.assertEqual(r["duplicate_entries"], 1)
+        self.assertIn("no_repeated_cursor", r["checks_enforced"])
 
 
 if __name__ == "__main__":

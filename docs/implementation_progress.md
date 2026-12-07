@@ -363,7 +363,16 @@ identity searches reconciled with `total`, same counts as before; no live encoun
 lookup yet (no US-tagged encounter sampled). A third, self-review pass then added page
 contiguity and a running-count bound to the event walk, a separate `ssvid_undated` identity
 outcome, UTC parsing of identity dates, and a refusal to combine `--tiny` with options it
-overrides; these are unit-tested and not yet exercised live. Closure awaits review. Still open beyond
+overrides; `--tiny` with that client (commit `9a7f141`) at 17:38 UTC held every check with the
+same counts, superseding the 16:48 and 15:37 runs. A fourth, independent review then made the
+probe report `partial`/`error` (exit 1) when any dataset fails, narrowed the encounters
+fallback to unknown-dataset answers, rejected unpinned `--datasets` versions, recorded
+`client_commit`/`client_dirty` in timestamped never-overwritten summaries, stated the US scope
+(8456 + 8453; Alaska 8463 excluded to match NOAA), took `pagination_checks` from the checks the
+client ran, and tightened identity date edges and UTC window buckets; these are unit-tested
+(including end-to-end `main()` tests) and not yet run live. `configs/config.yaml` changes
+`gfw_dataset_version` from `null` to `v5.0` with a comment; as a shared file it needs the config
+owner's review. Closure awaits review. Still open beyond
 acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates

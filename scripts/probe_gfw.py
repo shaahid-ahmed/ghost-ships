@@ -17,6 +17,8 @@ import argparse
 import collections
 import datetime as dt
 import json
+import os
+import re
 import pathlib
 import statistics
 import subprocess
@@ -40,9 +42,34 @@ def configured_version(path: pathlib.Path = CONFIG) -> str:
         raise SystemExit("validation.gfw_dataset_version is not set in configs/config.yaml")
     return str(v)
 
-# GFW regions.eez values are Marine Regions MRGIDs: 8456 = United States EEZ,
-# 8453 = United States EEZ (Hawaii). US territories (e.g. Puerto Rico) are not included yet.
+# GFW regions.eez values are Marine Regions MRGIDs: 8456 = United States EEZ, 8453 = United
+# States EEZ (Hawaii). This is NOT all US waters: Alaska (8463) is left out on purpose because
+# the NOAA MarineCadastre 2024 release we compare against excludes Alaska, and US territories
+# (e.g. Puerto Rico) are not included yet.
 DEFAULT_EEZ = ("8456", "8453")
+EEZ_SCOPE = ("US EEZ 8456 + Hawaii 8453 only; Alaska (8463) excluded to match NOAA "
+             "MarineCadastre 2024 coverage; US territories not included")
+
+
+def client_provenance(root: pathlib.Path = ROOT) -> dict:
+    """The git commit the probe ran from, and whether the client code or its config had local
+    edits (tracked or untracked)."""
+    def git(*args):
+        try:
+            r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                               timeout=20)
+            return r.stdout.strip() if r.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+    commit = git("rev-parse", "HEAD")
+    dirty = git("status", "--porcelain", "--untracked-files=all", "--",
+                "src/ghost_ships/validation", "scripts/probe_gfw.py", "configs/config.yaml")
+    return {"client_commit": commit, "client_dirty": None if dirty is None else bool(dirty)}
+
+
+def default_summary_path(tiny: bool, stamp: str) -> pathlib.Path:
+    """Timestamped, so a later run can never overwrite the evidence of an earlier one."""
+    return ROOT / "data/gfw_probe" / f"summary{'_tiny' if tiny else ''}_{stamp}.json"
 
 
 # ------------------------------------------------------------------ NOAA side
@@ -124,8 +151,9 @@ def summarize(result: dict, eez: tuple[str, ...], start: str, end: str) -> dict:
         "dataset_versions": result["versions"],
         "total_reported": result["total"],
         "fetched": len(entries),
-        "unique_ids": len(set(ids)),
+        "unique_ids": len({i for i in ids if i not in (None, "")}),
         "duplicate_ids": result.get("duplicate_ids", 0),
+        "missing_ids": result.get("missing_ids", 0),
         "pages": result["pages"],
         "pagination_complete": result["complete"],
         "us_eez_rule": "GFW regions.eez label (the event's mean point); the track need not "
@@ -136,6 +164,9 @@ def summarize(result: dict, eez: tuple[str, ...], start: str, end: str) -> dict:
         "in_us_eez_by_vessel_type": dict(collections.Counter(
             str(gfw.vessel_type(e)) for e in us)),
         "in_us_eez_non_gear": len(vessels),
+        "us_eez_scope": EEZ_SCOPE,
+        "non_gear_by_window_position": dict(collections.Counter(
+            gfw.window_position(e, start, end) for e in vessels)),
         "non_gear_starting_in_window": sum(gfw.starts_in_window(e, start, end) for e in vessels),
         "non_gear_spanning_whole_window": sum(gfw.spans_window(e, start, end) for e in vessels),
         "start_distance_from_shore_km": ({"min": min(shore), "max": max(shore)} if shore else None),
@@ -143,25 +174,51 @@ def summarize(result: dict, eez: tuple[str, ...], start: str, end: str) -> dict:
     }
 
 
+_UNKNOWN_DATASET = re.compile(
+    r"(dataset[^\n]{0,120}?(not found|not exist|does not exist|unknown|is not valid|invalid))"
+    r"|((unknown|invalid|non-?existent) dataset)", re.I)
+
+
+def _unknown_dataset(e: "gfw.GFWHTTPError") -> bool:
+    """Did GFW say the dataset itself is unknown? Only a 404, or a 400/422 whose message says
+    the dataset is unknown or not found. A 400/422 about dates or other parameters is not a
+    spelling problem and must not move on to the other spelling."""
+    return e.code == 404 or (e.code in (400, 422) and bool(_UNKNOWN_DATASET.search(str(e))))
+
+
 def fetch_dataset(token, dataset: str, start: str, end: str, page_size: int, max_pages: int,
                   version: str):
-    """Pinned identifiers. Encounters has two documented spellings: only a "no such
-    dataset" answer (HTTP 400/404/422) moves on to the other one; any other failure
-    (version drift, inconsistent pagination, network) stops the probe."""
-    bases = (gfw.ENCOUNTER_BASES if dataset == "encounters" else
-             (gfw.GAPS_BASE,) if dataset == "gaps" else
-             (gfw.PORT_VISITS_BASE,) if dataset == "port-visits" else (dataset.split(":")[0],))
-    errors = []
-    for base in bases:
+    """Fetch one pinned dataset. Returns (result, fallback_attempts, error).
+
+    Only encounters has two documented spellings, and only an answer that the dataset is
+    unknown moves on to the other spelling. Any other failure (a bad request, version or
+    identity drift, inconsistent pagination, network) is this dataset's error; access refusal
+    (GFWBlocked) propagates and stops the whole probe.
+    """
+    if dataset == "encounters":
+        bases = gfw.ENCOUNTER_BASES
+    elif dataset == "gaps":
+        bases = (gfw.GAPS_BASE,)
+    elif dataset == "port-visits":
+        bases = (gfw.PORT_VISITS_BASE,)
+    else:
+        bases = (dataset.split(":")[0],)
+    attempts = []
+    for i, base in enumerate(bases):
         name = gfw.pinned(base, version)
         try:
             return gfw.fetch_all(token, name, start, end, page_size, max_pages,
-                                 expected_version=version), errors
+                                 expected_version=version), attempts, None
+        except gfw.GFWBlocked:
+            raise
         except gfw.GFWHTTPError as e:
-            if e.code not in (400, 404, 422):
-                raise
-            errors.append(f"{name}: {e}")
-    return None, errors
+            if dataset == "encounters" and _unknown_dataset(e) and i + 1 < len(bases):
+                attempts.append(f"{name}: {e}")
+                continue
+            return None, attempts, f"{name}: {e}"
+        except gfw.GFWError as e:
+            return None, attempts, f"{name}: {e}"
+    return None, attempts, "no dataset spelling succeeded"
 
 
 def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.Path],
@@ -199,12 +256,23 @@ def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.
     return out
 
 
+TINY_FIXED = ("--end", "--datasets", "--page-size", "--max-pages", "--sample-mmsis")
+NAMED = ("gaps", "encounters", "port-visits")
+
+
+def _given(argv: list[str], flag: str) -> bool:
+    return any(t == flag or t.startswith(flag + "=") for t in argv)
+
+
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,   # exact flags only,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)  # so --tiny clashes are seen
     p.add_argument("--start", default="2024-01-01")
     p.add_argument("--end", default="2024-01-04", help="exclusive end date")
     p.add_argument("--datasets", default="gaps,encounters,port-visits",
-                   help="comma list: gaps, encounters, port-visits or full dataset IDs")
+                   help="comma list of gaps, encounters, port-visits, or full dataset IDs; a full "
+                        "ID's version suffix must equal the pinned version")
     p.add_argument("--eez", default=",".join(DEFAULT_EEZ))
     p.add_argument("--page-size", type=int, default=100)
     p.add_argument("--max-pages", type=int, default=200)
@@ -212,27 +280,37 @@ def main(argv=None) -> int:
     p.add_argument("--sample-mmsis", type=int, default=20,
                    help="NOAA MMSIs to look up in GFW vessel search (0 to skip)")
     p.add_argument("--cache-dir", default=str(ROOT / "data/gfw_probe"))
-    p.add_argument("--summary", default=str(ROOT / "data/gfw_probe/summary.json"))
+    p.add_argument("--summary", default=None,
+                   help="summary path (default: data/gfw_probe/summary[_tiny]_<UTC stamp>.json; "
+                        "an existing file is never overwritten)")
     p.add_argument("--version", default=None,
                    help="GFW dataset version to pin and enforce (default: configs/config.yaml)")
     p.add_argument("--decoder", default="zstd -dc", help=argparse.SUPPRESS)
     p.add_argument("--tiny", action="store_true",
                    help="acceptance probe: one day (start..start+1), gaps + encounters, 2 events "
-                        "per page, at most 3 pages each, 5 identity lookups; summary_tiny.json")
+                        "per page, at most 3 pages each, 5 identity lookups")
     a = p.parse_args(argv)
     if a.tiny:
-        fixed = {"--end": (a.end, "2024-01-04"), "--datasets": (a.datasets, "gaps,encounters,port-visits"),
-                 "--page-size": (a.page_size, 100), "--max-pages": (a.max_pages, 200),
-                 "--sample-mmsis": (a.sample_mmsis, 20)}
-        clash = [k for k, (got, default) in fixed.items() if got != default]
+        clash = [f for f in TINY_FIXED if _given(argv, f)]
         if clash:
-            p.error(f"--tiny sets {', '.join(fixed)} itself; do not combine it with {', '.join(clash)}")
+            p.error(f"--tiny sets {', '.join(TINY_FIXED)} itself; do not combine it with "
+                    f"{', '.join(clash)}")
         a.end = (dt.date.fromisoformat(a.start) + dt.timedelta(days=1)).isoformat()
         a.datasets, a.page_size, a.max_pages, a.sample_mmsis = "gaps,encounters", 2, 3, 5
-        if a.summary == str(ROOT / "data/gfw_probe/summary.json"):
-            a.summary = str(ROOT / "data/gfw_probe/summary_tiny.json")
 
+    try:
+        if dt.date.fromisoformat(a.end) <= dt.date.fromisoformat(a.start):
+            p.error("--end must be after --start")
+    except ValueError as e:
+        p.error(f"--start/--end must be YYYY-MM-DD: {e}")
     version = a.version or configured_version()
+    wanted = [x.strip() for x in a.datasets.split(",") if x.strip()]
+    if not wanted:
+        p.error("--datasets is empty: nothing to probe")
+    for w in wanted:
+        if w not in NAMED and ":" in w and w.rsplit(":", 1)[1] != version:
+            p.error(f"--datasets {w}: version differs from the pinned {version}; "
+                    f"pin it with --version instead")
     eez = tuple(x.strip() for x in a.eez.split(",") if x.strip())
     raw_dir = pathlib.Path(a.raw_dir)
     cache = pathlib.Path(a.cache_dir)
@@ -242,39 +320,59 @@ def main(argv=None) -> int:
     while d < dt.date.fromisoformat(a.end):
         dates.append(d.isoformat())
         d += dt.timedelta(days=1)
+    now = dt.datetime.now(dt.timezone.utc)
+    stamp = now.strftime("%Y%m%dT%H%M%SZ")
+    out = pathlib.Path(a.summary) if a.summary else default_summary_path(a.tiny, stamp)
+    if out.exists():                                 # checked before any request is made
+        print(f"refusing to overwrite existing summary {out}", file=sys.stderr)
+        return 1
 
-    summary = {"probe": "GS-04", "run_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    summary = {"probe": "GS-04", "run_utc": now.isoformat(timespec="seconds"),
+               **client_provenance(),
                "window": {"start": a.start, "end_exclusive": a.end}, "us_eez_ids": list(eez),
+               "us_eez_scope": EEZ_SCOPE if eez == DEFAULT_EEZ else "custom --eez list",
                "dataset_version_pinned": version,
                "mode": "tiny" if a.tiny else "full", "page_size": a.page_size,
                "max_pages": a.max_pages,
-               "status": "ok", "datasets": {}, "blocked_reason": None}
+               "status": None, "datasets": {}, "blocked_reason": None, "errors": []}
     token = gfw.gfw_token()
-    code = 0
     pending: dict[str, list[dict]] = {}
+    failed_parts = ok_parts = 0
     try:
         if not token:
             raise gfw.GFWBlocked("GFW_TOKEN is not set in the process environment")
-        for name in [x.strip() for x in a.datasets.split(",") if x.strip()]:
-            result, errors = fetch_dataset(token, name, a.start, a.end, a.page_size, a.max_pages,
-                                           version)
+        for name in wanted:
+            result, attempts, error = fetch_dataset(token, name, a.start, a.end, a.page_size,
+                                                    a.max_pages, version)
             if result is None:
-                summary["datasets"][name] = {"status": "error", "errors": errors}
-                code = 1
+                summary["datasets"][name] = {"status": "error", "error": error,
+                                             "fallback_attempts": attempts}
+                summary["errors"].append(error)
+                failed_parts += 1
+                print(f"{name}: ERROR {error}", file=sys.stderr)
                 continue
+            ok_parts += 1
             cache.mkdir(parents=True, exist_ok=True)
-            (cache / f"{name}.entries.json").write_text(json.dumps(result["entries"]))
+            cache_file = cache / f"{name}.entries_{stamp}.json"   # tied to this run's summary
+            cache_file.write_text(json.dumps(result["entries"]))
             s = summarize(result, eez, a.start, a.end)
-            s["spelling_errors"] = errors
-            # Reaching here means fetch_all's checks held on every page read: entries list,
-            # stable integer total, nextOffset strictly advancing, pinned version reported.
+            s["raw_cache"] = cache_file.name
+            # A full run whose walk stopped at the page cap is incomplete evidence, not "ok".
+            s["status"] = "ok" if (result["complete"] or a.tiny) else "capped"
+            if s["status"] == "capped":
+                failed_parts += 1
+                summary["errors"].append(f"{name}: walk stopped at --max-pages {a.max_pages} "
+                                         f"({len(result['entries'])} of {result['total']})")
+            s["fallback_attempts"] = attempts
             s["pagination_checks"] = {
+                "checks_enforced": result["checks_enforced"],
                 "pages_read": result["pages"], "page_size": a.page_size,
-                "entries_list_and_stable_total": True, "offsets_advanced": True,
-                "version_verified": result["versions"],
+                "versions_reported": result["versions"],
                 "walk_complete": result["complete"],
                 "note": ("bounded sample: walk_complete is expected to be false" if a.tiny
-                         else "full walk: fetched must equal total when complete")}
+                         else "full walk: fetched equals total" if result["complete"]
+                         else "full walk STOPPED AT THE PAGE CAP: fetched < total; "
+                              "raise --max-pages")}
             summary["datasets"][name] = s
             pending[name] = result["entries"]
 
@@ -300,48 +398,89 @@ def main(argv=None) -> int:
         if a.sample_mmsis > 0:
             src = next((noaa_file(raw_dir, x) for x in dates if noaa_file(raw_dir, x).exists()), None)
             if src is None:
+                # Asked for, but could not run: the run is not "ok" (identity unverified).
                 summary["noaa_to_gfw"] = {"status": "skipped", "reason": "no NOAA pilot file in raw-dir"}
+                failed_parts += 1
+                summary["errors"].append("identity sample skipped: no NOAA pilot file in raw-dir")
             else:
                 sample = sample_noaa_mmsis(src, a.sample_mmsis, decoder)
+                if not sample:
+                    failed_parts += 1
+                    summary["errors"].append(f"identity sample empty: no valid MMSI in {src.name}")
                 day = src.name[4:14]
                 day_end = (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+                ident = gfw.pinned(gfw.VESSEL_IDENTITY_BASE, version)
                 classes: dict[str, int] = collections.Counter()
-                versions, deprecated = [], []
+                versions, deprecated, checks, search_errors = [], [], None, []
+                duplicates = 0
                 for m in sample:
-                    r = gfw.search_vessel_all(token, m, gfw.pinned(gfw.VESSEL_IDENTITY_BASE, version),
-                                              expected_version=version)
+                    try:
+                        r = gfw.search_vessel_all(token, m, ident, expected_version=version)
+                    except gfw.GFWBlocked:
+                        raise
+                    except gfw.GFWError as e:
+                        classes["search_error"] += 1
+                        search_errors.append(str(e))
+                        continue
                     versions += [v for v in r["versions"] if v not in versions]
-                    deprecated += [d for d in r["deprecated"] if d not in deprecated]
+                    deprecated += [x for x in r["deprecated"] if x not in deprecated]
+                    duplicates += r["duplicate_entries"]
+                    checks = r["checks_enforced"]
                     classes[gfw.identity_outcome(r, m, day, day_end)] += 1
                     time.sleep(0.2)
+                part_status = ("error" if not sample or len(search_errors) == len(sample) else
+                               "ok" if not search_errors else "partial")
+                if search_errors:
+                    failed_parts += 1
+                    summary["errors"].append(f"vessel search: {search_errors[0]}")
+                if part_status != "error":
+                    ok_parts += 1
                 summary["noaa_to_gfw"] = {
-                    "status": "ok", "noaa_file": src.name, "window": [day, day_end],
-                    "identity_dataset": gfw.pinned(gfw.VESSEL_IDENTITY_BASE, version),
-                    "identity_versions_reported": versions,
-                    "identity_deprecation_headers": deprecated, "sampled": len(sample),
+                    "status": part_status, "noaa_file": src.name, "window": [day, day_end],
+                    "sample_rule": "first distinct 9-digit MMSIs in the file, not a random draw",
+                    "identity_dataset": ident, "identity_versions_reported": versions,
+                    "identity_deprecation_headers": deprecated, "checks_enforced": checks,
+                    "sampled": len(sample), "duplicate_entries": duplicates,
                     "dated_match": classes["dated_match"],
                     "ssvid_outside_window": classes["ssvid_outside_window"],
                     "ssvid_undated": classes["ssvid_undated"],
                     "no_ssvid_match_after_full_search": classes["no_ssvid_match"],
                     "inconclusive_search_capped": classes["inconclusive_capped"],
-                    "rule": "selfReportedInfo ssvid == MMSI with transmissionDateFrom/To covering "
-                            "the sample day; all result pages followed"}
+                    "search_error": classes["search_error"], "search_errors": search_errors[:5],
+                    "rule": "selfReportedInfo ssvid == MMSI transmitting within the sample day "
+                            "(From < day end, To > day start); all result pages followed"}
                 print(f"NOAA->GFW dated identity ({day}): {classes['dated_match']} of {len(sample)} "
                       f"dated matches; {classes['ssvid_outside_window']} ssvid only outside the day; "
                       f"{classes['ssvid_undated']} ssvid undated (unknown); "
                       f"{classes['no_ssvid_match']} no ssvid after full search; "
-                      f"{classes['inconclusive_capped']} inconclusive (search capped)")
+                      f"{classes['inconclusive_capped']} inconclusive (search capped); "
+                      f"{classes['search_error']} search errors")
+        summary["status"] = ("ok" if failed_parts == 0 else
+                             "error" if ok_parts == 0 else "partial")
+        code = 0 if summary["status"] == "ok" else 1
     except gfw.GFWBlocked as e:
         summary["status"], summary["blocked_reason"], code = "BLOCKED", str(e), 2
         print(f"BLOCKED: {e}", file=sys.stderr)
     except gfw.GFWError as e:
-        summary["status"], code = f"error: {e}", 1
+        summary["status"], code = "error", 1
+        summary["errors"].append(str(e))
         print(f"ERROR: {e}", file=sys.stderr)
+    except Exception as e:                           # NOAA decoder, cache write, ...: still record
+        summary["status"], code = "error", 1
+        summary["errors"].append(f"probe failure: {e!r}")
+        print(f"ERROR: {e!r}", file=sys.stderr)
 
-    out = pathlib.Path(a.summary)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, indent=2) + "\n")
-    print(f"summary -> {out}")
+    try:
+        with open(out, "x") as fh:                   # never overwrite earlier evidence
+            fh.write(json.dumps(summary, indent=2) + "\n")
+    except FileExistsError:                          # appeared during the run
+        alt = out.with_name(out.stem + f"_{os.getpid()}" + out.suffix)
+        with open(alt, "x") as fh:
+            fh.write(json.dumps(summary, indent=2) + "\n")
+        print(f"{out} appeared during the run; summary written to {alt}", file=sys.stderr)
+        out = alt
+    print(f"summary -> {out}  (status {summary['status']})")
     return code
 
 
