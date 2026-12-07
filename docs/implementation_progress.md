@@ -150,7 +150,8 @@ ZIP layout) and require MapReduce = Spark = oracle exactly; deliberate bugs are 
 2024-02-05: all 7,822,962 rows give the same 217,707 cell-bins in all three (0 differences; record in
 coverage_grid_parity.json). Run on NYU Dataproc YARN (applications _14150/_14154): the cluster grid
 is identical cell for cell. PR #32 review fixes: exact decimal cell edges, a line-framing check
-(GS-05 multi-line CSV records would be split by Hadoop/Spark line readers), strict grid TSV reading. A first YARN run was wrong (combiner output re-split by Hadoop's default
+(GS-05 multi-line CSV records would be split by Hadoop/Spark line readers), strict grid TSV reading.
+Follow-up: the local runner enforces the line-framing precondition itself, not only the scripts. A first YARN run was wrong (combiner output re-split by Hadoop's default
 reduce key setting) and was caught by the parity check; kept in coverage_grid_yarn_runs.json.
 
 Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission
