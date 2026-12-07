@@ -27,4 +27,21 @@ scale, and does not attest that the supplied hash or snapshot came from a
 verified manifest. An invalid coordinate remains heard, not a manufactured
 AIS silence.
 
-Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a manifest-bound source snapshot, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 port context remains unfinished; this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
+`ghost_ships.lake.source.verify_input_set` independently rechecks a nonempty,
+distinct set of 2024 daily compressed archives using the **latest** GS-02
+manifest outcome per day. It requires the expected NOAA URL, basename, matching
+positive byte counts, strong acquisition ETag, matching recorded archive/validation
+paths, original exhaustive validation metadata, and current
+full-file SHA-256/decode/CSV validation and row counts. A shared manifest lock
+excludes cooperating GS-02 appends during validation; a final reread detects a
+non-cooperating append before return. It returns sorted
+per-day hashes/counts and the order-independent Q1-compatible source snapshot
+identifier. A failed latest record, foreign URL, changed archive/row count,
+missing day or duplicate requested day fails closed. Eight synthetic compressed
+fixture tests cover these cases, including manifest appends, paths and ETags.
+The verifier neither writes nor attests the
+provenance of *arbitrary rows* supplied to `project_evidence`: that still needs
+a decoder-to-lake binding. An ingest manifest cannot itself prove remote
+publisher authenticity.
+
+Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 port context remains unfinished; this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.

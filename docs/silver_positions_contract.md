@@ -13,7 +13,7 @@ validated `silver/positions/date=YYYY-MM-DD/` dataset and `silver/heard_at`.
 | `source_file` | `StringType` | no | Basename `ais-YYYY-MM-DD.csv.zst` |
 | `source_sha256` | `StringType` (64 lowercase hex) | no | Verified raw object digest |
 | `source_row_key` | `StringType` (64 lowercase hex) | no | Stable identity from raw digest + physical data-row ordinal; identical rows stay traceable |
-| `source_snapshot` | `StringType` (64 lowercase hex) | no | Identifier derived from verified input manifest; computation and snapshot publisher still pending |
+| `source_snapshot` | `StringType` (64 lowercase hex) | no | Identifier from a verified input set; `verify_input_set` revalidates archives and computes it, but decoder-to-projected-row binding and publication are pending |
 | `schema_version` | `StringType` | no | Version of the physical source/adapter contract |
 | `mmsi` | `StringType` | no | Nine-digit identifier; never numeric or silently repaired |
 | `event_time_utc` | `TimestampType` (UTC Spark session) | no | Source timestamp parsed as UTC; in-memory adapter emits canonical ISO `...Z` string |
@@ -48,7 +48,9 @@ returns no position row for invalid geometry, and keeps nullable SOG and QC flag
 valid-only position rows from a bounded, fully consumed in-memory iterable;
 identical raw tuples receive multiplicity and distinct valid same-time positions
 receive conflict flags without losing any receipt or physical source key.
-This is **not** global Spark grouping, an authoritative manifest-to-snapshot
-builder, Spark type casting, persisted Parquet, quarantine publication, or
-read-back parity. T2 can build encounter fixtures against this interface;
-GS-07 lake integration remains dependent on GS-05 acceptance.
+This is **not** global Spark grouping, archive-to-decoded-row attestation,
+Spark type casting, persisted Parquet, quarantine publication or read-back
+parity. `verify_input_set` computes an input-set ID from revalidated archives;
+it cannot establish that arbitrary adapter rows came from them. T2 can build
+encounter fixtures against this interface; GS-07 lake integration remains
+dependent on GS-05 acceptance.

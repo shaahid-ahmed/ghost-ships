@@ -103,9 +103,13 @@ raw/bronze/quarantine/receipt/position counts,
 retains bad-coordinate receipts, and computes exact raw-tuple multiplicity and
 same-time positioned conflict flags without dropping any physical source key.
 The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins fields,
-nullability and the conflict handoff for GS-06. Twelve new tests and the full local
-354-test suite (10 Spark skips) pass after rebasing onto merged PR #33; the earlier actual-source 1,000-row
-prefix check predates this projection. **Neither silver table is persisted.**
+nullability and the conflict handoff for GS-06. The earlier actual-source
+1,000-row prefix check predates this projection. Eight synthetic compressed
+fixture tests cover input-set verification, including adversarial path, ETag
+and during-validation manifest-append cases; the full local suite ran 362
+tests (10 Spark skips). `verify_input_set` derives an
+input-set identifier from the latest GS-02 manifest and revalidated full
+compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
 See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
 a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
 GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent

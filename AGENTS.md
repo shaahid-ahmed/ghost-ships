@@ -78,8 +78,10 @@ GS-05 is in progress with a stdlib evidence/receipt adapter and bounded in-memor
 GS-07 handoff; `docs/silver_heard_at_contract.md` proposes the T1/GS-06 receipt
 handoff. T4 preserves bad-position `heard_at` receipts, exact raw duplicates and
 same-time conflicting fixes; T2 derives H3. These projections are **not** Spark
-Parquet tables: no persistent quarantine, verified manifest-to-snapshot builder,
-global grouping or atomic publication exists. GS-13 remains unapproved.
+Parquet tables: an input-set ID is derived from the latest GS-02 manifest
+and full-file revalidation via `verify_input_set`, but there is **no** persistent
+quarantine, archive-to-projected-row attestation, global grouping or atomic
+publication. GS-13 remains unapproved.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 
