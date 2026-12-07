@@ -5,9 +5,10 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PRs #19, #20, #21, #25, #26 and #27 have merged
-through review/CI; this GS-05 row-adapter change remains on its feature branch
-until reviewed and merged.
+main_branch_protection.json. PR #28 merged the bounded GS-05 row adapter and
+GS-13 probe; PRs #29, #31, #32 and #33 added GS-07/Q1/U1 reference work. This new
+GS-05 bounded receipt/conflict projection remains on a feature branch until
+reviewed and merged.
 
 ## README-per-PR policy
 
@@ -85,21 +86,32 @@ Acquired 2026-11-23 (3 of 4), measured from the files themselves:
 BLOCKED: NGA World Port Index. msi.nga.mil returns HTTP 503 "under maintenance"; its direct
 `apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv both return HTML
 error pages, which the register step now rejects before copying. WPI stays `not_acquired`, so port
-context is `unknown` everywhere until it is acquired. Next: retry NGA; if still down when GS-07
-needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
-GS-03 stays in progress until a port layer is acquired.
+context is `unknown` everywhere until a verified substitute is registered. The PO approved
+USACE/BTS Principal Ports as a **bounded polygon** substitute on issue #4, but T1 has not yet
+registered its actual features/CRS/terms or merged the required PR. GS-03 stays in progress
+until that gate is met.
 
 ## GS-05 — in progress, prerequisite GS-03 not yet complete
 
-A pure-Python row adapter now preserves raw values, source-row identity and `heard_at`
+A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
 for quarantine, and unrecoverable CSV syntax still fails the day closed. The PO-approved
 [GS-07 handoff](silver_positions_contract.md) fixes valid-only position fields and
-T2-owned H3 derivation; a tested in-memory `position_view` exists, but neither
-silver table is persisted. Fourteen focused tests pass, and a checked actual-source
-prefix of 1,000 rows produced 1,000 distinct physical keys and receipts.
-See [partial contract](gs05_evidence_contract.md) for exact scope.
-This is **not** a Parquet lake, full-day run, permanent quarantine sink or capacity approval.
+T2-owned H3 derivation. A bounded in-memory `project_evidence` now exhausts its
+input before returning, re-derives supplied rows from their raw fields, conserves
+raw/bronze/quarantine/receipt/position counts,
+retains bad-coordinate receipts, and computes exact raw-tuple multiplicity and
+same-time positioned conflict flags without dropping any physical source key.
+The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins fields,
+nullability and the conflict handoff for GS-06. The earlier actual-source
+1,000-row prefix check predates this projection. Eight synthetic compressed
+fixture tests cover input-set verification, including adversarial path, ETag
+and during-validation manifest-append cases; the full local suite ran 362
+tests (10 Spark skips). `verify_input_set` derives an
+input-set identifier from the latest GS-02 manifest and revalidated full
+compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
+See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
+a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
 GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
 row-contract work can proceed. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
@@ -244,7 +256,8 @@ The other 16 are the earlier covering, stitching, boundary and unknown-evidence 
 
 Still open:
 - No real AIS data has been run. The persisted GS-05 `silver/positions` and its
-  conflict/duplicate grouping do not exist yet.
+  global Spark conflict/duplicate grouping do not exist yet; only a bounded
+  in-memory projection is tested.
 - No Spark implementation and no cluster run.
 - No bucket profile of real dense traffic.
 - No stable event IDs (GS-05 contract).
@@ -259,8 +272,8 @@ Nothing here measures detector accuracy, and a candidate segment is proximity on
 
 ## GS-12 — still in progress
 
-U0 synthetic-fixture review page exists. U1 (pilot map) is implemented on branch
-`t2/gs-12-u1-pilot-map` and backed by a genuinely produced detector run, not hand-written records:
+U0 synthetic-fixture review page exists. U1 (pilot map) merged via PR #33 and
+is backed by a genuinely produced detector run, not hand-written records:
 
 - `ghost_ships.ui.snapshot` / `scripts/build_ui_snapshot.py` read one finished GS-06 run
   (`events.jsonl` + `summary.json`). They fail closed unless the event count, source snapshot,
@@ -337,6 +350,6 @@ carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
 
 ## Next implementation order
 
-1. GS-05 typed evidence-preserving bronze and `heard_at` branch; measure Parquet size (includes explicit sentinel row-quarantine vs fail-closed design).
-2. Build U1 from genuinely produced pilot outputs, not hand-written candidate records.
-3. Only after prerequisite evidence, implement detector families and cluster/scale studies.
+1. GS-05 persisted, typed bronze/quarantine and `heard_at`/valid-position silver; measure full-day Parquet read-back and storage (including explicit sentinel row-quarantine vs fail-closed design).
+2. Integrate published GS-05 receipts and positions with GS-06/GS-07 and U1; the existing U1 pilot map uses a separate GS-06 run, not lake silver.
+3. After validated prerequisites, implement remaining detector families, full-year replay and cluster/scale studies.
