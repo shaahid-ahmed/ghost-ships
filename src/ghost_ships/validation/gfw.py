@@ -142,6 +142,24 @@ def _version_ok(reported: str, expected: str) -> bool:
     return reported.rsplit(":", 1)[-1] == expected
 
 
+def check_resolved(requested: str, reported: list[str], expected_version: str) -> None:
+    """Fail closed unless the response names exactly the dataset that was requested.
+
+    The requested identifier must itself carry ``expected_version``; the response must report
+    at least one dataset (metadata or ``x-datasets``), and every one must equal the requested
+    identifier: same dataset AND same version. A gaps request answered with port-visits
+    metadata, or with no version at all, is an error, not a pass.
+    """
+    if not _version_ok(requested, expected_version):
+        raise GFWError(f"requested {requested} is not pinned to {expected_version}")
+    if not reported:
+        raise GFWError(f"{requested}: response reported no dataset/version; "
+                       f"the {expected_version} pin cannot be verified")
+    wrong = [v for v in reported if v != requested]
+    if wrong:
+        raise GFWError(f"{requested}: response resolved {wrong}, not the requested dataset")
+
+
 def fetch_all(token: str | None, dataset: str, start: str, end: str,
               page_size: int = 100, max_pages: int = 50,
               expected_version: str | None = None,
@@ -185,12 +203,7 @@ def fetch_all(token: str | None, dataset: str, start: str, end: str,
         raise GFWError(f"inconsistent pagination: walk ended with {len(entries)} entries "
                        f"but total={total}")
     if expected_version is not None:
-        if not versions:
-            raise GFWError(f"{dataset}: response reported no dataset version; pin to "
-                           f"{expected_version} cannot be verified")
-        wrong = [v for v in versions if not _version_ok(v, expected_version)]
-        if wrong:
-            raise GFWError(f"{dataset}: response resolved {wrong}, expected {expected_version}")
+        check_resolved(dataset, versions, expected_version)
     ids = [e.get("id") for e in entries]
     return {"dataset": dataset, "entries": entries, "total": total, "pages": pages,
             "complete": complete, "versions": versions,
@@ -216,10 +229,16 @@ def search_vessel_all(token: str | None, query: str,
                       dataset: str = VESSEL_IDENTITY_DATASET, limit: int = 50,
                       max_pages: int = 20, expected_version: str | None = None,
                       opener: Opener = urllib.request.urlopen) -> dict:
-    """Every page of a vessel search, following the ``since`` token until GFW stops sending
-    one. ``complete`` is False if ``max_pages`` stopped it; a repeated token is an error.
-    With ``expected_version``, any version the response reports (metadata or ``x-datasets``)
-    must match it; an ``x-deprecated-dataset`` header is recorded."""
+    """Every page of a vessel search, following the ``since`` token, failing closed.
+
+    - every page must carry an ``entries`` list and the same integer ``total``;
+    - the walk is complete only when GFW sends no further ``since`` token AND the entries
+      collected equal ``total``; an empty page that still carries a token, or a final count
+      that differs from ``total``, is an error (never a completed "no match" search);
+    - a repeated token is an error; ``max_pages`` stopping the walk gives ``complete: False``;
+    - with ``expected_version``, the response must report exactly ``dataset`` (see
+      ``check_resolved``); ``x-deprecated-dataset`` headers are recorded.
+    """
     entries: list[dict] = []
     versions: list[str] = []
     deprecated: list[str] = []
@@ -232,22 +251,35 @@ def search_vessel_all(token: str | None, query: str,
         page = payload.get("entries")
         if not isinstance(page, list):
             raise GFWError(f"malformed vessel-search page for {query!r}: 'entries' is not a list")
+        t = payload.get("total")
+        if not isinstance(t, int) or isinstance(t, bool) or t < 0:
+            raise GFWError(f"malformed vessel-search page for {query!r}: 'total' is {t!r}")
+        if total is not None and t != total:
+            raise GFWError(f"vessel-search total changed for {query!r} ({total} -> {t})")
+        total = t
         entries.extend(page)
-        total = payload.get("total", total)
         for v in dataset_versions(payload, headers):
-            if expected_version is not None and not _version_ok(v, expected_version):
-                raise GFWError(f"{dataset}: search resolved {v}, expected {expected_version}")
             if v not in versions:
                 versions.append(v)
         pages += 1
         nxt = payload.get("since")
-        if not nxt or not page:
+        if nxt and not page:
+            raise GFWError(f"vessel-search page for {query!r} was empty but carried a cursor "
+                           f"({len(entries)} of {total} collected)")
+        if not nxt:
+            if len(entries) != total:
+                raise GFWError(f"vessel search for {query!r} ended with {len(entries)} entries "
+                               f"but total={total}")
+            if expected_version is not None:
+                check_resolved(dataset, versions, expected_version)
             return {"entries": entries, "total": total, "pages": pages, "complete": True,
                     "versions": versions, "deprecated": deprecated}
         if nxt in token_seen:
             raise GFWError(f"vessel-search pagination repeated its token for {query!r}")
         token_seen.add(nxt)
         since = nxt
+    if expected_version is not None:
+        check_resolved(dataset, versions, expected_version)
     return {"entries": entries, "total": total, "pages": pages, "complete": False,
             "versions": versions, "deprecated": deprecated}
 

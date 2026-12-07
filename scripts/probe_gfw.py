@@ -165,10 +165,15 @@ def fetch_dataset(token, dataset: str, start: str, end: str, page_size: int, max
 
 
 def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.Path],
-                  decoder: list[str]) -> dict:
+                  decoder: list[str], pairs: bool = False) -> dict:
     """Bounded membership check: does each participant MMSI of the US-tagged, non-gear events
     appear anywhere in the NOAA files that exist locally? Not a check at the event's own
-    times, so it says nothing about why a vessel is absent."""
+    times, so it says nothing about why a vessel is absent.
+
+    With ``pairs`` (encounters), every event is in the denominator. An event whose partner
+    ``ssvid`` is missing is counted as ``partner_ssvid_missing`` and its all-participants
+    outcome is unknown: it is neither "present" nor "absent", and it is never dropped.
+    """
     us = [e for e in events if gfw.in_eez(e, eez) and not gfw.is_gear(e)]
     primary = {m for e in us if (m := gfw.ssvid(e))}
     partner = {m for e in us if (m := gfw.partner_ssvid(e))}
@@ -180,12 +185,16 @@ def noaa_presence(events: list[dict], eez: tuple[str, ...], files: list[pathlib.
            "noaa_files_missing": [f.name for f in files if not f.exists()],
            "rule": "MMSI appears in the listed NOAA files; not checked at the event's times",
            "primary": {"mmsis": len(primary), "present": len(primary & present) if avail else None}}
-    if partner:
-        both = [e for e in us if gfw.partner_ssvid(e)]
+    if pairs:
+        known = [e for e in us if gfw.ssvid(e) and gfw.partner_ssvid(e)]
         out["partner"] = {"mmsis": len(partner), "present": len(partner & present) if avail else None}
-        out["events_with_partner"] = len(both)
+        out["events"] = len(us)
+        out["partner_ssvid_missing"] = sum(1 for e in us if not gfw.partner_ssvid(e))
+        out["primary_ssvid_missing"] = sum(1 for e in us if not gfw.ssvid(e))
         out["events_all_participants_present"] = (
-            sum(all(m in present for m in gfw.participant_ssvids(e)) for e in both) if avail else None)
+            sum(all(m in present for m in gfw.participant_ssvids(e)) for e in known)
+            if avail else None)
+        out["events_all_participants_unknown"] = len(us) - len(known)
     return out
 
 
@@ -266,10 +275,12 @@ def main(argv=None) -> int:
         files = [noaa_file(raw_dir, x) for x in dates]
         for name, events in pending.items():
             s = summary["datasets"][name]
-            s["gfw_to_noaa"] = g2n = noaa_presence(events, eez, files, decoder)
+            s["gfw_to_noaa"] = g2n = noaa_presence(events, eez, files, decoder,
+                                                   pairs=(name == "encounters"))
             part = (f" partner_present={g2n['partner']['present']}/{g2n['partner']['mmsis']}"
-                    f" events_all_present={g2n['events_all_participants_present']}/"
-                    f"{g2n['events_with_partner']}") if "partner" in g2n else ""
+                    f" events_all_present={g2n['events_all_participants_present']}/{g2n['events']}"
+                    f" (unknown, ssvid missing: {g2n['events_all_participants_unknown']})"
+                    ) if "partner" in g2n else ""
             print(f"{name}: versions={s['dataset_versions']} total={s['total_reported']} "
                   f"fetched={s['fetched']} unique={s['unique_ids']} dup={s['duplicate_ids']} "
                   f"pages={s['pages']} complete={s['pagination_complete']} "

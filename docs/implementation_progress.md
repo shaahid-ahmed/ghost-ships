@@ -354,8 +354,12 @@ match is inconclusive, never a non-match). Tiny authenticated run with the pinne
 v5.0 reported for gaps, encounters and vessel identity; 3 pages × 2 per dataset with stable
 totals (8,711 gaps, 3,082 encounters) and advancing offsets, intentionally not a full walk;
 0 of 6 sampled events per dataset tagged US EEZ, which is not a negative finding; 5 of 5
-sampled NOAA MMSIs had dated identity matches. Closure awaits review of this evidence. Still
-open beyond acceptance: region-filtered port-visit walk; GS-10 matching.
+sampled NOAA MMSIs had dated identity matches. A second review then required exact
+dataset-identity checks, a mandatory identity-search version, vessel-search total
+reconciliation (an empty page with a cursor fails) and explicit unknowns for missing encounter
+partners; all are implemented with regression tests. The tiny run predates them, so GS-04
+stays in progress until `--tiny` is repeated with the current client. Still open beyond
+acceptance: region-filtered port-visit walk; GS-10 matching.
 
 ## Other gates
 

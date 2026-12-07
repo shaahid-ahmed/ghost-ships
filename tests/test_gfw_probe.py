@@ -145,8 +145,12 @@ class TestPagination(unittest.TestCase):
                            opener=FakeOpener({0: page([1], None, total=1)}))
         self.assertTrue(ok["complete"])
         drift = FakeOpener({0: page([1], None, total=1, versions=("public-global-gaps-events:v6.0",))})
-        with self.assertRaisesRegex(gfw.GFWError, "expected v5.0"):
+        with self.assertRaisesRegex(gfw.GFWError, "not the requested dataset"):
             gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0", opener=drift)
+        other = FakeOpener({0: page([1], None, total=1,
+                                    versions=("public-global-port-visits-events:v5.0",))})
+        with self.assertRaisesRegex(gfw.GFWError, "not the requested dataset"):
+            gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0", opener=other)
         silent = FakeOpener({0: page([1], None, total=1, versions=())})
         with self.assertRaisesRegex(gfw.GFWError, "cannot be verified"):
             gfw.fetch_all("tok", gfw.GAPS_DATASET, "a", "b", expected_version="v5.0", opener=silent)
@@ -251,23 +255,51 @@ class TestVesselIdentity(unittest.TestCase):
 
         def ok(req, timeout=None):
             urls.append(req.full_url)
-            return FakeResponse({"entries": [], "since": None},
-                                {"x-deprecated-dataset": "a:v4.0=a:v5.0"})
+            return FakeResponse({"entries": [], "since": None, "total": 0},
+                                {"x-deprecated-dataset": "a:v4.0=a:v5.0",
+                                 "x-datasets": "public-global-vessel-identity:v5.0"})
         r = gfw.search_vessel_all("tok", "367000001", expected_version="v5.0", opener=ok)
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(urls[0]).query)
         self.assertEqual(q["datasets[0]"], ["public-global-vessel-identity:v5.0"])
         self.assertEqual(r["deprecated"], ["a:v4.0=a:v5.0"])
         drift = lambda req, timeout=None: FakeResponse(  # noqa: E731
-            {"entries": [], "since": None}, {"x-datasets": "public-global-vessel-identity:v6.0"})
-        with self.assertRaisesRegex(gfw.GFWError, "expected v5.0"):
+            {"entries": [], "since": None, "total": 0}, {"x-datasets": "public-global-vessel-identity:v6.0"})
+        with self.assertRaisesRegex(gfw.GFWError, "not the requested dataset"):
             gfw.search_vessel_all("tok", "367000001", expected_version="v5.0", opener=drift)
+        silent = lambda req, timeout=None: FakeResponse({"entries": [], "since": None, "total": 0})  # noqa: E731
+        with self.assertRaisesRegex(gfw.GFWError, "cannot be verified"):
+            gfw.search_vessel_all("tok", "367000001", expected_version="v5.0", opener=silent)
+
+    def test_search_empty_page_with_cursor_is_not_a_completed_search(self):
+        # reviewer's counterexample: total=2, an empty page, a nonempty cursor
+        trunc = lambda req, timeout=None: FakeResponse({"entries": [], "since": "next", "total": 2})  # noqa: E731
+        with self.assertRaisesRegex(gfw.GFWError, "empty but carried a cursor"):
+            gfw.search_vessel_all("tok", "367000001", opener=trunc)
+
+    def test_search_ending_short_of_total_fails(self):
+        short = lambda req, timeout=None: FakeResponse({"entries": [{"id": "a"}], "since": None, "total": 2})  # noqa: E731
+        with self.assertRaisesRegex(gfw.GFWError, "ended with 1 entries but total=2"):
+            gfw.search_vessel_all("tok", "367000001", opener=short)
+
+    def test_search_total_must_be_present_and_stable(self):
+        none = lambda req, timeout=None: FakeResponse({"entries": [], "since": None})  # noqa: E731
+        with self.assertRaisesRegex(gfw.GFWError, "'total'"):
+            gfw.search_vessel_all("tok", "367000001", opener=none)
+        pages = {None: {"entries": [{"id": "a"}], "since": "t2", "total": 2},
+                 "t2": {"entries": [{"id": "b"}], "since": None, "total": 3}}
+
+        def shift(req, timeout=None):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
+            return FakeResponse(pages[q.get("since", [None])[0]])
+        with self.assertRaisesRegex(gfw.GFWError, "total changed"):
+            gfw.search_vessel_all("tok", "367000001", opener=shift)
 
     def test_search_repeating_token_fails_and_cap_is_incomplete(self):
-        loop = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": "same"})  # noqa: E731
+        loop = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": "same", "total": 99})  # noqa: E731
         with self.assertRaisesRegex(gfw.GFWError, "repeated"):
             gfw.search_vessel_all("tok", "367000001", opener=loop)
         n = iter(range(100))
-        fresh = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": f"t{next(n)}"})  # noqa: E731
+        fresh = lambda req, timeout=None: FakeResponse({"entries": [{"id": "x"}], "since": f"t{next(n)}", "total": 99})  # noqa: E731
         self.assertFalse(gfw.search_vessel_all("tok", "367000001", max_pages=3, opener=fresh)["complete"])
 
 
@@ -309,12 +341,26 @@ class TestProbeHelpers(unittest.TestCase):
         events = [{"id": "e1", "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"},
                    "encounter": {"vessel": {"ssvid": "111000000", "type": "fishing"}}}]
         missing = self.f.with_name("ais-2024-01-02.csv.zst")
-        r = probe.noaa_presence(events, ("8456",), [self.f, missing], ["cat"])
+        r = probe.noaa_presence(events, ("8456",), [self.f, missing], ["cat"], pairs=True)
         self.assertEqual(r["primary"], {"mmsis": 1, "present": 1})
         self.assertEqual(r["partner"], {"mmsis": 1, "present": 0})
-        self.assertEqual((r["events_with_partner"], r["events_all_participants_present"]), (1, 0))
+        self.assertEqual((r["events"], r["events_all_participants_present"],
+                          r["events_all_participants_unknown"]), (1, 0, 0))
         self.assertEqual((r["noaa_files_checked"], r["noaa_files_missing"]),
                          ([self.f.name], [missing.name]))
+
+    def test_encounter_with_missing_partner_ssvid_is_unknown_not_dropped(self):
+        events = [{"id": "e1", "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"},
+                   "encounter": {"vessel": {"ssvid": "111000000", "type": "fishing"}}},
+                  {"id": "e2", "regions": {"eez": ["8456"]}, "vessel": {"ssvid": "367000001", "type": "fishing"},
+                   "encounter": {"vessel": {"type": "carrier"}}}]
+        r = probe.noaa_presence(events, ("8456",), [self.f], ["cat"], pairs=True)
+        self.assertEqual(r["events"], 2)                     # denominator keeps every event
+        self.assertEqual(r["partner_ssvid_missing"], 1)
+        self.assertEqual(r["events_all_participants_unknown"], 1)
+        self.assertEqual(r["events_all_participants_present"], 0)
+        gaps = probe.noaa_presence(events, ("8456",), [self.f], ["cat"])
+        self.assertNotIn("events", gaps)                     # non-pair datasets report primary only
 
     def test_other_dataset_spelling_only_after_not_found(self):
         calls = []
