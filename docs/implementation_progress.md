@@ -66,32 +66,44 @@ metadata in /tmp and docs/pilot_verification.json (summary) with provenance link
 truncated, same-size-corrupt, ETag-change, concurrent-lock and budget-overshoot fixtures all
 pass (107 tests). No oversized download; retries restart whole files.
 
-## GS-03 — in progress (T1)
+## GS-03 — completed (T1)
 
 Reference-layer tooling is implemented: `scripts/fetch_reference.py` and
-`ghost_ships.reference.layers` acquire or register the NGA World Port Index, NOAA OCM
-Anchorages, Natural Earth 1:10m coastline and Marine Regions EEZ v12 into the git-ignored
-`data/reference/`, measure CRS/footprint/version from the files, and write metadata-only
-`docs/reference_layers.json`. Unknown coverage is an explicit `unknown` state, including
-missing layers, positions outside a footprint and antimeridian-crossing footprints.
-22 offline tests cover measurement, NAD83 vs WGS 84, unreadable formats, no-clobber
-registration, atomic fetch, GeoPackage extents (including antimeridian wrap) and honest not-acquired reporting.
+`ghost_ships.reference.layers` acquire or register the NGA World Port Index, USACE Principal
+Ports, NOAA OCM Anchorages, Natural Earth 1:10m coastline and Marine Regions EEZ v12 into the
+git-ignored `data/reference/`, measure CRS/footprint/version from the files, and write
+metadata-only `docs/reference_layers.json`. Unknown coverage is an explicit `unknown` state,
+including missing layers, positions outside a footprint and antimeridian-crossing footprints.
+28 offline tests cover measurement, NAD83 vs WGS 84, unreadable formats, no-clobber
+registration, atomic fetch, GeoPackage extents (including antimeridian wrap), Web Mercator
+conversion, defective Esri polygon sets and honest not-acquired reporting.
 
-Acquired 2026-11-23 (3 of 4), measured from the files themselves:
+Acquired 2026-11-23, measured from the files themselves:
 - NOAA OCM Anchorages: GeoPackage, EPSG:4269 (NAD83), 679 indexed areas; footprint from the
   spatial index wraps the antimeridian (Guam 144.6 E to the US Virgin Islands 64.9 W, 13.4-60.7 N).
 - Natural Earth 1:10m coastline: version 5.0.0-pre9 (from VERSION.txt), EPSG:4326.
 - Marine Regions World EEZ v12: shapefile, EPSG:4326, CC BY 4.0 attribution recorded.
 
-BLOCKED: NGA World Port Index. msi.nga.mil returns HTTP 503 "under maintenance"; its direct
-`apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv both return HTML
-error pages, which the register step now rejects before copying. WPI stays `not_acquired`, so port
-context is `unknown` everywhere until a verified substitute is registered. The PO approved
-USACE/BTS Principal Ports as a **bounded polygon** substitute on issue #4, but T1 has not yet
-registered its actual features/CRS/terms or merged the required PR. GS-03 stays in progress
-until that gate is met.
+Acquired 2026-12-07: USACE Principal Ports (BTS NTAD, DOI 10.21949/1528014), the substitute the
+PO approved on issue #4 while the World Port Index is unavailable. Fetched from the official BTS
+FeatureServer as Esri JSON polygons in EPSG:3857 (service wkid 102100), with the service's own
+layer description saved beside it. Measured: 150 features, 448 rings, 550,394 vertices; native
+extent in metres and a WGS 84 footprint of [-166.7748, 17.6235, -64.5127, 61.4840] (Alaska to
+Puerto Rico) from the exact spherical Web Mercator inverse; version "CY 2023; service data last
+edited 2026-07-14T16:21:10Z" from the layer metadata; SHA-256 of both files; US Government work
+terms and USACE attribution. The download is checked before it is published: an HTML or error
+page, a truncated (`exceededTransferLimit`) set, a non-polygon or unsupported-CRS layer, open or
+short rings, non-finite or out-of-range coordinates and an empty set all fail closed.
 
-## GS-05 — in progress, prerequisite GS-03 not yet complete
+NGA World Port Index remains `not_acquired`: msi.nga.mil returned HTTP 503 "under maintenance",
+its direct `apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv returned
+HTML error pages (rejected before copying), and later the host did not resolve. Principal Ports
+lists only the 150 largest US ports, so a position outside its polygons has `unknown` port
+context, never "far from port". GS-07 has not wired the layer in yet; its `>= 10 km from listed
+port points` threshold was written for WPI points and needs a polygon-distance definition
+before use.
+
+## GS-05 — in progress
 
 A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
@@ -112,8 +124,8 @@ input-set identifier from the latest GS-02 manifest and revalidated full
 compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
 See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
 a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
-GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
-row-contract work can proceed. The one-day YARN/HDFS raw-string-only capacity probe
+The GS-03 prerequisite is complete (Principal Ports registered 2026-12-07); the
+row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
 
 ## GS-06 — in progress (T1)
@@ -262,7 +274,8 @@ Still open:
 - No stable event IDs (GS-05 contract).
 - `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
   which raises the contact count but not the supported span.
-- Port context is `unknown` on every segment (GS-03: WPI blocked).
+- Port context is `unknown` on every segment: the GS-03 Principal Ports layer is registered
+  but not yet wired in.
 - The bounded gap is deliberately strict. With asynchronous reports it can split pairs whose
   per-vessel gaps are just under the limit.
 - No sensitivity sweep.

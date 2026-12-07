@@ -35,7 +35,7 @@ def make_zip(path, members):
 
 class TestLayerSpecs(unittest.TestCase):
     def test_every_layer_records_terms_and_limits(self):
-        self.assertEqual(set(ref.LAYERS), {"wpi", "anchorages", "coastline", "eez"})
+        self.assertEqual(set(ref.LAYERS), {"wpi", "anchorages", "coastline", "principal_ports", "eez"})
         for name, spec in ref.LAYERS.items():
             with self.subTest(layer=name):
                 for key in ("title", "publisher", "source_page", "license", "attribution", "use"):
@@ -171,6 +171,149 @@ class TestCoverage(unittest.TestCase):
         self.assertEqual(ref.coverage_status(rec, 20, 170), "in_footprint")
         self.assertEqual(ref.coverage_status(rec, 20, -150), "in_footprint")
         self.assertEqual(ref.coverage_status(rec, 20, 0), "unknown")
+
+
+def merc(lon, lat):
+    return list(ref.lonlat_to_mercator(lon, lat))
+
+
+def square(lon, lat, d=0.05):
+    ring = [merc(lon - d, lat - d), merc(lon + d, lat - d), merc(lon + d, lat + d), merc(lon - d, lat + d)]
+    return ring + [ring[0]]
+
+
+def feature_set(features, **extra):
+    doc = {"geometryType": "esriGeometryPolygon",
+           "spatialReference": {"wkid": 102100, "latestWkid": 3857}, "features": features}
+    doc.update(extra)
+    return json.dumps(doc).encode()
+
+
+PORTS = feature_set([
+    {"attributes": {"PORTNAME": "Port of New York and New Jersey", "RANK": 3},
+     "geometry": {"rings": [square(-74.05, 40.65)]}},
+    {"attributes": {"PORTNAME": "Anchorage, AK", "RANK": 90},
+     "geometry": {"rings": [square(-149.9, 61.23), square(-149.7, 61.1, 0.01)]}},
+])
+LAYER_META = json.dumps({"name": "Principal_Ports", "geometryType": "esriGeometryPolygon",
+                         "description": "Principal ports ... tonnage summaries ... for CY 2023.",
+                         "editingInfo": {"dataLastEditDate": 1784046070000}}).encode()
+
+
+def responder(by_url):
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __init__(self, data):
+            super().__init__(data)
+            self.headers = {"Content-Length": str(len(data))}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.close()
+
+    def opener(req, timeout=None):
+        url = req.full_url
+        return Resp(by_url["meta"] if url.endswith("?f=json") and "/query" not in url else by_url["features"])
+    return opener
+
+
+class TestPrincipalPorts(unittest.TestCase):
+    """USACE principal ports: EPSG:3857 polygons, measured and converted to WGS 84 (PO, GS-03 #4)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.ref_dir = self.tmp / "data/reference"
+
+    def test_web_mercator_inverse_is_exact_on_known_points(self):
+        edge = 20037508.342789244
+        self.assertEqual(ref.mercator_to_lonlat(0.0, 0.0), (0.0, 0.0))
+        self.assertAlmostEqual(ref.mercator_to_lonlat(edge, 0)[0], 180.0, places=9)
+        self.assertAlmostEqual(ref.mercator_to_lonlat(0, edge)[1], 85.0511287798066, places=9)
+        for lon, lat in ((-74.006, 40.7128), (-157.86, 21.31), (-166.53, 53.89), (-64.51, 17.62)):
+            back = ref.mercator_to_lonlat(*ref.lonlat_to_mercator(lon, lat))
+            self.assertAlmostEqual(back[0], lon, places=9)
+            self.assertAlmostEqual(back[1], lat, places=9)
+        # the service's advertised extent converts to the data.gov declared bbox
+        west, south = ref.mercator_to_lonlat(-18565289.717, 1993523.1208)
+        east, north = ref.mercator_to_lonlat(-7181517.7713, 8737821.7476)
+        declared = ref.LAYERS["principal_ports"]["declared_bbox"]
+        for got, want in zip((west, south, east, north), declared):
+            self.assertAlmostEqual(got, want, places=4)
+
+    def test_polygon_feature_set_is_measured_in_wgs84(self):
+        path = self.tmp / "principal_ports_features.esrijson"
+        path.write_bytes(PORTS)
+        info = ref.inspect_file(path)
+        self.assertEqual(info["format"], "esri_json_polygons")
+        self.assertEqual(info["measured_crs"], "EPSG:3857 (WGS 84 / Pseudo-Mercator)")
+        self.assertEqual((info["rows"], info["rings"], info["vertices"]), (2, 3, 15))
+        west, south, east, north = info["measured_bbox"]
+        self.assertAlmostEqual(west, -149.95, places=6)
+        self.assertAlmostEqual(east, -74.0, places=6)
+        self.assertAlmostEqual(south, 40.6, places=6)
+        self.assertAlmostEqual(north, 61.28, places=6)
+        self.assertLess(info["measured_native_bbox"][0], -1.6e7)  # metres, not degrees
+        self.assertIn("spherical inverse", info["footprint_source"])
+
+    def test_defective_feature_sets_fail_closed(self):
+        ring = square(-74, 40.6)
+        cases = {
+            "truncated": feature_set([{"geometry": {"rings": [ring]}}], exceededTransferLimit=True),
+            "error": json.dumps({"error": {"code": 400, "message": "Invalid query"}, "features": []}).encode(),
+            "points": json.dumps({"geometryType": "esriGeometryPoint", "spatialReference": {"wkid": 3857},
+                                  "features": [{"geometry": {"x": 0, "y": 0}}]}).encode(),
+            "open ring": feature_set([{"geometry": {"rings": [ring[:-1]]}}]),
+            "empty": feature_set([]),
+            "no geometry": feature_set([{"attributes": {}}]),
+            "nan": feature_set([{"geometry": {"rings": [[[float("nan"), 0]] * 4]}}]).replace(b"NaN", b"NaN"),
+            "unknown CRS": json.dumps({"geometryType": "esriGeometryPolygon", "spatialReference": {"wkid": 2263},
+                                       "features": [{"geometry": {"rings": [ring]}}]}).encode(),
+            "html": b"<!DOCTYPE html><html>Service unavailable</html>",
+        }
+        for name, data in cases.items():
+            path = self.tmp / f"{name.replace(' ', '_')}.esrijson"
+            path.write_bytes(data)
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                ref.inspect_file(path)
+
+    def test_fetch_records_measured_version_footprint_and_both_checksums(self):
+        rec = ref.fetch("principal_ports", self.ref_dir, retrieved_at="2026-12-07T00:00:00Z",
+                        opener=responder({"meta": LAYER_META, "features": PORTS}))
+        self.assertEqual(rec["status"], "acquired")
+        self.assertEqual(rec["file"], "principal_ports_features.esrijson")
+        self.assertEqual(rec["version"], "CY 2023; service data last edited 2026-07-14T16:21:10Z")
+        self.assertEqual(rec["version_source"], "measured:service_layer_metadata")
+        self.assertRegex(rec["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(rec["metadata_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(rec["rows"], 2)
+        self.assertTrue(rec["footprint_source"].startswith("measured:"))
+        self.assertIn("outSR=3857", rec["source"])
+        report = ref.build_report([rec], generated_at="t")["layers"]
+        self.assertEqual(report["principal_ports"]["status"], "acquired")
+        self.assertEqual(report["wpi"]["status"], "not_acquired", "WPI stays not_acquired")
+
+    def test_truncated_download_is_never_published(self):
+        bad = feature_set([{"geometry": {"rings": [square(-74, 40.6)]}}], exceededTransferLimit=True)
+        with self.assertRaisesRegex(ValueError, "exceededTransferLimit"):
+            ref.fetch("principal_ports", self.ref_dir, retrieved_at="t",
+                      opener=responder({"meta": LAYER_META, "features": bad}))
+        folder = self.ref_dir / "principal_ports"
+        self.assertFalse((folder / "principal_ports_features.esrijson").exists())
+        self.assertFalse([p for p in folder.iterdir() if ".part" in p.name or ".staged" in p.name])
+
+    def test_footprint_coverage_and_limits_never_mean_far_from_port(self):
+        path = self.tmp / "principal_ports_features.esrijson"
+        path.write_bytes(PORTS)
+        record = {"status": "acquired", "footprint": ref.inspect_file(path)["measured_bbox"]}
+        self.assertEqual(ref.coverage_status(record, 40.65, -74.05), "in_footprint")
+        self.assertEqual(ref.coverage_status(record, 51.5, -0.1), "unknown")  # London: outside, unknown
+        text = " ".join(ref.LAYERS["principal_ports"]["limitations"]).lower()
+        self.assertIn("unknown", text)
+        self.assertIn("never 'far from port'", text)
+        self.assertIn("150", text)
 
 
 class TestRegisterAndReport(unittest.TestCase):

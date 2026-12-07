@@ -101,6 +101,39 @@ LAYERS = {
             "Coastline only: no harbour, river or estuary detail.",
         ],
     },
+    "principal_ports": {
+        "title": "Principal Ports (NTAD), USACE port-limit polygons",
+        "publisher": "U.S. Army Corps of Engineers (USACE) Navigation Data Center; distributed by "
+                     "USDOT Bureau of Transportation Statistics (BTS), National Transportation Atlas Database",
+        "use": "port context for GS-07 (PO-approved substitute while the NGA World Port Index is "
+               "unavailable; recorded on GS-03 issue #4, 2026-11-30)",
+        "source_page": "https://doi.org/10.21949/1528014",
+        "download_mode": "fetch",
+        "download_url": "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=true"
+                        "&outSR=3857&orderByFields=OBJECTID&f=json",
+        "download_name": "principal_ports_features.esrijson",
+        "metadata_url": "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0?f=json",
+        "metadata_name": "principal_ports_layer.json",
+        "manual_steps": None,
+        "license": "US Government work, not protected by US copyright (17 U.S.C. 101/105); NTAD "
+                   "states unrestricted public use. Service copyright text: U.S. Army Corps of Engineers",
+        "license_url": "https://catalog.data.gov/dataset/principal-ports5",
+        "attribution": "U.S. Army Corps of Engineers (USACE) Navigation Data Center and U.S. Department "
+                       "of Transportation, Bureau of Transportation Statistics (distributor), National "
+                       "Transportation Atlas Database: Principal Ports, https://doi.org/10.21949/1528014.",
+        "declared_version": "CY 2023 tonnage (per service description)",
+        "declared_crs": "EPSG:3857 (WGS 84 / Pseudo-Mercator; service wkid 102100)",
+        "declared_bbox": [-166.774838883283, 17.6234713274883, -64.5126717687684, 61.4840445473463],
+        "limitations": [
+            "The 150 principal US ports by CY 2023 total tonnage only; other ports, terminals, "
+            "harbours and marinas are absent, so missing port context is unknown, never 'far from port'.",
+            "Polygons are USACE port limits (political/statistical boundaries), not berths or water "
+            "areas; a position inside a polygon is 'within listed port limits', nothing more.",
+            "US ports only; the list changes year to year with tonnage.",
+            "Stored in Web Mercator (EPSG:3857); converted to WGS 84 longitude/latitude with the "
+            "exact spherical inverse before any comparison with AIS positions.",
+        ],
+    },
     "eez": {
         "title": "Marine Regions World EEZ v12",
         "publisher": "Flanders Marine Institute (VLIZ), Marine Regions",
@@ -193,7 +226,97 @@ def lon_extent(intervals) -> tuple[float, float]:
     return west, east
 
 
-EPSG_NAMES = {4326: "EPSG:4326 (WGS 84)", 4269: "EPSG:4269 (NAD83)"}
+EPSG_NAMES = {4326: "EPSG:4326 (WGS 84)", 4269: "EPSG:4269 (NAD83)",
+              3857: "EPSG:3857 (WGS 84 / Pseudo-Mercator)", 102100: "EPSG:3857 (WGS 84 / Pseudo-Mercator)"}
+WEB_MERCATOR_R = 6378137.0  # EPSG:3857 sphere radius (metres)
+
+
+def mercator_to_lonlat(x: float, y: float) -> tuple[float, float]:
+    """Exact spherical inverse of EPSG:3857 (the projection is defined on this sphere)."""
+    lon = math.degrees(x / WEB_MERCATOR_R)
+    lat = math.degrees(2 * math.atan(math.exp(y / WEB_MERCATOR_R)) - math.pi / 2)
+    return lon, lat
+
+
+def lonlat_to_mercator(lon: float, lat: float) -> tuple[float, float]:
+    return (WEB_MERCATOR_R * math.radians(lon),
+            WEB_MERCATOR_R * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+
+
+def _esri_json_polygons(data: bytes) -> dict:
+    """Validate an ArcGIS FeatureSet of polygons and measure it; any defect fails closed."""
+    try:
+        doc = json.loads(data)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError("not an ArcGIS JSON FeatureSet") from exc
+    if not isinstance(doc, dict) or "features" not in doc:
+        raise ValueError("not an ArcGIS JSON FeatureSet (no 'features'); an error page?")
+    if "error" in doc:
+        raise ValueError(f"ArcGIS service error: {str(doc['error'])[:200]}")
+    if doc.get("exceededTransferLimit"):
+        raise ValueError("service truncated the feature set (exceededTransferLimit); incomplete layer")
+    if doc.get("geometryType") != "esriGeometryPolygon":
+        raise ValueError(f"expected polygons, got {doc.get('geometryType')!r}")
+    sr = doc.get("spatialReference") or {}
+    wkid = sr.get("latestWkid") or sr.get("wkid")
+    if wkid not in (3857, 102100, 4326):
+        raise ValueError(f"unsupported spatial reference {sr!r}")
+    mercator = wkid in (3857, 102100)
+    features, rings, vertices = doc["features"], 0, 0
+    native = [math.inf, math.inf, -math.inf, -math.inf]
+    lon_spans, lats = [], []
+    for i, feature in enumerate(features):
+        geometry = (feature or {}).get("geometry") or {}
+        feature_rings = geometry.get("rings")
+        if not feature_rings:
+            raise ValueError(f"feature {i} has no polygon rings")
+        xs, ys = [], []
+        for ring in feature_rings:
+            if len(ring) < 4 or ring[0][:2] != ring[-1][:2]:
+                raise ValueError(f"feature {i}: polygon ring is not closed or has < 4 points")
+            for point in ring:
+                x, y = float(point[0]), float(point[1])
+                if not (math.isfinite(x) and math.isfinite(y)):
+                    raise ValueError(f"feature {i}: non-finite coordinate")
+                xs.append(x)
+                ys.append(y)
+            rings += 1
+            vertices += len(ring)
+        native = [min(native[0], min(xs)), min(native[1], min(ys)), max(native[2], max(xs)), max(native[3], max(ys))]
+        if mercator:
+            (w, s_), (e, n) = mercator_to_lonlat(min(xs), min(ys)), mercator_to_lonlat(max(xs), max(ys))
+        else:
+            w, s_, e, n = min(xs), min(ys), max(xs), max(ys)
+        if not (-180 <= w <= e <= 180 and -90 <= s_ <= n <= 90):
+            raise ValueError(f"feature {i}: coordinates outside the valid lon/lat range")
+        lon_spans.append((w, e))
+        lats += [s_, n]
+    if not features:
+        raise ValueError("feature set is empty")
+    west, east = lon_extent(lon_spans)
+    return {"format": "esri_json_polygons", "rows": len(features), "rows_without_coordinates": 0,
+            "rings": rings, "vertices": vertices,
+            "measured_crs": EPSG_NAMES[wkid],
+            "measured_native_bbox": [round(v, 4) for v in native] if mercator else None,
+            "measured_bbox": [round(v, 6) for v in (west, min(lats), east, max(lats))],
+            "footprint_source": "measured:esri_polygons" + (" (EPSG:3857 -> WGS 84, spherical inverse)"
+                                                           if mercator else "")}
+
+
+def _layer_metadata_version(path: pathlib.Path) -> str | None:
+    """Version from the service's own layer metadata: data year in the description + last edit."""
+    try:
+        meta = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    year = re.search(r"\bCY\s?(\d{4})\b", str(meta.get("description", "")))
+    edited = (meta.get("editingInfo") or {}).get("dataLastEditDate")
+    parts = []
+    if year:
+        parts.append(f"CY {year.group(1)}")
+    if isinstance(edited, (int, float)):
+        parts.append("service data last edited " + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(edited / 1000)))
+    return "; ".join(parts) or None
 
 
 def _gpkg_extent(data: bytes) -> dict:
@@ -277,6 +400,9 @@ def inspect_file(path: pathlib.Path) -> dict:
             else:
                 info["format"] = "unrecognised_zip"
         return info
+    if path.suffix.lower() in (".esrijson", ".json"):
+        info.update(_esri_json_polygons(path.read_bytes()))
+        return info
     if path.suffix.lower() == ".csv":
         info["format"] = "csv"
         with open(path, encoding="utf-8-sig", newline="") as fh:
@@ -314,17 +440,25 @@ def _record(name: str, stored: pathlib.Path, *, retrieved_at: str, method: str, 
     footprint, fp_source = info["measured_bbox"], info["footprint_source"]
     if footprint is None and spec["declared_bbox"]:
         footprint, fp_source = spec["declared_bbox"], "declared:publisher_metadata"
+    meta = stored.parent / spec["metadata_name"] if spec.get("metadata_name") else None
+    meta_version = _layer_metadata_version(meta) if meta and meta.exists() else None
+    if meta_version:
+        info["measured_version"] = meta_version
     return {
         "layer": name, "status": "acquired", "retrieved_at": retrieved_at, "method": method,
         "source": source, "file": stored.name, "bytes": stored.stat().st_size,
         "sha256": sha256_file(stored), "format": info["format"],
         "version": info["measured_version"] or spec["declared_version"],
-        "version_source": "measured:VERSION.txt" if info["measured_version"] else
-                          ("declared" if spec["declared_version"] else None),
+        "version_source": ("measured:service_layer_metadata" if meta_version else
+                           "measured:VERSION.txt" if info["measured_version"] else
+                           ("declared" if spec["declared_version"] else None)),
         "measured_crs": info["measured_crs"], "declared_crs": spec["declared_crs"],
         "footprint": footprint, "footprint_source": fp_source,
         "rows": info.get("rows"), "rows_without_coordinates": info.get("rows_without_coordinates"),
-        "members": info["members"],
+        "members": info["members"], "rings": info.get("rings"), "vertices": info.get("vertices"),
+        "measured_native_bbox": info.get("measured_native_bbox"),
+        "metadata_file": meta.name if meta_version else None,
+        "metadata_sha256": sha256_file(meta) if meta_version else None,
     }
 
 
@@ -360,10 +494,18 @@ def fetch(name: str, ref_dir, *, opener=urllib.request.urlopen, retrieved_at: st
     spec = LAYERS[name]
     if spec["download_mode"] != "fetch":
         raise ValueError(f"{name} is a manual download: {spec['manual_steps']}")
-    url = spec["download_url"]
     dest_dir = pathlib.Path(ref_dir) / name
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest = dest_dir / url.rsplit("/", 1)[-1]
+    if spec.get("metadata_url"):
+        _download(spec["metadata_url"], dest_dir / spec["metadata_name"], opener)
+    url = spec["download_url"]
+    dest = dest_dir / (spec.get("download_name") or url.rsplit("/", 1)[-1])
+    _download(url, dest, opener, check=inspect_file)
+    return _record(name, dest, retrieved_at=retrieved_at or _now(), method="fetch", source=url)
+
+
+def _download(url: str, dest: pathlib.Path, opener, check=None) -> None:
+    """Atomic, size-guarded download; never replaces an existing file; optional content check."""
     if not dest.exists():
         part = dest.with_name(dest.name + ".part")
         try:
@@ -386,10 +528,16 @@ def fetch(name: str, ref_dir, *, opener=urllib.request.urlopen, retrieved_at: st
                 raise OSError(f"size mismatch: got {got}, server said {expected}")
             if got == 0:
                 raise OSError("empty download")
+            if check:
+                staged = part.with_name(part.name[:-len(".part")] + ".staged" + dest.suffix)
+                os.link(part, staged)
+                try:
+                    check(staged)  # reject error pages / truncated sets before publishing
+                finally:
+                    staged.unlink(missing_ok=True)
             os.link(part, dest)
         finally:
             part.unlink(missing_ok=True)
-    return _record(name, dest, retrieved_at=retrieved_at or _now(), method="fetch", source=url)
 
 
 def build_report(manifest_rows: list[dict], *, generated_at: str | None = None) -> dict:
@@ -405,7 +553,8 @@ def build_report(manifest_rows: list[dict], *, generated_at: str | None = None) 
                                      "license_url", "attribution", "limitations", "download_mode")}
         measured_keys = ("retrieved_at", "method", "source", "file", "bytes", "sha256", "format", "version",
                          "version_source", "measured_crs", "footprint", "footprint_source",
-                         "rows", "rows_without_coordinates")
+                         "rows", "rows_without_coordinates", "rings", "vertices", "measured_native_bbox",
+                         "metadata_file", "metadata_sha256")
         if row:
             base.update(status="acquired", declared_crs=spec["declared_crs"],
                         **{k: row.get(k) for k in measured_keys})
