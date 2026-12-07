@@ -173,7 +173,8 @@ Line framing: Hadoop's TextInputFormat and Spark's text reader split on every ne
 CSV reader accepts a quoted field containing a newline. The oracle therefore reads logical CSV
 records with the GS-05 reader (it does not share the line-split assumption), and both run scripts
 refuse a day in which any record spans several lines (`require_line_framed`, on the cluster before
-anything is uploaded). Grid TSVs are read strictly: a duplicate, malformed or non-positive row fails.
+anything is uploaded). The local runner (`coverage_grid_local.run`) enforces the same precondition
+itself, so no entry point depends on a caller's pre-flight (PR #32 follow-up). Grid TSVs are read strictly: a duplicate, malformed or non-positive row fails.
 
 | Implementation | How | Files |
 |---|---|---|

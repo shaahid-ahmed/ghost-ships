@@ -18,6 +18,8 @@ import sys
 import tempfile
 import zlib
 
+from ghost_ships.detectors import coverage_grid as g
+
 JOBS = pathlib.Path(__file__).resolve().parents[3] / "jobs" / "coverage_grid"
 
 
@@ -123,17 +125,25 @@ def _empty(tmp, name):
 
 
 def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=True, workdir=None,
-        key_fields=(JOB1_KEY_FIELDS, JOB2_KEY_FIELDS)):
+        key_fields=(JOB1_KEY_FIELDS, JOB2_KEY_FIELDS), require_framing=True):
     """source_files: NOAA daily files named ais-YYYY-MM-DD.csv or .csv.zst.
 
-    Returns ({(cell_lat, cell_lon, bin): vessels}, counters).
+    Precondition, enforced here: every CSV record is on one physical line. Hadoop's line reader
+    (and this runner, like it) would split a quoted multi-line record into broken lines, so a
+    day with any such record raises ValueError before a map task runs. require_framing=False is
+    only for tests that demonstrate the failure the guard prevents.
+
+    Returns ({(cell_lat, cell_lon, bin): vessels}, counters); counters include line_framing.
     """
     with tempfile.TemporaryDirectory(dir=workdir) as d:
         tmp = pathlib.Path(d)
         margs = ["--cell-deg", str(cell_deg), "--bin-minutes", str(bin_minutes)]
-        inputs = []
+        inputs, framing = [], {}
         for src in map(pathlib.Path, source_files):
             plain = _plain(src, tmp)
+            if require_framing:
+                with open(plain, encoding="utf-8", errors="strict", newline="") as fh:
+                    framing[plain.name] = g.require_line_framed(fh, plain.name)
             env = {"mapreduce_map_input_file": f"hdfs://local/raw/{plain.name}"}
             inputs += [(p, env) for p in _split(plain, tmp, splits)]
         job1, c1 = _job(tmp, "dedup", inputs, "dedup_mapper.py", margs, "dedup_reducer.py",
@@ -149,4 +159,4 @@ def run(source_files, cell_deg, bin_minutes, *, splits=3, reducers=2, combine=Tr
                     if key in grid:
                         raise RuntimeError(f"cell/bin {key} emitted by two reducers")
                     grid[key] = int(n)
-    return grid, {**c1, **{f"job2_{k}": v for k, v in c2.items()}}
+    return grid, {**c1, **{f"job2_{k}": v for k, v in c2.items()}, "line_framing": framing}

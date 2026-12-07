@@ -158,7 +158,7 @@ class TestLineFraming(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / f"ais-{DAY}.csv"
             path.write_text(MULTILINE_TEXT)
-            mapreduce, counters = mr.run([path], CELL, BIN, splits=1, reducers=1)
+            mapreduce, counters = mr.run([path], CELL, BIN, splits=1, reducers=1, require_framing=False)
         self.assertNotEqual(mapreduce, grid, "line-based jobs lose the record, so parity would fail")
         self.assertGreaterEqual(counters.get("wrong_field_count", 0) + counters.get("csv_error", 0), 1)
 
@@ -171,6 +171,22 @@ class TestLineFraming(unittest.TestCase):
         ok = g.require_line_framed(io.StringIO("\n".join(FIXTURE) + "\n"))
         self.assertEqual(ok["multiline_records"], 0)
         self.assertEqual(ok["records"], len(FIXTURE))
+
+    def test_local_runner_refuses_a_multiline_day_by_itself(self):
+        """PR #32 follow-up: the library entry point must not rely on a script's pre-flight."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"ais-{DAY}.csv"
+            path.write_text(MULTILINE_TEXT)
+            with self.assertRaisesRegex(ValueError, "span several lines"):
+                mr.run([path], CELL, BIN)
+            zst = Path(tmp) / f"ais-{DAY}.csv.zst"
+            subprocess.run(["zstd", "-q", str(path), "-o", str(zst)], check=True)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "span several lines"):
+                mr.run([zst], CELL, BIN)
+            good = write(tmp, FIXTURE)
+            _, counters = mr.run([good], CELL, BIN)
+        self.assertEqual(counters["line_framing"][good.name]["multiline_records"], 0)
 
     def test_last_line_without_newline_is_still_counted(self):
         import io
