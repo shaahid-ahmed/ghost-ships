@@ -151,6 +151,27 @@ def _covered(bins, bin_s, window_start, window_end, days) -> bool:
 
 def _classify(mmsi, prev, nxt, p, index, window_start, window_end, days):
     bin_s = int(p["coverage_bin_minutes"] * 60)
+    radius = p["coverage_radius_km"] * 1000
+    per_week = WEEK_S // bin_s
+
+    def peer_counts(k: int) -> list[int]:
+        bins = [x - k * per_week for x in _gap_bins(prev[0], nxt[0], bin_s)]
+        lo, hi = prev[0] - k * WEEK_S, nxt[0] - k * WEEK_S
+        return [index.distinct_peers(x, (prev[1], nxt[1]), radius, mmsi, lo, hi) for x in bins]
+
+    return decide_coverage(prev, nxt, p, peer_counts, window_start, window_end, days)
+
+
+def decide_coverage(prev, nxt, p, peer_counts, window_start, window_end, days):
+    """Classify one closed gap from its endpoints and per-bin distinct-peer counts.
+
+    `peer_counts(k)` returns, for the silence shifted k weeks back (k = 0 is the silence
+    itself), the distinct-peer count per coverage bin in bin order (minimum over both
+    endpoints, peers strictly inside the shifted silence). It is only called for gaps that
+    need coverage evidence. The single-node oracle and the Spark job both call this function,
+    so thresholds, rounding and state precedence are shared code, not two implementations.
+    """
+    bin_s = int(p["coverage_bin_minutes"] * 60)
     t_start, t_end = prev[0], nxt[0]
     reasons = []
     duration = t_end - t_start
@@ -175,19 +196,20 @@ def _classify(mmsi, prev, nxt, p, index, window_start, window_end, days):
                 "supported_fraction": None, "observed_mean_peers": None, "baseline_mean_peers": None,
                 "baseline_windows": 0, "observed_to_baseline": None}
     if a is not None and b is not None and "long_gap" not in reasons:
-        centers = (a, b)
-        radius = p["coverage_radius_km"] * 1000
         bins = _gap_bins(t_start, t_end, bin_s)
-        counts = [index.distinct_peers(x, centers, radius, mmsi, t_start, t_end) for x in bins]
+        counts = list(peer_counts(0))
+        if len(counts) != len(bins):
+            raise ValueError("peer counts do not cover every bin of the silence")
         supported = sum(c >= p["coverage_min_distinct_peers"] for c in counts)
         weekly = []
         per_week = WEEK_S // bin_s
         for k in range(1, int(p["coverage_baseline_days"]) // 7 + 1):
             shifted = [x - k * per_week for x in bins]
             if _covered(shifted, bin_s, window_start, window_end, days):
-                lo, hi = t_start - k * WEEK_S, t_end - k * WEEK_S
-                weekly.append(sum(index.distinct_peers(x, centers, radius, mmsi, lo, hi) for x in shifted)
-                              / len(shifted))
+                week = list(peer_counts(k))
+                if len(week) != len(shifted):
+                    raise ValueError("baseline peer counts do not cover every shifted bin")
+                weekly.append(sum(week) / len(shifted))
         observed = sum(counts) / len(counts)
         evidence.update(peer_counts=counts, supported_bins=supported,
                         supported_fraction=round(supported / len(counts), 4),
@@ -242,14 +264,25 @@ def _finish(gaps, open_points, p, index, window_start, window_end, days, snapsho
     for mmsi, prev, nxt in gaps:
         coverage, evidence = _classify(mmsi, prev, nxt, p, index, window_start, window_end, days)
         events.append(_event(mmsi, prev, nxt, p, chash, snapshot, "final", coverage, evidence))
-    min_s = p["dark_gap_min_minutes"] * 60
     for mmsi, last in open_points.items():
-        if window_end - last[0] > min_s:  # silent until the data window ends: outcome unknown
-            events.append(_event(mmsi, last, None, p, chash, snapshot, "censored", "unknown",
-                                 {"reasons": ["right_censored"], "silent_minutes_at_window_end":
-                                  (window_end - last[0]) / 60}))
-    events.sort(key=lambda e: (e["participants"], e["window_start"], e["status"]))
+        event = censored_event(mmsi, last, p, chash, snapshot, window_end)
+        if event is not None:
+            events.append(event)
+    events.sort(key=event_sort_key)
     return events
+
+
+def censored_event(mmsi, last, p, chash, snapshot, window_end):
+    """Silent from its last heard point until the data window ends: outcome unknown, or None."""
+    if window_end - last[0] <= p["dark_gap_min_minutes"] * 60:
+        return None
+    return _event(mmsi, last, None, p, chash, snapshot, "censored", "unknown",
+                  {"reasons": ["right_censored"], "silent_minutes_at_window_end":
+                   (window_end - last[0]) / 60})
+
+
+def event_sort_key(e):
+    return (e["participants"], e["window_start"], e["status"])
 
 
 def detect(receipts, cfg, *, window_start: int, window_end: int, available_days,

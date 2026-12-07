@@ -5,9 +5,10 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PRs #19, #20, #21, #25, #26 and #27 have merged
-through review/CI; this GS-05 row-adapter change remains on its feature branch
-until reviewed and merged.
+main_branch_protection.json. PR #28 merged the bounded GS-05 row adapter and
+GS-13 probe; PRs #29, #31, #32 and #33 added GS-07/Q1/U1 reference work. This new
+GS-05 bounded receipt/conflict projection remains on a feature branch until
+reviewed and merged.
 
 ## README-per-PR policy
 
@@ -85,21 +86,32 @@ Acquired 2026-11-23 (3 of 4), measured from the files themselves:
 BLOCKED: NGA World Port Index. msi.nga.mil returns HTTP 503 "under maintenance"; its direct
 `apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv both return HTML
 error pages, which the register step now rejects before copying. WPI stays `not_acquired`, so port
-context is `unknown` everywhere until it is acquired. Next: retry NGA; if still down when GS-07
-needs it, propose USACE Principal Ports (public domain, fewer ports) as a documented substitute.
-GS-03 stays in progress until a port layer is acquired.
+context is `unknown` everywhere until a verified substitute is registered. The PO approved
+USACE/BTS Principal Ports as a **bounded polygon** substitute on issue #4, but T1 has not yet
+registered its actual features/CRS/terms or merged the required PR. GS-03 stays in progress
+until that gate is met.
 
 ## GS-05 — in progress, prerequisite GS-03 not yet complete
 
-A pure-Python row adapter now preserves raw values, source-row identity and `heard_at`
+A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
 for quarantine, and unrecoverable CSV syntax still fails the day closed. The PO-approved
 [GS-07 handoff](silver_positions_contract.md) fixes valid-only position fields and
-T2-owned H3 derivation; a tested in-memory `position_view` exists, but neither
-silver table is persisted. Fourteen focused tests pass, and a checked actual-source
-prefix of 1,000 rows produced 1,000 distinct physical keys and receipts.
-See [partial contract](gs05_evidence_contract.md) for exact scope.
-This is **not** a Parquet lake, full-day run, permanent quarantine sink or capacity approval.
+T2-owned H3 derivation. A bounded in-memory `project_evidence` now exhausts its
+input before returning, re-derives supplied rows from their raw fields, conserves
+raw/bronze/quarantine/receipt/position counts,
+retains bad-coordinate receipts, and computes exact raw-tuple multiplicity and
+same-time positioned conflict flags without dropping any physical source key.
+The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins fields,
+nullability and the conflict handoff for GS-06. The earlier actual-source
+1,000-row prefix check predates this projection. Eight synthetic compressed
+fixture tests cover input-set verification, including adversarial path, ETag
+and during-validation manifest-append cases; the full local suite ran 362
+tests (10 Spark skips). `verify_input_set` derives an
+input-set identifier from the latest GS-02 manifest and revalidated full
+compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
+See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
+a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
 GS-03 port layer remains missing, so the GS-05 dependency label remains; the independent
 row-contract work can proceed. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
@@ -122,8 +134,27 @@ Review fixes (peers only inside the silence, both endpoints, same-second conflic
 timestamp rules) lowered peer counts in 85 gaps without changing any classification here.
 Details and caveats in q1_coverage_gaps.md; aggregate record in q1_pilot_summary.json.
 
-Open: Spark job on the GS-05 lake with parity against this oracle, more days/regions, injected-omission
-controls on real traffic, MapReduce coverage demo. Team decision needed: the baseline needs four
+PySpark partitioned detector (`coverage_gaps_spark`) added: MMSI-partitioned windows for gaps,
+bin x latitude-band join for distinct peers, decisions through the oracle's shared
+`decide_coverage`. 7 parity tests (complete event equality on all fixture scenarios, random
+multi-vessel data, partition counts, UDF vs built-in distance) pass locally with Spark 3.5.3;
+hash-locked `requirements-dev.lock` and a `spark-parity` CI job added. Real-pilot parity on the
+2024-02-05 NY Bight run: all 2,640 events identical between oracle and Spark (0 missing, 0 extra,
+0 field differences; 30.6 s Spark detection, local mode); record in q1_spark_parity.json.
+
+Coverage grid in Hadoop MapReduce (two Hadoop Streaming jobs: dedup (cell, bin, MMSI), then
+count, with combiners and counters) and in Spark (`countDistinct`), sharing the GS-05 adapter's
+row rules; new `coverage_grid_cell_deg: 0.1` in config and thresholds.md. Tests run the real
+scripts under Hadoop's contract (splits, combiners, several reducers, byte-sorted shuffle, shipped
+ZIP layout) and require MapReduce = Spark = oracle exactly; deliberate bugs are caught. Real day
+2024-02-05: all 7,822,962 rows give the same 217,707 cell-bins in all three (0 differences; record in
+coverage_grid_parity.json). Run on NYU Dataproc YARN (applications _14150/_14154): the cluster grid
+is identical cell for cell. PR #32 review fixes: exact decimal cell edges, a line-framing check
+(GS-05 multi-line CSV records would be split by Hadoop/Spark line readers), strict grid TSV reading. A first YARN run was wrong (combiner output re-split by Hadoop's default
+reduce key setting) and was caught by the parity check; kept in coverage_grid_yarn_runs.json.
+
+Open: Spark job on the GS-05 lake and on YARN, more days/regions, injected-omission
+controls on real traffic. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
 ## GS-13 — in progress, not approved
@@ -145,10 +176,168 @@ at this new probe (shared, time-dependent). True bronze/silver/gold retained siz
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
 Full-year execution is **not approved**; no annual download was started.
 
+## GS-07 — in progress (T2), synthetic fixtures only
+
+A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
+- `fix_from_position` maps a GS-05 `silver/positions` row
+  (`docs/silver_positions_contract.md`). It requires all 15 contract columns and fails
+  closed on anything outside the contract:
+  - an MMSI that is not a nine-digit string;
+  - `source_row_key`, `source_snapshot` or `source_sha256` that is not 64 lowercase hex;
+  - an empty `schema_version`;
+  - a `date` partition that differs from the UTC date of `event_time_utc`;
+  - a `source_date` that is not a real calendar day (e.g. `2024-99-99`, `2023-02-29`), or a
+    `source_file` that is not exactly `ais-<source_date>.csv.zst`;
+  - a malformed `qc_flags` or `duplicate_multiplicity`;
+  - a non-canonical UTC time, an invalid position, or an implicit conflict flag.
+  The snapshot is kept on each fix. `source_date` is deliberately not compared with
+  `event_time_utc`: a source-day/timestamp mismatch is evidence to preserve, not a
+  contract violation.
+- Slow-fix screening with a reason recorded for every audited row. A known SOG above the
+  limit is audited; a missing SOG is kept.
+- Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
+  queries the exact bounding box of its spherical cap, so poles and the antimeridian are
+  covered, and `ceil(tolerance / bin)` time bins on each side. The contract allows this
+  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used.
+- An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
+  both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
+  `unknown`, with its reasons recorded.
+- Contact stitching with explicit report-time bounds, so the time tolerance never counts as
+  observed duration. A contact pairs two reports at `lo <= hi`.
+  - The gap before a new contact is `new.hi - max(lo so far)`, an upper bound on either
+    vessel's unobserved time. It splits when that exceeds `encounter_max_contact_gap_minutes`.
+  - The supported span is `max lo - min hi`, a lower bound on co-observation. A segment is a
+    `candidate` only when that span is at least `encounter_min_hours`.
+  - Unknown contacts are stitched on a separate track into `unknown` segments and can never
+    extend, bridge or promote a confident segment.
+- Window carry state: every fix within the time tolerance of the window end is carried,
+  including fixes from earlier windows, so windows may be shorter than the tolerance. Each
+  pair's last segment that could still be extended stays `open` (right-censored), on both tracks.
+- Bucket-size, comparison and pair-count profiles. Crowded buckets are never capped.
+
+PR #29 review fixes (all three blockers):
+1. Temporal support. The reviewer's A@0/B@60 vs A@360/B@420 counterexample now splits.
+   Asynchronous fixtures check the exact 5-minute (300 s merges, 301 s splits) and 2-hour
+   (7170 s supported is not promoted, 7200 s is) boundaries.
+2. Multi-window parity. The reviewer's 700 s tolerance with empty 300 s windows case now
+   finds its contact. Randomised windowed runs equal single-pass output for widths 45–600 s,
+   with tolerances of 60 and 700 s.
+3. Contract validation, as listed above.
+4. Second review: `source_date` must be a real day and equal the day in `source_file`
+   (the reviewer's `2024-01-03` vs `ais-2024-01-02.csv.zst` and `2024-99-99` cases are
+   rejected). A source day that differs from the event day is still accepted.
+
+`tests/test_close_pairs.py` has 61 tests on synthetic fixtures:
+- The covering matches an independent brute-force oracle exactly across the equator, mid and
+  high latitudes, within 0.01 degrees of both poles, the antimeridian, band and cell edges,
+  time-bin edges and mixed evidence.
+- Inclusive threshold tests.
+- Contact-break and no-bridging fixtures.
+- Cross-midnight and short-window parity.
+- A 200-vessel single bucket returns all 19,900 pairs.
+- An end-to-end path from `adapt_row` → `position_view` → contacts.
+
+Each of 28 deliberate mutations made the suite fail. Twelve target the review fixes:
+- tolerance counted as gap
+- span taken from the evidence extent
+- report anchors swapped
+- carrying only this window's fixes
+- reach too short
+- MMSI pattern relaxed
+- provenance hex checks removed
+- snapshot not required
+- date unchecked
+- multiplicity unchecked
+- source day not parsed as a calendar date
+- source_file/source_date agreement unchecked
+
+The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
+
+Still open:
+- No real AIS data has been run. The persisted GS-05 `silver/positions` and its
+  global Spark conflict/duplicate grouping do not exist yet; only a bounded
+  in-memory projection is tested.
+- No Spark implementation and no cluster run.
+- No bucket profile of real dense traffic.
+- No stable event IDs (GS-05 contract).
+- `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
+  which raises the contact count but not the supported span.
+- Port context is `unknown` on every segment (GS-03: WPI blocked).
+- The bounded gap is deliberately strict. With asynchronous reports it can split pairs whose
+  per-vessel gaps are just under the limit.
+- No sensitivity sweep.
+
+Nothing here measures detector accuracy, and a candidate segment is proximity only.
+
 ## GS-12 — still in progress
 
-U0 synthetic-fixture review page exists. No real gold snapshot or U1 map exists. Pilot
-source downloads must not be relabelled as detector findings to make U1 appear complete.
+U0 synthetic-fixture review page exists. U1 (pilot map) merged via PR #33 and
+is backed by a genuinely produced detector run, not hand-written records:
+
+- `ghost_ships.ui.snapshot` / `scripts/build_ui_snapshot.py` read one finished GS-06 run
+  (`events.jsonl` + `summary.json`). They fail closed unless the event count, source snapshot,
+  detector version and config hash agree, `q1_pilot.summarize` reproduces the run's `in_study`
+  block, and every event is shaped exactly as the gap detector emits it (PR #33 re-review): its
+  id recomputes from the run's detector, version, config hash, source snapshot, MMSI and gap
+  start; its `evidence_refs` are exactly the detector's `heard_at:<mmsi>:<epoch>` refs for that
+  window; censored events have no `window_end` and no geometry; any geometry is exactly two
+  finite in-range numeric `[lon, lat]` endpoints; limitations equal the detector's own caveat.
+- Provenance (PR #33 review): internal consistency is not provenance. The label `PILOT_SAMPLE`
+  ("real NOAA AIS") requires every link of the source chain to pass: the raw files on disk hash
+  to the run's per-day `source_sha256`; the latest ingest-manifest row for each day is
+  `complete`, from the NOAA source URL, with that hash; the hashes cover exactly the run's days
+  and recompute its `source_snapshot`; and the run matches the expected pilot summary, which
+  must be the committed trust anchor `docs/q1_pilot_summary.json` itself, with exactly the
+  reviewed content digest pinned in `snapshot.PILOT_ANCHOR` (check `trusted_summary`); and the
+  run's whole `events.jsonl` must have the pinned digest of the pilot's events (check
+  `pinned_events`), so no event field — end time, endpoint, anything — can be edited under the
+  real-data label. A caller-supplied `--expected-summary` (even an identical copy) or a locally
+  edited anchor file yields `UNVERIFIED_RUN`. The digests live in reviewed code: this guards
+  against changed data files, not changed code. Otherwise the snapshot is `UNVERIFIED_RUN` with the failing
+  checks listed, and the page keeps a red banner. This is a local hash chain, not proof that
+  the remote publisher is authentic. Every event gets the summary's disposition. Only evaluation-day events
+  load; baseline-day events are counted in the manifest, not loaded.
+- The manifest binds `events.jsonl` and `summary.json` by SHA-256 and states the display cap
+  (`ui_max_events`, 500), truncation and the marker count. The snapshot is git-ignored
+  (`dashboard/data/`) because it holds MMSIs.
+- `dashboard/u1_pilot_map.html`: dependency-free SVG map with the Natural Earth 1:10m coastline
+  clipped to the view (attributed; display only), the study core box, endpoint-only markers
+  (no line through a gap), a gap-start time brush, detector/coverage/status/disposition filters
+  and row↔map linking (explicit `aria-selected`/`aria-pressed` true/false). Every evidence
+  panel shows a fixed "Candidate for human review only" disclaimer that no data can change. It
+  escapes every snapshot value it inserts as HTML (coordinates included), so a hand-edited
+  snapshot renders as text, not markup. It counts drawn markers against the manifest and turns the banner red on a mismatch. Without a
+  snapshot it shows "NO SNAPSHOT LOADED" and no data. `make ui` binds to `127.0.0.1`.
+
+Measured on 2026-12-04, rebuilt 2026-12-06 (verified source chain: all seven provenance checks
+pass, and all 2,640 run events pass the per-event checks; an identical copy of the committed
+summary at another path is labelled `UNVERIFIED_RUN`). A second `scripts/q1_pilot_run.py` replay
+on 2026-12-06 produced a byte-identical `events.jsonl` (SHA-256 `2e426f8d…`), which is what makes
+pinning its digest sound; that replay also builds as `PILOT_SAMPLE`, and moving one real endpoint
+by 0.001° makes it `UNVERIFIED_RUN`. The five source days re-downloaded with SHA-256 matching
+`docs/q1_pilot_summary.json`. A fresh `scripts/q1_pilot_run.py` reproduced the committed summary
+exactly (source snapshot, 2,640 events, in-study block). The snapshot holds 217 evaluation-day
+events: 94 in study, 25 with an endpoint outside the core, 98 censored. 119 markers; the 2,127
+baseline-day and 296 other-day censored events are counted, not loaded. Headless Chrome
+rendered "markers drawn: 119 = manifest 119".
+
+Tests: 63 (`tests/test_ui_snapshot.py`, `tests/test_ui_u1.py`), synthetic runs only. Four
+headless-Chrome tests (skipped when no Chrome/Chromium is installed) check row↔marker selection
+by click, Enter and Space, the selected-row styling, the disclaimer, and the red/normal banner
+for unverified/verified snapshots, and that injected markup in a hand-edited snapshot renders
+as text. Each of 14 builder mutations, 14 mutations of the first review fixes, 14 of the
+second-round fixes and 6 of the digest pinning made the suite fail (two further mutants were equivalent: a redundant
+`isfinite` was removed; escaping inside the "counts match" branch cannot change output).
+
+Still open for U1:
+- One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
+- Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
+- The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
+- The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
+- The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector
+  version or config) builds as `UNVERIFIED_RUN` until its digests are reviewed into
+  `PILOT_ANCHOR` together with its committed summary.
+- Completion of GS-12 is the product owner's call.
 
 ## GS-04 — in progress (T3)
 
@@ -178,6 +367,6 @@ carried to GS-05 as flags-only. GS-04 in progress; see its section above.
 
 ## Next implementation order
 
-1. GS-05 typed evidence-preserving bronze and `heard_at` branch; measure Parquet size (includes explicit sentinel row-quarantine vs fail-closed design).
-2. Build U1 from genuinely produced pilot outputs, not hand-written candidate records.
-3. Only after prerequisite evidence, implement detector families and cluster/scale studies.
+1. GS-05 persisted, typed bronze/quarantine and `heard_at`/valid-position silver; measure full-day Parquet read-back and storage (including explicit sentinel row-quarantine vs fail-closed design).
+2. Integrate published GS-05 receipts and positions with GS-06/GS-07 and U1; the existing U1 pilot map uses a separate GS-06 run, not lake silver.
+3. After validated prerequisites, implement remaining detector families, full-year replay and cluster/scale studies.

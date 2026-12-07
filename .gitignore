@@ -9,6 +9,8 @@ data/checkpoints/
 *.zst
 data/reference/
 data/gfw_probe/
+# U1 snapshots hold vessel identifiers
+dashboard/data/
 docs/research/
 .pytest_cache/
 .deepeval/

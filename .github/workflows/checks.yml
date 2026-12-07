@@ -37,4 +37,23 @@ jobs:
       - name: Python and shell syntax
         run: |
           python3 -m compileall -q src scripts jobs dashboard tests
-          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh scripts/prepare_nyu_runtime.sh
+          bash -n scripts/download_marinecadastre.sh scripts/setup_hdfs.sh scripts/prepare_nyu_runtime.sh scripts/run_coverage_grid_hadoop.sh
+  spark-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip  # reuses the PySpark download; pip still verifies every hash in the lock
+          cache-dependency-path: requirements-dev.lock
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - name: Hash-locked dev dependencies (PySpark 3.5.3 / Py4J 0.10.9.7, as on NYU Dataproc)
+        run: |
+          python3 -m pip install --require-hashes -r requirements-dev.lock
+          python3 -m pip check
+      - name: GS-06 global-sort oracle vs partitioned Spark parity
+        run: make test-spark

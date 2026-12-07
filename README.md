@@ -15,16 +15,18 @@ review—not proof of intent, illegal activity or physical transfers**.
 |---|---|---|
 | Source inventory | Metadata probe reached all 366 daily files; 83.69 GiB compressed | Full-year bodies have not been downloaded or validated |
 | Pilot ingestion | **Completed** — 3/3 contiguous days validated via integrated zstd decode and exhaustive CSV parsing (21,873,664 rows; 594,421,628 bytes; headers frozen; QC/receipt dispositions conserved; budgets and ETag/If-Match binding enforced; locks and no-clobber publication). See `docs/pilot_verification.json` | None for the pilot scope; full-year and Parquet sizing remain GS-05/GS-13 |
-| NYU execution | **Completed** — packaged project ZIP + private venv archived to executors, imports verified on workers, all HDFS layer/checkpoint URIs rooted and checkpoint streaming verified (applications 1788279331828_8374 and _8390 SUCCEEDED). See `docs/runtime_verification.json` | No AIS cluster analysis; JupyterHub linkage not required for selected SSH submission profile |
-| Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance (port context stays `unknown`). See `docs/reference_layers.md` |
-| GS-05 evidence adapter | Partial stdlib row contract plus PO-approved **planned** GS-07 handoff: valid positioned fixes in `silver/positions`, invalid-position receipts in `silver/heard_at`; T2 derives H3. In-memory projection tested (14 adapter tests); see `docs/silver_positions_contract.md` | Neither silver branch is persisted yet; no typed bronze Parquet, conflict-grouping stage or snapshot publisher; GS-03 port layer still pending |
+| NYU execution | **Completed** — packaged project ZIP + private venv archived to executors, imports verified on workers, all HDFS layer/checkpoint URIs rooted and checkpoint streaming verified (applications 1788279331828_8374 and _8390 SUCCEEDED). See `docs/runtime_verification.json` | No AIS detector-on-YARN or full-year run; a one-day MapReduce coverage-grid reference primitive ran on YARN (reported below) |
+| Reference layers (GS-03) | Fetch/register tooling, measured CRS/footprint metadata and explicit `unknown` coverage; 22 offline tests | Anchorages, coastline and EEZ acquired; World Port Index blocked by NGA maintenance. PO-approved USACE Principal Ports substitute remains **unregistered**, so port context stays `unknown`. See `docs/reference_layers.md` |
+| GS-05 evidence adapter | Partial stdlib row contract, PO-approved **planned** `silver/positions` handoff, and a proposed `silver/heard_at` handoff: valid positioned fixes in `silver/positions`, and every usable receipt (including invalid-position rows) in `silver/heard_at`; T2 derives H3. A bounded, fully consumed in-memory `project_evidence` computes exact-raw-duplicate multiplicity, flags contradictory same-time positioned fixes without choosing a winner, and conserves bronze/quarantine/receipt/position rows. `verify_input_set` revalidates complete compressed GS-02 files against their latest manifest records and derives the same order-independent source-set ID used by the Q1 pilot. See `docs/silver_heard_at_contract.md` and `docs/silver_positions_contract.md` | Neither silver branch is persisted; no typed bronze/quarantine Parquet, global Spark grouping, archive-to-projected-row attestation or atomic publisher. The verifier cannot authenticate the remote publisher. GS-03 port layer still pending |
 | GS-13 capacity probe | Full Jan 2 raw-strings-only Parquet: local PyArrow 204,129,962 B; **Spark/YARN/HDFS 170,169,578 B at replication 1, 7,292,731 read-back rows, application `_8979` SUCCEEDED**; see `docs/cluster_capacity_probe.json` | Not typed bronze, representative seasonal throughput, replicated snapshots/spill, silver/gold, or annual approval |
-| Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels; Spark job on the lake not done. See `docs/q1_coverage_gaps.md` |
+| Q1 gap detector (GS-06) | Single-node reference: heard_at gaps, distinct-peer coverage, prior-only baseline, supported/coverage_drop/unknown, censoring, chunk parity; raw-file pilot runner (`scripts/q1_pilot_run.py`) with source-hash snapshot identity and full event accounting; 41 tests. **PySpark partitioned detector** (`coverage_gaps_spark`): MMSI-partitioned windows, bin x latitude-band peer join, shared decision code; 7 exact-parity tests vs the oracle (all scenarios, random multi-vessel data, 1/4/7 partitions, built-in vs UDF distance) | First real pilot (2024-02-05, NY Bight, detector 0.2): 89 supported / 0 coverage_drop / 5 unknown, mostly stationary vessels. Spark matches the oracle on all 2,640 real pilot events (0 differences; `scripts/q1_spark_parity.py`, `docs/q1_spark_parity.json`), local mode; not yet run on the lake or cluster. See `docs/q1_coverage_gaps.md` |
+| Close-pair extraction (GS-07) | **In progress**. Pure-Python reference implementation (`ghost_ships.detectors.close_pairs`) that consumes the GS-05 silver-positions contract through `fix_from_position`. All 15 columns are validated: nine-digit MMSI, hex row/snapshot/source keys, schema version, date partition, and a `source_date` that is a real day matching `source_file` (a source day differing from the event day is kept as evidence, not rejected). Its covering matches brute force exactly on synthetic fixtures, including poles, the antimeridian and cell/time-bin edges. Durations and gaps use report-time bounds, so the 60 s tolerance never counts as observed time. Same-time conflicts and missing SOG produce `unknown` segments, never candidates. Windowed runs equal a single pass even when windows are shorter than the tolerance. 61 tests; 28 injected bugs each caught | Not run on real AIS (the persisted GS-05 `silver/positions` does not exist yet). No Spark version yet. `duplicate_multiplicity` validated but unused. The gap bound is deliberately strict for asynchronous reports. Port context `unknown` (GS-03 WPI blocked). Candidates show proximity only, never a transfer |
 | GFW access probe (GS-04) | **In progress** — authenticated v3 access; tiny pinned run 2026-12-07: v5.0 verified for gaps, encounters and vessel identity, bounded paging checks held, 5/5 dated identity matches; complete paging for gaps (11,611) and encounters (9,394) in the 2026-11-28 run; client now pins `:v5.0` for events and vessel identity and enforces it, fails closed on inconsistent pagination, checks both encounter participants and does dated, fully paginated identity matching. See `docs/gfw_probe.md` | Review of the recorded tiny run before closing; port visits need a region-filtered walk; matching is GS-10 |
-| Review interface | U0 synthetic-fixture review page available | U1 real-data map and U2–U4 reviewer/replay views |
+| Review interface | U0 synthetic-fixture review page. **U1 pilot map (GS-12, merged in PR #33)**: `scripts/build_ui_snapshot.py` turns a finished GS-06 pilot run into a bounded, manifest-backed snapshot; `dashboard/u1_pilot_map.html` draws gap endpoints only (no route through a gap) over a Natural Earth coastline, with a time brush, four filters plus disposition, and row↔map linking. It refuses runs that do not reconcile with their summary, and any event not shaped exactly as the gap detector emits it (recomputed id, exact `heard_at` evidence refs, no geometry on censored events, two numeric endpoints otherwise, the detector's own limits text). It escapes every displayed value and checks drawn markers against the manifest. The real-data label `PILOT_SAMPLE` requires a verified source chain (raw file bytes → ingest manifest → run source hashes → recomputed source snapshot → the committed `docs/q1_pilot_summary.json` as trust anchor, checked by path and by a reviewed content digest) **and** a `events.jsonl` whose SHA-256 equals the pinned digest of the reviewed pilot run (a replay is byte-identical). Any other run, including an edited event, a locally edited anchor or a caller-supplied `--expected-summary`, is labelled `UNVERIFIED_RUN` under a red banner. The digests live in reviewed code (`ghost_ships.ui.snapshot.PILOT_ANCHOR`), so a new pilot run stays unverified until its digests are reviewed in. On the 2024-02-05 NY Bight pilot: 217 evaluation-day events, 119 markers, 98 censored listed without a position | U1 covers one day, one region and the gap detector only; no close-pair (GS-07) events until GS-05 persists silver positions. U2–U4 reviewer/replay views not built |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
-No AIS detector analysis has run on the cluster. The bounded single-node Q1 pilot is
+No AIS detector analysis has run on the cluster; the GS-06 coverage grid (a reference primitive,
+not a detector) has run as Hadoop MapReduce on YARN for one day. The bounded single-node Q1 pilot is
 reported above; Spark/lake-backed coverage-qualified gaps, close-pair analysis, identity
 evidence, streaming replay, GFW matching, evaluation and full-year publication remain
 implementation work. **The original November 22 lake and
@@ -48,19 +50,19 @@ NOAA daily .csv.zst
 
 | Tool | Intended role | Execution status |
 |---|---|---|
-| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); detectors not yet implemented |
+| Spark DataFrames / SQL / windows | Cleaning, joins, gaps, position evidence and candidate extraction | **Packaged execution verified** (worker `mapPartitions` imports and path checks); GS-06 Q1 detector implemented in PySpark with exact local parity tests, not yet run on YARN |
 | HDFS + Parquet | Distributed typed lake | **Layer/checkpoint URIs + streaming checkpoint verified** on fully-qualified HDFS root; AIS lake not yet built |
-| Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | Planned; Hadoop runtime detected, no MapReduce job verified |
+| Hadoop MapReduce | Focused distinct-peer aggregation with Spark parity | **Two-job Hadoop Streaming coverage grid implemented** (`jobs/coverage_grid/`: dedup (cell, bin, MMSI), then count; combiners; Hadoop counters); identical to Spark `countDistinct` and the oracle on fixtures, random data and the real 2024-02-05 day (7.8M rows, 217,707 cell-bins, 0 differences; `docs/coverage_grid_parity.json`) through a local Hadoop-contract runner, and **run on NYU Dataproc YARN** (applications `_14150`/`_14154`): the cluster grid is identical cell for cell, 217,707 cell-bins; days are framing-checked (no multi-line CSV records) and cells use exact decimal edges (`docs/coverage_grid_yarn_runs.json`) |
 | Dask DataFrame | Bounded profiling/aggregation comparator | Recommended course-aligned demo; not installed/pinned/tested for this project |
 | DuckDB | Serious single-machine SQL benchmark | Planned; not installed/pinned/tested for this project |
 | Spark Structured Streaming | Historical replay, late data and checkpointed state | Planned; no live-feed claim |
-| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | **Hardened pilot completed** (bounds-checked budgets, decoded-integrity, per-file locks, manifest consistency, exhaustive parse stats; 188 repository tests including Q1, row/position and capacity contracts). |
+| Python + zstd + manifests + CI | Pilot profiling, integrity checks and reproducibility | **Hardened pilot completed** (bounds-checked budgets, decoded integrity, per-file locks, manifest consistency, exhaustive parse stats; `make test` runs the current repository contracts). |
 
 Kafka/Avro and MongoDB are optional unless a project-specific requirement or demonstrated
 need justifies them. Vector search is deferred. We do not add tools merely to increase a
 technology count. See the [class-objective mapping](docs/technology_alignment.md).
 
-## Run local checks and the U0 interface
+## Run local checks and the U0/U1 interfaces
 
 From the repository root, with Python 3 and Git available:
 
@@ -70,12 +72,29 @@ make ui
 ```
 
 `make test` runs the stdlib test suite without installing Spark or connecting to NYU.
+For local Spark work (Java 11 or 17 and Python 3.8-3.11; NYU uses Java 11 / Python 3.11): `make setup-dev` installs hash-locked
+`requirements-dev.lock` (PySpark 3.5.3 / Py4J 0.10.9.7, the NYU versions) into `.venv`, and
+`make test-spark` runs the GS-06 oracle-vs-Spark parity tests (also a separate CI job).
 `make ui` serves the synthetic review page at `http://localhost:8000/u0_review.html`;
 stop it with Ctrl+C. Its examples are synthetic, not measured vessel findings.
 
+The U1 pilot map at `http://localhost:8000/u1_pilot_map.html` needs a locally built snapshot
+(about 0.92 GiB of source downloads; the snapshot holds MMSIs and is git-ignored):
+
+```bash
+python3 scripts/ingest.py --fetch 2024-01-08 2024-01-15 2024-01-22 2024-01-29 2024-02-05 --budget-gib 1.5
+python3 scripts/fetch_reference.py --fetch coastline   # optional basemap
+python3 scripts/q1_pilot_run.py                        # GS-06 pilot, a few minutes
+python3 scripts/build_ui_snapshot.py                   # -> dashboard/data/u1_snapshot.json
+make ui
+```
+
+Without a snapshot the page shows a red "NO SNAPSHOT LOADED" banner and no data. `make ui` binds to
+`127.0.0.1` only, so the identifier-bearing snapshot is not served to other machines.
+
 Locked core dependency: `make setup` creates `.venv` from hash-pinned `requirements-core.lock`
 (PyYAML 6.0.3). Selected extras remain in `requirements-optional.in`. Do not install another
-PySpark over the cluster runtime.
+PySpark over the cluster runtime; the dev lock is for laptops and CI only.
 
 ## Run the bounded ingestion pilot
 

@@ -18,6 +18,7 @@ capacity_reserved_fraction: 0.30
 dark_gap_min_minutes: 60
 dark_gap_max_review_hours: 24
 coverage_bin_minutes: 15
+coverage_grid_cell_deg: 0.1 # MapReduce/Spark coverage-grid cell, degrees of lat and lon
 coverage_radius_km: 10
 coverage_max_endpoint_separation_km: 10
 coverage_min_distinct_peers: 5 # exclude the focal vessel
@@ -35,6 +36,8 @@ encounter_time_tolerance_seconds: 60
 encounter_max_contact_gap_minutes: 5
 encounter_candidate_bin_minutes: 5
 encounter_unknown_port_policy: retain_with_unknown_context
+
+ui_max_events: 500 # U1 display budget per snapshot, not a detector threshold
 
 teleport_max_knots: 50.0 # review threshold, NOT physical impossibility
 clone_window_minutes: 10

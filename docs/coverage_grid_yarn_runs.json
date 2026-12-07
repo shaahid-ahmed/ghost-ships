@@ -1,0 +1,113 @@
+{
+  "accepted_run": {
+    "cell_bins": 217707,
+    "cells": "exact decimal floor(value / 0.1) on the coordinate text (PR #32 review)",
+    "grid_tsv_sha256": "50296c4958107e9e81d6595cbd6758a88200b638b6488dca2a9d2077a22d7e9b",
+    "grid_tsv_sha256_checked_after_copy": true,
+    "hdfs_root": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/coverage-grid/run-20261205T051316Z",
+    "job1_application": "application_1788279331828_14150",
+    "job1_counters": {
+      "distinct_cell_bin_vessels": 1187137,
+      "header": 1,
+      "keyed": 7822962
+    },
+    "job2_application": "application_1788279331828_14154",
+    "line_framing": {
+      "multiline_records": 0,
+      "physical_lines": 7822963,
+      "records": 7822963
+    },
+    "params": {
+      "bin_minutes": 15,
+      "cell_deg": 0.1,
+      "reducers": 2
+    },
+    "parity_vs_oracle": {
+      "cells_only_left": 0,
+      "cells_only_right": 0,
+      "count_differences": 0,
+      "identical": true
+    },
+    "scope": "GS-06 coverage grid, Hadoop Streaming on YARN, one source day",
+    "source": {
+      "checks": [
+        "local sha256",
+        "zstd -t",
+        "HDFS read-back sha256"
+      ],
+      "file": "ais-2024-02-05.csv.zst",
+      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+    },
+    "streaming_jar": "/usr/lib/hadoop/hadoop-streaming-3.3.6.jar",
+    "vessel_cell_bins": 1187137
+  },
+  "rejected_run": {
+    "cell_bins": 297617,
+    "grid_tsv_sha256": "f2dfd4e1983782caabaf0395ffd8d136831e6372dc81c7dce0d89d8c109418ca",
+    "hdfs_root": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/coverage-grid/run-20261204T041156Z",
+    "job1_application": "application_1788279331828_13940",
+    "job1_counters": {
+      "distinct_cell_bin_vessels": 2946798,
+      "header": 1,
+      "keyed": 7822962
+    },
+    "job2_application": "application_1788279331828_13941",
+    "note": "distinct_cell_bin_vessels in this run double-counted combiner and reducer output",
+    "params": {
+      "bin_minutes": 15,
+      "cell_deg": 0.1,
+      "reducers": 2
+    },
+    "scope": "GS-06 coverage grid, Hadoop Streaming on YARN, one source day",
+    "source": {
+      "checks": [
+        "local sha256",
+        "zstd -t",
+        "HDFS read-back sha256"
+      ],
+      "file": "ais-2024-02-05.csv.zst",
+      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+    },
+    "streaming_jar": "/usr/lib/hadoop/hadoop-streaming-3.3.6.jar",
+    "verdict": "wrong: combiner output was re-split with the default stream.num.reduce.output.key.fields=1, so job 1 grouped by cell_lat only (823 reduce groups); duplicates survived and the grid had 297,617 cell-bins instead of 217,710. Kept as evidence, not as a result.",
+    "vessel_cell_bins": 1473399
+  },
+  "scope": "GS-06 coverage grid on NYU Dataproc: two Hadoop Streaming jobs on YARN, source day 2024-02-05",
+  "superseded_run": {
+    "cell_bins": 217710,
+    "grid_tsv_sha256": "f946c3e3f61e0deaca9beebbf6a34cae65956a08bcdb14c3f4588575c4b7d8dc",
+    "grid_tsv_sha256_checked_after_copy": true,
+    "hdfs_root": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/coverage-grid/run-20261204T043229Z",
+    "job1_application": "application_1788279331828_13948",
+    "job1_counters": {
+      "distinct_cell_bin_vessels": 1187123,
+      "header": 1,
+      "keyed": 7822962
+    },
+    "job2_application": "application_1788279331828_13949",
+    "params": {
+      "bin_minutes": 15,
+      "cell_deg": 0.1,
+      "reducers": 2
+    },
+    "parity_vs_oracle": {
+      "cells_only_left": 0,
+      "cells_only_right": 0,
+      "count_differences": 0,
+      "identical": true
+    },
+    "scope": "GS-06 coverage grid, Hadoop Streaming on YARN, one source day",
+    "source": {
+      "checks": [
+        "local sha256",
+        "zstd -t",
+        "HDFS read-back sha256"
+      ],
+      "file": "ais-2024-02-05.csv.zst",
+      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+    },
+    "streaming_jar": "/usr/lib/hadoop/hadoop-streaming-3.3.6.jar",
+    "verdict": "matched the oracle under the earlier binary-float cell rule (217,710 cell-bins); superseded when cells moved to exact decimal boundaries, which reassigns coordinates lying exactly on a 0.1-degree line",
+    "vessel_cell_bins": 1187123
+  }
+}
