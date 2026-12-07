@@ -28,3 +28,5 @@ __pycache__/
 # secrets: GFW token, mongo creds live here, never commit
 .env
 configs/overrides.yaml
+
+.DS_Store
