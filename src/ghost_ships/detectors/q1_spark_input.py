@@ -1,10 +1,16 @@
-"""GS-06 Q1 pilot input on Spark: raw daily AIS text -> exactly the receipts the oracle loads.
+"""GS-06 Q1 pilot input on Spark: raw daily AIS files -> exactly the receipts the oracle loads.
 
-`q1_pilot.load_receipts` streams each validated day through Python's csv reader on one machine.
-Here Spark reads the same raw files (on YARN, from HDFS; a .zst file is one task because zstd is
-not splittable) and the executors parse every line with q1_pilot's own rules and helpers: the
-MMSI pattern, GS-02 timestamp validation, the outside-source-day quarantine, position validity,
-the region's core and margin boxes and the epoch conversion. Selection is the oracle's:
+`q1_pilot.load_receipts` streams each validated day through zstd and Python's csv reader on one
+machine. Here each day is one Spark task. `binaryFiles` hands the task the file's exact bytes (on
+YARN, from HDFS); the task hashes those bytes (SHA-256) and decodes and parses the very same bytes
+as one stream, with the oracle's reader settings: the zstd CLI with the oracle's flags (the
+`zstandard` module only if no binary exists), UTF-8 with replacement, `csv.reader` with
+newline="", and the frozen 2024 header as the first record. So the hash recorded for a day is the
+hash of what was parsed, and quoted multi-line records are read exactly as the oracle reads them.
+
+Every record then goes through q1_pilot's own rules and helpers: the MMSI pattern, GS-02 timestamp
+validation, the outside-source-day quarantine, position validity, the region's core and margin
+boxes and the epoch conversion. Selection is the oracle's:
 
 - focal vessels: a valid MMSI with a valid position inside the core box on the evaluation day
   (any timestamp, as in the oracle's first pass);
@@ -13,65 +19,99 @@ the region's core and margin boxes and the epoch conversion. Selection is the or
 
 The counts the oracle reports (rows read and kept per day, invalid MMSI/time, outside source day,
 focal vessels) are computed the same way, so a cluster run can be reconciled with the oracle.
-
-Line framing: Spark's text source splits on newlines, and parsing one physical line with the csv
-module equals parsing the stream only when no record spans lines. The cluster runner checks every
-day with `coverage_grid.require_line_framed` before upload; as a second guard, a line that ends
-inside a quoted field fails the job here. The header must be the first line of each file (checked
-by the runner) and appear exactly once per day (checked here).
 """
 from __future__ import annotations
 
 from collections import Counter
 import csv
+import hashlib
+import io
 import pathlib
 import re
+import shutil
+import subprocess
+import threading
 
 from ghost_ships.detectors import q1_pilot as q1
 from ghost_ships.ingest.validation import HEADER, classify
 
-NAME_RE = re.compile(r"ais-(\d{4}-\d{2}-\d{2})\.csv(\.zst)?\Z")
+NAME_RE = re.compile(r"ais-(\d{4}-\d{2}-\d{2})\.csv\.zst\Z")
 ROW_SCHEMA = ("kind string, day string, mmsi string, t long, lat double, lon double, "
-              "near boolean, n long")
-COUNTED = ("header", "read", "bad_mmsi", "bad_time", "outside")
+              "near boolean, n long, info string")
+# zstd binaries to try on an executor, whose PATH may not include the conda environment
+ZSTD_CANDIDATES = ("zstd", "/opt/conda/default/bin/zstd", "/usr/bin/zstd", "/usr/local/bin/zstd",
+                   "/opt/homebrew/bin/zstd")
 
 
 def source_day(path: str) -> str:
-    """Day of a daily file from its name (input_file_name gives a URI; the last part is the name)."""
+    """Day of a daily file from its name (Spark gives a URI; the last part is the name)."""
     m = NAME_RE.fullmatch(pathlib.PurePosixPath(str(path)).name)
     if not m:
-        raise ValueError(f"{path}: not a NOAA daily file ais-YYYY-MM-DD.csv[.zst]")
+        raise ValueError(f"{path}: not a NOAA daily file ais-YYYY-MM-DD.csv.zst")
     return m.group(1)
 
 
-def _one_record(line: str, path: str) -> list:
+def _zstd_binary():
+    return next((found for c in ZSTD_CANDIDATES if (found := shutil.which(c))), None)
+
+
+def records(content: bytes, name: str):
+    """(decoder, record iterator) over one compressed day, read exactly as q1_pilot.stream_rows."""
+    exe = _zstd_binary()
+    if exe:
+        return "zstd-cli", _cli_records(exe, content, name)
     try:
-        rows = list(csv.reader([line], strict=True))
-    except csv.Error as exc:
-        if "unexpected end of data" in str(exc):
-            raise ValueError(f"{path}: a CSV record continues past the end of a physical line; "
-                             "the day is not line-framed, so line-based readers would split it") from exc
-        rows = list(csv.reader([line]))  # other quirks: parse exactly as the oracle's reader does
-    if len(rows) != 1:
-        raise ValueError(f"{path}: one physical line gave {len(rows)} CSV records")
-    return rows[0]
+        import zstandard
+    except ImportError:
+        raise RuntimeError("no zstd decoder on this executor (no zstd binary, no zstandard module)") from None
+    stream = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(content), read_across_frames=True)
+    return "zstandard", _csv_records(stream, name)
 
 
-def parse_partition(rows, eval_day: str, region):
-    """Executor side: one pass over (line, file) pairs -> candidate receipts, focal MMSIs, counts.
+def _csv_records(binary, name):
+    reader = csv.reader(io.TextIOWrapper(binary, encoding="utf-8", errors="replace", newline=""))
+    if next(reader, None) != HEADER:
+        raise ValueError(f"{name}: header differs from the frozen 2024 schema")
+    yield from reader
 
-    Decisions mirror q1_pilot.load_receipts (pass 1) and q1_pilot._rows_to_receipts line by line.
-    Evaluation-day receipts are all emitted as candidates, because focal membership is only known
-    after every evaluation-day line has been seen; the join that follows keeps the oracle's set.
+
+def _cli_records(exe, content, name):
+    proc = subprocess.Popen([exe, "-q", "-d", "-c", "-M128MB"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE)
+
+    def feed():
+        try:
+            proc.stdin.write(content)
+        except BrokenPipeError:
+            pass  # the decoder stopped early; its exit status reports why
+        finally:
+            try:
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
+
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+    try:
+        yield from _csv_records(proc.stdout, name)
+    except BaseException:
+        proc.kill()
+        raise
+    finally:
+        proc.stdout.close()
+        rc = proc.wait()
+        feeder.join()
+    if rc != 0:  # reached only after the whole day was read
+        raise ValueError(f"{name}: decoder failed with exit code {rc}")
+
+
+def select(rows, day: str, eval_day: str, region, counts: Counter, focal: set):
+    """q1_pilot's per-record decisions; yields candidate receipts and fills counts and focal.
+
+    Evaluation-day receipts are all candidates, because focal membership is only known after every
+    evaluation-day record has been seen; the join that follows keeps the oracle's set.
     """
-    counts: Counter = Counter()
-    focal: set = set()
-    for value, path in rows:
-        day = source_day(path)
-        row = _one_record(value, path)
-        if row == HEADER:
-            counts[("header", day)] += 1
-            continue
+    for row in rows:
         counts[("read", day)] += 1
         long_enough = len(row) > q1.I_LAT
         pos = q1._position(row[q1.I_LAT], row[q1.I_LON]) if long_enough else None
@@ -94,15 +134,40 @@ def parse_partition(rows, eval_day: str, region):
         near = pos is not None and region.in_margin(*pos)
         if day == eval_day or near:
             yield ("cand", day, mmsi, q1.epoch(ts), pos[0] if pos else None, pos[1] if pos else None,
-                   near, None)
-    for (kind, day), n in counts.items():
-        yield (kind, day, None, None, None, None, None, n)
-    for mmsi in focal:
-        yield ("focal", eval_day, mmsi, None, None, None, None, None)
+                   near, None, None)
+
+
+def parse_partition(files, eval_day: str, region):
+    """Executor side: for each (path, bytes) day, one source row (hash of those bytes), then the
+    candidate receipts, counts and focal MMSIs parsed from the same bytes."""
+    for path, content in files:
+        day = source_day(path)
+        name = pathlib.PurePosixPath(str(path)).name
+        decoder, rows = records(content, name)
+        yield ("source", day, None, None, None, None, None, len(content),
+               hashlib.sha256(content).hexdigest() + " " + decoder)
+        counts, focal = Counter(), set()
+        yield from select(rows, day, eval_day, region, counts, focal)
+        for (kind, d), n in counts.items():
+            yield (kind, d, None, None, None, None, None, n, None)
+        for mmsi in focal:
+            yield ("focal", eval_day, mmsi, None, None, None, None, None, None)
+
+
+def consumed_sources(parsed) -> dict:
+    """{day: {sha256, bytes, decoder}} as hashed by the tasks that parsed each day."""
+    out = {}
+    for r in parsed.where(parsed.kind == "source").collect():
+        if r["day"] in out:
+            raise ValueError(f"day {r['day']} was read more than once in one input")
+        sha, decoder = r["info"].split(" ")
+        out[r["day"]] = {"sha256": sha, "bytes": int(r["n"]), "decoder": decoder}
+    return dict(sorted(out.items()))
 
 
 def load_receipts_spark(spark, paths, region, eval_day: str, baseline_days):
-    """Receipts DataFrame (mmsi, t, lat, lon) and oracle-comparable counts for one pilot run."""
+    """Receipts DataFrame (mmsi, t, lat, lon), oracle-comparable counts, the consumed sources and
+    the persisted parsed frame (keep it until the run ends; consumed_sources(parsed) re-checks)."""
     from pyspark import StorageLevel
     from pyspark.sql import functions as F
 
@@ -112,18 +177,18 @@ def load_receipts_spark(spark, paths, region, eval_day: str, baseline_days):
     if set(by_day) != want or any(n != 1 for n in by_day.values()):
         raise ValueError(f"input files must be exactly one per day for {sorted(want)}; got {dict(by_day)}")
 
-    text = spark.read.text(paths).select("value", F.input_file_name().alias("file"))
+    files = spark.sparkContext.binaryFiles(",".join(paths), minPartitions=len(paths))
     parsed = spark.createDataFrame(
-        text.rdd.mapPartitions(lambda it: parse_partition(((r[0], r[1]) for r in it), eval_day, region)),
+        files.mapPartitions(lambda it: parse_partition(it, eval_day, region)),
         ROW_SCHEMA).persist(StorageLevel.MEMORY_AND_DISK)
 
+    sources = consumed_sources(parsed)
+    if sorted(sources) != sorted(want):
+        raise ValueError(f"parsed days {sorted(sources)} differ from the requested days {sorted(want)}")
     counts = Counter()
-    for r in (parsed.where(F.col("n").isNotNull()).groupBy("kind", "day")
-              .agg(F.sum("n").alias("n")).collect()):
+    for r in (parsed.where(F.col("n").isNotNull() & (F.col("kind") != "source"))
+              .groupBy("kind", "day").agg(F.sum("n").alias("n")).collect()):
         counts[(r["kind"], r["day"])] = int(r["n"])
-    bad_header = {d: counts[("header", d)] for d in sorted(want) if counts[("header", d)] != 1}
-    if bad_header:
-        raise ValueError(f"the frozen 2024 header must appear exactly once per day; header lines: {bad_header}")
 
     focal = parsed.where(F.col("kind") == "focal").select("mmsi").distinct()
     focal_n = focal.count()
@@ -143,4 +208,4 @@ def load_receipts_spark(spark, paths, region, eval_day: str, baseline_days):
         "rows_invalid_time": sum(counts[("bad_time", d)] for d in want),
         "rows_outside_source_date": sum(counts[("outside", d)] for d in want),
     }
-    return receipts.select("mmsi", "t", "lat", "lon"), stats, parsed
+    return receipts.select("mmsi", "t", "lat", "lon"), stats, sources, parsed

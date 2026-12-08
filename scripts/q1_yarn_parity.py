@@ -10,10 +10,19 @@
         --write-doc
 
 `spec` refuses a run whose detector version or config hash differ from the current code (re-run
-the pilot first). `compare` exits 0 only if the YARN run used the same spec, detector, config and
-source snapshot, loaded the same receipts with the same per-day counts, and produced exactly the
-oracle's events. Events (vessel identifiers) stay in the git-ignored run directory; --write-doc
-writes the aggregate record docs/q1_spark_yarn_run.json.
+the pilot first). `compare` exits 0 only if every check holds:
+
+- the job's own record (q1-yarn-summary.json): same spec, detector, config and source snapshot; the
+  SHA-256 the Spark tasks computed over the bytes they parsed equals the oracle's source hash for
+  every day, before and after the run; inputs were HDFS paths; same receipts and per-day counts;
+- the events: exactly the oracle's, the recorded event total matches, and the status/coverage table
+  the job reported equals the table recomputed here from the compared events;
+- the runner record (q1-yarn-runner.json) is an attestation of the download and upload steps, not
+  evidence on its own: it must name the same spec, snapshot and source hashes, list exactly the
+  expected checks, and say it uploaded each day to the very path the job read.
+
+Events (vessel identifiers) stay in the git-ignored run directory; --write-doc writes the aggregate
+record docs/q1_spark_yarn_run.json, and only for a passing HDFS run.
 """
 from __future__ import annotations
 
@@ -30,6 +39,7 @@ from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
 from ghost_ships.ingest import download as dl  # noqa: E402
 
 DOC = ROOT / "docs/q1_spark_yarn_run.json"
+RUNNER_CHECKS = ["sha256 vs spec", "zstd -t", "HDFS read-back sha256"]  # run_q1_spark_yarn.sh, in order
 
 
 def _load_run(run_dir: pathlib.Path) -> dict:
@@ -73,7 +83,35 @@ def oracle_counts(summary: dict) -> dict:
                                    "rows_outside_source_date")}}
 
 
-def compare(run_dir: pathlib.Path, events_path, summary_path, runner_path) -> dict:
+def status_table(events: list) -> dict:
+    """{"status/coverage_status": count}, the same shape the job reports."""
+    out: dict = {}
+    for e in events:
+        k = f"{e['status']}/{e['coverage_status']}"
+        out[k] = out.get(k, 0) + 1
+    return dict(sorted(out.items()))
+
+
+def _runner_consistent(runner: dict, yarn: dict, oracle_hashes: dict) -> bool:
+    """The runner's claims agree with the job's own record and the oracle (attestation only)."""
+    days = runner.get("days")
+    if not isinstance(days, dict) or sorted(days) != sorted(oracle_hashes):
+        return False
+    read = {}
+    for path in yarn["input"]["paths"]:
+        name = path.rsplit("/", 1)[-1]
+        read[name[4:14]] = path
+    root = str(runner.get("hdfs_root", "")).rstrip("/")
+    return all(
+        isinstance(days[d], dict)
+        and days[d].get("sha256") == oracle_hashes[d]
+        and days[d].get("checks") == RUNNER_CHECKS
+        and days[d].get("uploaded_as") == read.get(d) == f"{root}/raw/ais-{d}.csv.zst"
+        for d in oracle_hashes)
+
+
+def compare(run_dir: pathlib.Path, events_path, summary_path, runner_path, *, allow_local: bool = False) -> dict:
+    """Check a fetched run. allow_local accepts non-HDFS inputs (tests only; never written as a doc)."""
     oracle = _load_run(run_dir)
     yarn = json.loads(pathlib.Path(summary_path).read_text())
     runner = json.loads(pathlib.Path(runner_path).read_text())
@@ -84,28 +122,43 @@ def compare(run_dir: pathlib.Path, events_path, summary_path, runner_path) -> di
     only_yarn = sorted(set(got_by) - set(want_by))
     differ = sorted(k for k in set(want_by) & set(got_by) if want_by[k] != got_by[k])
     spec_file = run_dir / "q1_spec.json"
+    spec_sha = hashlib.sha256(spec_file.read_bytes()).hexdigest() if spec_file.exists() else None
+    hashes = oracle["input"]["source_sha256"]
+    consumed = yarn.get("consumed_sources") or {}
+    after = yarn.get("consumed_sources_after_run") or {}
+    recomputed = status_table(got)
     checks = {
         "same_detector": yarn["detector_version"] == oracle["detector_version"],
         "same_config": yarn["config_hash"] == oracle["config_hash"],
-        "same_source_snapshot": yarn["source_snapshot"] == oracle["source_snapshot"] == runner["source_snapshot"],
-        "same_spec": spec_file.exists() and yarn["spec_sha256"] == runner["spec_sha256"]
-                     == hashlib.sha256(spec_file.read_bytes()).hexdigest(),
-        "sources_verified": sorted(runner["days"]) == sorted(oracle["input"]["source_sha256"]) and all(
-            runner["days"][d]["sha256"] == oracle["input"]["source_sha256"][d] for d in runner["days"]),
+        "same_source_snapshot": yarn["source_snapshot"] == oracle["source_snapshot"]
+                                == q1.source_snapshot_id(hashes),
+        "same_spec": spec_sha is not None and yarn["spec_sha256"] == spec_sha,
+        "consumed_bytes_match_oracle_sources": sorted(consumed) == sorted(hashes) and all(
+            consumed[d].get("sha256") == hashes[d] for d in hashes),
+        "consumed_bytes_unchanged_during_run": bool(consumed) and after == consumed,
+        "inputs_on_hdfs": allow_local or all(p.startswith("hdfs://") for p in yarn["input"]["paths"]),
+        "runner_record_consistent": runner.get("spec_sha256") == spec_sha
+                                    and runner.get("source_snapshot") == oracle["source_snapshot"]
+                                    and _runner_consistent(runner, yarn, hashes),
         "same_receipts": yarn["receipts"] == oracle["receipts_loaded"],
         "same_input_counts": yarn["stats"] == oracle_counts(oracle),
         "event_count_recorded": yarn["events_total"] == len(got),
+        "status_table_matches_events": yarn["events_by_status_coverage"] == recomputed,
         "identical_events": got == want,
     }
     reg = oracle["scope"]["region"]
     region = q1.Region(reg["name"], reg["south"], reg["west"], reg["north"], reg["east"], reg["margin_km"])
     return {
         "scope": "GS-06 Q1 pilot re-run on Spark/YARN from raw daily files on HDFS, compared with the oracle",
-        "oracle_run": run_dir.name, "ok": all(checks.values()), "checks": checks,
+        "oracle_run": run_dir.name, "ok": all(checks.values()), "allow_local": allow_local, "checks": checks,
         "application_id": yarn["application_id"], "master": yarn["master"], "deploy_mode": yarn["deploy_mode"],
         "spark_version": yarn["spark_version"], "python": yarn["python"], "executors": yarn["executors"],
         "input_partitions": yarn["input"]["input_partitions"], "shuffle_partitions": yarn["shuffle_partitions"],
-        "hdfs_root": runner["hdfs_root"], "source_days": runner["days"],
+        "input_paths": yarn["input"]["paths"], "consumed_sources": consumed,
+        "source_binding": yarn.get("source_binding"),
+        "runner_attestation": {"hdfs_root": runner.get("hdfs_root"), "days": runner.get("days"),
+                               "note": "runner-reported download/upload checks; cross-checked against the "
+                                       "job's own input paths and the oracle hashes, not re-executed here"},
         "detector_version": yarn["detector_version"], "config_hash": yarn["config_hash"],
         "source_snapshot": yarn["source_snapshot"],
         "receipts": {"oracle": oracle["receipts_loaded"], "yarn": yarn["receipts"]},
@@ -113,7 +166,7 @@ def compare(run_dir: pathlib.Path, events_path, summary_path, runner_path) -> di
         "events": {"oracle": len(want), "yarn": len(got), "only_in_oracle": len(only_oracle),
                    "only_in_yarn": len(only_yarn), "field_differences": len(differ),
                    "events_sha256": _canonical_sha(got)},
-        "events_by_status_coverage": yarn["events_by_status_coverage"],
+        "events_by_status_coverage": recomputed,
         "yarn_final_by_coverage_in_study": q1.summarize(got, region, oracle["scope"]["eval_date"])["final_by_coverage"],
         "seconds": yarn["seconds"],
     }
@@ -150,7 +203,7 @@ def main(argv=None) -> int:
     (run_dir / "yarn_events.jsonl").write_text(pathlib.Path(args.events).read_text())  # git-ignored
     (run_dir / "yarn_parity.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     if args.write_doc:
-        if not report["ok"]:
+        if not report["ok"] or report["allow_local"]:
             print("not writing the doc: the YARN run does not match the oracle", file=sys.stderr)
         else:
             DOC.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
