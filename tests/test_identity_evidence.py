@@ -78,6 +78,31 @@ class TestSeparatePaths(unittest.TestCase):
         self.assertEqual(out["duplicates"][0]["exact_raw_multiplicities"], [1, 1])
         self.assertEqual(out["conflicts"], [])
 
+    def test_duplicates_inside_a_conflict_keep_their_own_path_and_multiplicity(self):
+        # Review PR #39: NY twice (exact raw duplicate) and FAR once, all in one second.
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", NY),
+                              spec("00:00:00", FAR)))
+        [dup] = out["duplicates"]
+        self.assertEqual(dup["n_rows"], 2)
+        self.assertEqual(dup["exact_raw_multiplicities"], [2, 2])
+        self.assertTrue(dup["in_conflict_group"])
+        self.assertEqual(dup["position"], list(NY))
+        [conflict] = out["conflicts"]
+        self.assertEqual(conflict["n_rows"], 3)
+        by_point = {tuple(p["position"]): p for p in conflict["positions"]}
+        self.assertEqual(by_point[NY]["n_rows"], 2)
+        self.assertEqual(by_point[NY]["exact_raw_multiplicities"], [2, 2])
+        self.assertEqual(by_point[FAR]["exact_raw_multiplicities"], [1])
+        self.assertEqual(sorted(k for p in conflict["positions"] for k in p["source_row_keys"]),
+                         sorted(conflict["source_row_keys"]))
+        self.assertEqual(out["counts"]["duplicate_groups"], 1)
+        self.assertEqual(out["counts"]["duplicate_groups_in_conflict"], 1)
+
+    def test_plain_duplicates_are_not_marked_as_in_conflict(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", NY)))
+        self.assertFalse(out["duplicates"][0]["in_conflict_group"])
+        self.assertEqual(out["counts"]["duplicate_groups_in_conflict"], 0)
+
     def test_same_time_separation_is_conflict_evidence_never_a_speed(self):
         out = check(positions(spec("00:00:00", NY), spec("00:00:00", FAR),
                               spec("00:10:00", NY)))
@@ -174,7 +199,8 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(len(out["multi_track"]), 1)
         record = out["multi_track"][0]
         self.assertEqual(record["status"], "transient_multi_track")
-        self.assertIn("track_below_min_fixes", record["reasons"])
+        self.assertEqual(record["reasons"], ["track_below_min_fixes", "persistence_below_min",
+                                             "no_near_simultaneous_separation"])
 
     def test_persistent_alternating_tracks_are_a_candidate(self):
         rows = positions(*(spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR)
@@ -185,6 +211,7 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(record["reasons"], [])
         self.assertEqual(sorted(t["n_fixes"] for t in record["tracks"]), [4, 4])
         self.assertEqual(record["track_switches"], 7)
+        self.assertEqual(record["co_present_timestamps"], 0)
         self.assertGreater(record["near_simultaneous_separated_pairs"], 0)
         self.assertGreater(record["max_near_simultaneous_separation_m"], 300_000)
         self.assertEqual(out["isolated_jumps"], [])
@@ -203,6 +230,9 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(len(out["conflicts"]), 3)
         [record] = out["multi_track"]
         self.assertEqual(record["status"], "persistent_multi_track_candidate")
+        # Review PR #39: points in one second are not time-ordered switches.
+        self.assertEqual(record["track_switches"], 0)
+        self.assertEqual(record["co_present_timestamps"], 3)
         self.assertTrue(all(e["endpoint_conflict"] for e in out["speed_edges"]))
         self.assertTrue(all(e["dt_s"] > 0 for e in out["speed_edges"]))
 
@@ -210,7 +240,26 @@ class TestPersistence(unittest.TestCase):
         rows = positions(*(spec(f"00:0{i}:00", NY if i < 3 else FAR) for i in range(6)))
         [record] = check(rows)["multi_track"]
         self.assertEqual(record["track_switches"], 1)
-        self.assertIn("switches_below_min", record["reasons"])
+        self.assertEqual(record["co_present_timestamps"], 0)
+        self.assertEqual(record["reasons"], ["persistence_below_min"])
+
+    def test_two_conflicting_seconds_are_not_enough_co_presence(self):
+        # Default co-presence needs as many distinct seconds as A-B-A switching (three).
+        rows = positions(spec("00:00:00", NY), spec("00:01:00", NY), spec("00:01:00", FAR),
+                         spec("00:02:00", NY), spec("00:02:00", FAR), spec("00:03:00", FAR))
+        [record] = check(rows)["multi_track"]
+        self.assertEqual(record["co_present_timestamps"], 2)
+        self.assertEqual(record["track_switches"], 1)  # single-track seconds: NY ... FAR
+        self.assertEqual(record["reasons"], ["persistence_below_min"])
+
+    def test_switches_count_only_between_single_track_seconds(self):
+        # {NY}, {NY,FAR}, {FAR}, {NY}, {FAR}: single-track seconds NY,FAR,NY,FAR.
+        rows = positions(spec("00:00:00", NY), spec("00:01:00", NY), spec("00:01:00", FAR),
+                         spec("00:02:00", FAR), spec("00:03:00", NY), spec("00:04:00", FAR))
+        [record] = check(rows)["multi_track"]
+        self.assertEqual(record["track_switches"], 3)
+        self.assertEqual(record["co_present_timestamps"], 1)
+        self.assertEqual(record["status"], "persistent_multi_track_candidate")
 
     def test_input_order_does_not_change_the_result(self):
         rows = positions(*(spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR)

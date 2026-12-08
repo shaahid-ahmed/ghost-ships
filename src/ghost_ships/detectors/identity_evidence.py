@@ -21,9 +21,11 @@ Persistence: every distinct point is assigned, in time order, to the existing tr
 last point it can reach without the clock-bounded speed exceeding the threshold (closest
 first), otherwise to a new track. A single point that jumps away and back while its track
 stays below ``clone_min_track_fixes`` is an ``isolated_jump`` (consistent with a bad fix).
-A ``persistent_multi_track_candidate`` needs at least two tracks with enough fixes, enough
-time-ordered switches between them, and at least one pair of fixes on different tracks
-within ``clone_window_s`` and at least ``clone_min_sep_m`` apart. Anything less with two or
+A ``persistent_multi_track_candidate`` needs at least two tracks with enough fixes,
+persistence counted per second (``clone_min_alternations`` switches between seconds where
+exactly one track reports, or co-presence of several tracks in ``clone_min_alternations + 1``
+distinct seconds), and at least one pair of fixes on different tracks within
+``clone_window_s`` and at least ``clone_min_sep_m`` apart. Anything less with two or
 more tracks is ``transient_multi_track`` with the failing reasons listed.
 
 Static identity fields (vessel name, IMO, call sign, type) come from bronze, not silver,
@@ -93,7 +95,7 @@ class IdentityParams:
     clone_window_s: float  # clone_window_minutes * 60
     clone_min_sep_m: float  # clone_min_separation_meters
     clone_min_track_fixes: int
-    clone_min_alternations: int  # minimum time-ordered switches between tracks
+    clone_min_alternations: int  # switches between single-track seconds (co-presence: +1 seconds)
 
     def __post_init__(self):
         for name in ("review_max_knots", "clone_min_sep_m"):
@@ -231,19 +233,26 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
             if any(o.conflict_flag != is_conflict for o in group):
                 raise ValueError(f"GS-05 same_time_conflict flag disagrees with recomputed "
                                  f"evidence for {mmsi} at {group[0].time}; refusing to guess")
+            # path 1: every repeated point at this second, also inside a conflict
+            for lat, lon in sorted(pts):
+                rows_here = pts[(lat, lon)]
+                if len(rows_here) > 1:
+                    duplicates.append({
+                        "mmsi": mmsi, "time": group[0].time, "n_rows": len(rows_here),
+                        "position": [lon, lat], "in_conflict_group": is_conflict,
+                        "exact_raw_multiplicities": [o.multiplicity for o in rows_here],
+                        "source_row_keys": [o.row_key for o in rows_here]})
             if is_conflict:  # path 2: conflict evidence, never a speed
                 conflicts.append({
                     "mmsi": mmsi, "time": group[0].time, "n_rows": len(group),
                     "n_distinct_positions": len(points),
                     "max_separation_m": max(_dist(a, b) for i, a in enumerate(points)
                                             for b in points[i + 1:]),
-                    "positions": [[p.lon, p.lat] for p in points],
-                    "source_row_keys": [o.row_key for o in group]})
-            elif len(group) > 1:  # path 1: duplicate position at the same time
-                duplicates.append({
-                    "mmsi": mmsi, "time": group[0].time, "n_rows": len(group),
-                    "position": [points[0].lon, points[0].lat],
-                    "exact_raw_multiplicities": [o.multiplicity for o in group],
+                    "positions": [{"position": [lon, lat], "n_rows": len(pts[(lat, lon)]),
+                                   "exact_raw_multiplicities":
+                                       [o.multiplicity for o in pts[(lat, lon)]],
+                                   "source_row_keys": [o.row_key for o in pts[(lat, lon)]]}
+                                  for lat, lon in sorted(pts)],
                     "source_row_keys": [o.row_key for o in group]})
             steps.append((t, group[0].time, points))
 
@@ -291,7 +300,9 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
         "isolated_jumps": jumps, "multi_track": multi,
         "counts": {
             "rows": len(staged), "mmsis": len(by_mmsi),
-            "duplicate_groups": len(duplicates), "conflict_groups": len(conflicts),
+            "duplicate_groups": len(duplicates),
+            "duplicate_groups_in_conflict": sum(d["in_conflict_group"] for d in duplicates),
+            "conflict_groups": len(conflicts),
             "positive_dt_pairs_evaluated": evaluated,
             "edges_exceeding_review_threshold":
                 sum(e["status"] == "exceeds_review_threshold" for e in edges),
@@ -327,8 +338,13 @@ def _assign_tracks(steps, thr, tol):
 
 def _multi_track_record(mmsi, steps, tracks, label, params) -> dict:
     big = [i for i, tr in enumerate(tracks) if len(tr) >= params.clone_min_track_fixes]
-    sequence = [label[p] for _, _, points in steps for p in points if label[p] in big]
-    switches = sum(1 for a, b in zip(sequence, sequence[1:]) if a != b)
+    # Persistence is counted per second, never per flattened point: a second where
+    # several substantial tracks report is co-presence; switches are changes between
+    # seconds where exactly one substantial track reports.
+    per_second = [{label[p] for p in points if label[p] in big} for _, _, points in steps]
+    co_present = sum(1 for present in per_second if len(present) > 1)
+    single = [next(iter(present)) for present in per_second if len(present) == 1]
+    switches = sum(1 for a, b in zip(single, single[1:]) if a != b)
     pairs, max_sep = 0, 0.0
     for x, i in enumerate(big):
         for j in big[x + 1:]:
@@ -346,14 +362,15 @@ def _multi_track_record(mmsi, steps, tracks, label, params) -> dict:
     reasons = []
     if len(big) < 2:
         reasons.append("track_below_min_fixes")
-    if switches < params.clone_min_alternations:
-        reasons.append("switches_below_min")
+    if (switches < params.clone_min_alternations and
+            co_present < params.clone_min_alternations + 1):
+        reasons.append("persistence_below_min")
     if pairs == 0:
         reasons.append("no_near_simultaneous_separation")
     return {
         "mmsi": mmsi,
         "status": "transient_multi_track" if reasons else "persistent_multi_track_candidate",
-        "reasons": reasons, "track_switches": switches,
+        "reasons": reasons, "track_switches": switches, "co_present_timestamps": co_present,
         "near_simultaneous_separated_pairs": pairs,
         "max_near_simultaneous_separation_m": max_sep if pairs else None,
         "tracks": [{"track": i, "n_fixes": len(tr), "start": tr[0].time, "end": tr[-1].time,

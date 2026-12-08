@@ -190,8 +190,12 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 27 tests in `tests/test_identity_evidence.py`, written first and observed failing
-(missing module), then passing. Bounded real-data probe on the first 200,000 rows of
+Evidence: 31 tests in `tests/test_identity_evidence.py`, written first and observed failing
+(missing module), then passing. PR #39 review fixes (tests added first, observed failing):
+track switches are counted between seconds, not flattened same-second points, with repeated
+same-time conflicts counted separately as co-present seconds; a duplicated point inside a
+conflict second keeps its duplicate record and per-position multiplicities. The probe was
+re-run after the fixes with identical counts (the prefix has no same-time conflicts). Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,

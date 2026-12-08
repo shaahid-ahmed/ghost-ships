@@ -21,8 +21,8 @@ returns nothing.
 
 | Path | Rule | Output | Never |
 |---|---|---|---|
-| Duplicate | same MMSI, same second, same point | `duplicates`: physical row keys and each row's GS-05 exact raw multiplicity | a speed, or dropping a physical row |
-| Same-time conflict | same MMSI, same second, different points | `conflicts`: distinct positions, max separation, all row keys | a speed (no infinite-speed travel), a chosen winner |
+| Duplicate | same MMSI, same second, same point (also when other points share that second) | `duplicates`: physical row keys, each row's GS-05 exact raw multiplicity, `in_conflict_group` | a speed, or dropping a physical row |
+| Same-time conflict | same MMSI, same second, different points | `conflicts`: max separation and, per distinct position, its row count, row keys and exact raw multiplicities | a speed (no infinite-speed travel), a chosen winner |
 | Positive elapsed time | consecutive distinct report seconds of one MMSI, every point pair | `speed_edges` with nominal speed and a clock-bounded lower bound | a pair with `dt <= 0` |
 
 Speed edges: nominal = distance / dt. Lower bound = distance / (dt + 2 x
@@ -41,12 +41,16 @@ track. This greedy assignment is deterministic and order-independent of the inpu
 - `isolated_jump`: a single point inconsistent with both neighbours while the neighbours
   agree, and whose track has fewer than `clone_min_track_fixes` fixes. Consistent with a bad fix.
 - `persistent_multi_track_candidate`: at least two tracks with `clone_min_track_fixes`
-  fixes, at least `clone_min_alternations` time-ordered switches between them, and at least
-  one cross-track pair within `clone_window_minutes` and at least
-  `clone_min_separation_meters` apart. Repeated same-time conflicts qualify without any
-  speed being claimed.
+  fixes; persistence counted **per second**, never per flattened point; and at least one
+  cross-track pair within `clone_window_minutes` and at least `clone_min_separation_meters`
+  apart. Persistence means either `track_switches` >= `clone_min_alternations` (changes
+  between seconds in which exactly one of those tracks reports, e.g. A-B-A = 2) or
+  `co_present_timestamps` >= `clone_min_alternations + 1` (seconds in which two or more of
+  them report at once, i.e. repeated same-time conflicts). Both need three distinct seconds
+  by default. Repeated same-time conflicts therefore qualify without any speed being claimed.
 - `transient_multi_track`: two or more tracks that miss any of these, with the failing
-  reasons (`track_below_min_fixes`, `switches_below_min`, `no_near_simultaneous_separation`).
+  reasons (`track_below_min_fixes`, `persistence_below_min`,
+  `no_near_simultaneous_separation`).
 
 Shared or misconfigured MMSIs, receiver/relay artefacts and bad fixes remain plausible
 explanations for every status.
@@ -65,12 +69,14 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (27 tests, written and observed failing before the module
-existed) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (31 tests; the first 27 were written and observed failing
+before the module existed, the PR #39 review tests before their fixes) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast and slow alternation,
-repeated same-time conflicts, too few switches, input-order invariance, fail-closed contract
+repeated same-time conflicts (0 switches, 3 co-present seconds), two co-present seconds
+(not enough), switches counted only between single-track seconds, too few switches,
+duplicates inside a conflict second, input-order invariance, fail-closed contract
 violations, the record bound, config mapping and static-identity limits.
 
 ## Bounded real-data prefix probe (2024-01-01)
