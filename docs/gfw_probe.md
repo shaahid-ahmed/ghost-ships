@@ -1,12 +1,11 @@
 # GS-04 — Global Fishing Watch access and comparability probe
 
-Owner: T3 (@vrathod07). Status: **in progress** — a tiny authenticated 2024 run with the
-fixed, pinned client was recorded on 2026-12-07 (below): access, pinned v5.0 versions, bounded
-pagination checks and dated identity matching held. After the second and third review passes
-(PR #30) tightened the client, the tiny run was repeated at 17:38 UTC with commit `9a7f141` and
-every check held, including exact dataset identity, page contiguity and vessel-search total
-reconciliation. A fourth, independent review then changed failure reporting and provenance
-(listed below; unit-tested, not yet run live). Closure awaits review of that evidence. GFW events are the output of GFW's own
+Owner: T3 (@vrathod07). Status: **completed** — the acceptance run (below) was made on
+2026-12-08 03:34 UTC from the merged PR #30 client (commit `c8f88d3`, clean tree, recorded in
+the summary itself): status `ok`, exact v5.0 dataset identity on every page for gaps,
+encounters and vessel identity, every bounded paging check held, and 5 of 5 sampled NOAA MMSIs
+had dated identity matches. The gap-comparability limitation and the open items below are
+recorded as limits, not as negative findings. GFW events are the output of GFW's own
 algorithms: **not ground truth**. Absence in GFW is not a negative label; disagreement is not
 a false positive (AGENT_RULES §2). Matching itself is GS-10.
 
@@ -121,7 +120,36 @@ refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API ho
 | `gfw_dataset_version: v5.0` "frozen" | Requests still asked for `:latest` | **Fixed**: event and vessel-identity identifiers pinned to `:v5.0` and checked against the versions the response reports |
 | Pagination "complete" | A walk ending early with fewer entries than `total` would still have been marked complete | **Fixed** with count and shape checks (no such case occurred in the recorded run: fetched = total for gaps and encounters) |
 
-## Tiny authenticated run with the third-pass client (2026-12-07 17:38 UTC)
+## Acceptance run with the merged client (2026-12-08 03:34 UTC)
+
+```bash
+python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
+```
+
+Artifact: `data/gfw_probe/summary_tiny_20261208T033416Z.json` (aggregate only, gitignored) with
+raw caches `gaps.entries_20261208T033416Z.json` and `encounters.entries_20261208T033416Z.json`.
+The summary records `client_commit` `c8f88d3` (the merge of PR #30 into main),
+`client_dirty: false`, `dataset_version_pinned: v5.0` from `configs/config.yaml`, and
+`errors: []`. Top-level status `ok`, exit 0.
+
+| Check | Gaps | Encounters | Vessel identity |
+|---|---|---|---|
+| Dataset reported (checked on every page) | exactly `public-global-gaps-events:v5.0` | exactly `public-global-encounters-events:v5.0` | exactly `public-global-vessel-identity:v5.0`; no deprecation header |
+| Events overlapping 2024-01-01 (`total`) / fetched | 8,711 / 6 (3 pages × 2) | 3,082 / 6 (3 pages × 2) | 5 searches, each complete |
+| Unique / duplicate / missing IDs | 6 / 0 / 0 | 6 / 0 / 0 | 0 duplicate entries |
+| Checks the client enforced (`checks_enforced`) | entries list, stable integer total, contiguous offsets, running count ≤ total, finished walk = total, exact identity every page | same | entries list, stable integer total, no empty page with a cursor, no repeated cursor, running count ≤ total, finished search = total, exact identity every page |
+| Walk complete | no, by design (bounded sample) | no, by design | yes, all 5 |
+| Sampled events tagged US EEZ (8456 / 8453) | 0 of 6 | 0 of 6 | — |
+| NOAA → GFW dated identity (`ais-2024-01-01.csv.zst`, 5 of 5 requested MMSIs sampled) | — | — | **5 dated matches**; 0 outside the day, 0 undated, 0 no ssvid after full search, 0 inconclusive, 0 search errors |
+
+The reading notes under the 17:38 run below apply unchanged: the walk was intentionally
+incomplete; zero US-tagged events in six sampled is not a negative finding; no live
+encounter-partner lookup has been made (no US-tagged encounter sampled; unit-tested only);
+5 of 5 shows the MMSI ↔ `ssvid` mapping is usable, not a match rate; NOAA lacks GFW's
+satellite-reception variables. This run is the first to exercise live the fourth- to
+seventh-review changes (status rule, per-page identity, provenance, timestamped files).
+
+## Superseded: tiny run with the third-pass client (2026-12-07 17:38 UTC)
 
 ```bash
 python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
@@ -196,7 +224,7 @@ that came from the old client.
 
 | Field | Value |
 |---|---|
-| Pinned v5.0 identifiers accepted, exact dataset identity verified | verified in the 17:38 UTC tiny run (above) |
+| Pinned v5.0 identifiers accepted, exact dataset identity verified on every page | verified in the 2026-12-08 03:34 UTC acceptance run (above) |
 | Full walk ends with fetched = total (gaps, encounters) | not run with the fixed client |
 | US-EEZ-tagged encounters: primary / partner / all-participants present in local NOAA files | not run with the fixed client |
 | NOAA → GFW on a larger sample: dated / outside day / none after full search / inconclusive | not run beyond the 5-MMSI tiny sample |
