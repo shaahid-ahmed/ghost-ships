@@ -1,0 +1,182 @@
+{
+  "probe": "GS-04",
+  "run_utc": "2026-12-08T03:34:16+00:00",
+  "client_commit": "c8f88d388cce9f8511e7f59487dd9ce211f10ea1",
+  "client_dirty": false,
+  "window": {
+    "start": "2024-01-01",
+    "end_exclusive": "2024-01-02"
+  },
+  "us_eez_ids": [
+    "8456",
+    "8453"
+  ],
+  "us_eez_scope": "US EEZ 8456 + Hawaii 8453 only; Alaska (8463) excluded to match NOAA MarineCadastre 2024 coverage; US territories not included",
+  "dataset_version_pinned": "v5.0",
+  "dataset_version_source": "configs/config.yaml",
+  "mode": "tiny",
+  "page_size": 2,
+  "max_pages": 3,
+  "status": "ok",
+  "datasets": {
+    "gaps": {
+      "dataset_requested": "public-global-gaps-events:v5.0",
+      "dataset_versions": [
+        "public-global-gaps-events:v5.0"
+      ],
+      "total_reported": 8711,
+      "fetched": 6,
+      "unique_ids": 6,
+      "duplicate_ids": 0,
+      "missing_ids": 0,
+      "pages": 3,
+      "pagination_complete": false,
+      "us_eez_rule": "GFW regions.eez label (the event's mean point); the track need not intersect the EEZ",
+      "in_us_eez": 0,
+      "in_us_eez_by_region": {},
+      "in_us_eez_by_vessel_type": {},
+      "in_us_eez_non_gear": 0,
+      "us_eez_scope": "US EEZ 8456 + Hawaii 8453 only; Alaska (8463) excluded to match NOAA MarineCadastre 2024 coverage; US territories not included",
+      "non_gear_by_window_position": {},
+      "non_gear_starting_in_window": 0,
+      "non_gear_spanning_whole_window": 0,
+      "start_distance_from_shore_km": null,
+      "gap_duration_hours_median": null,
+      "raw_cache": "gaps.entries_20261208T033416Z.json",
+      "status": "ok",
+      "fallback_attempts": [],
+      "pagination_checks": {
+        "checks_enforced": [
+          "entries_is_list",
+          "integer_total_stable",
+          "contiguous_offsets",
+          "running_count_le_total",
+          "finished_walk_count_equals_total",
+          "exact_dataset_identity_every_page"
+        ],
+        "pages_read": 3,
+        "page_size": 2,
+        "versions_reported": [
+          "public-global-gaps-events:v5.0"
+        ],
+        "walk_complete": false,
+        "note": "bounded sample: walk_complete is expected to be false"
+      },
+      "gfw_to_noaa": {
+        "noaa_files_checked": [
+          "ais-2024-01-01.csv.zst"
+        ],
+        "noaa_files_missing": [],
+        "rule": "MMSI appears in the listed NOAA files; not checked at the event's times",
+        "primary": {
+          "mmsis": 0,
+          "present": 0
+        },
+        "events": 0,
+        "primary_ssvid_missing": 0,
+        "status": "ok"
+      }
+    },
+    "encounters": {
+      "dataset_requested": "public-global-encounters-events:v5.0",
+      "dataset_versions": [
+        "public-global-encounters-events:v5.0"
+      ],
+      "total_reported": 3082,
+      "fetched": 6,
+      "unique_ids": 6,
+      "duplicate_ids": 0,
+      "missing_ids": 0,
+      "pages": 3,
+      "pagination_complete": false,
+      "us_eez_rule": "GFW regions.eez label (the event's mean point); the track need not intersect the EEZ",
+      "in_us_eez": 0,
+      "in_us_eez_by_region": {},
+      "in_us_eez_by_vessel_type": {},
+      "in_us_eez_non_gear": 0,
+      "us_eez_scope": "US EEZ 8456 + Hawaii 8453 only; Alaska (8463) excluded to match NOAA MarineCadastre 2024 coverage; US territories not included",
+      "non_gear_by_window_position": {},
+      "non_gear_starting_in_window": 0,
+      "non_gear_spanning_whole_window": 0,
+      "start_distance_from_shore_km": null,
+      "gap_duration_hours_median": null,
+      "raw_cache": "encounters.entries_20261208T033416Z.json",
+      "status": "ok",
+      "fallback_attempts": [],
+      "pagination_checks": {
+        "checks_enforced": [
+          "entries_is_list",
+          "integer_total_stable",
+          "contiguous_offsets",
+          "running_count_le_total",
+          "finished_walk_count_equals_total",
+          "exact_dataset_identity_every_page"
+        ],
+        "pages_read": 3,
+        "page_size": 2,
+        "versions_reported": [
+          "public-global-encounters-events:v5.0"
+        ],
+        "walk_complete": false,
+        "note": "bounded sample: walk_complete is expected to be false"
+      },
+      "gfw_to_noaa": {
+        "noaa_files_checked": [
+          "ais-2024-01-01.csv.zst"
+        ],
+        "noaa_files_missing": [],
+        "rule": "MMSI appears in the listed NOAA files; not checked at the event's times",
+        "primary": {
+          "mmsis": 0,
+          "present": 0
+        },
+        "events": 0,
+        "primary_ssvid_missing": 0,
+        "partner": {
+          "mmsis": 0,
+          "present": 0
+        },
+        "partner_ssvid_missing": 0,
+        "events_all_participants_present": 0,
+        "events_all_participants_unknown": 0,
+        "status": "ok"
+      }
+    }
+  },
+  "blocked_reason": null,
+  "errors": [],
+  "noaa_to_gfw": {
+    "status": "ok",
+    "noaa_file": "ais-2024-01-01.csv.zst",
+    "window": [
+      "2024-01-01",
+      "2024-01-02"
+    ],
+    "sample_rule": "first distinct 9-digit MMSIs in the file, not a random draw",
+    "identity_dataset": "public-global-vessel-identity:v5.0",
+    "identity_versions_reported": [
+      "public-global-vessel-identity:v5.0"
+    ],
+    "identity_deprecation_headers": [],
+    "checks_enforced": [
+      "entries_is_list",
+      "integer_total_stable",
+      "no_empty_page_with_cursor",
+      "no_repeated_cursor",
+      "running_count_le_total",
+      "finished_search_count_equals_total",
+      "exact_dataset_identity_every_page"
+    ],
+    "requested": 5,
+    "sampled": 5,
+    "duplicate_entries": 0,
+    "dated_match": 5,
+    "ssvid_outside_window": 0,
+    "ssvid_undated": 0,
+    "no_ssvid_match_after_full_search": 0,
+    "inconclusive_search_capped": 0,
+    "search_error": 0,
+    "search_errors": [],
+    "rule": "selfReportedInfo ssvid == MMSI transmitting within the sample day (From < day end, To > day start); all result pages followed"
+  }
+}

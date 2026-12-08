@@ -860,5 +860,69 @@ class TestMalformedShapes(unittest.TestCase):
             self.assertEqual(cm.exception.code, 2)
 
 
+class TestAcceptanceEvidence(unittest.TestCase):
+    """The committed GS-04 acceptance summary is the run's own artifact, byte for byte, and
+    says what docs/gfw_probe.md says it says."""
+    PATH = pathlib.Path(__file__).resolve().parents[1] / "docs/gfw_probe_acceptance_summary.json"
+    SHA256 = "166953b180a4713d903cbd5d47ea61611fca91580fefa9341fce388dc2071279"
+
+    def setUp(self):
+        self.raw = self.PATH.read_bytes()
+        self.s = json.loads(self.raw)
+
+    def test_hash_pinned(self):
+        import hashlib
+        self.assertEqual(hashlib.sha256(self.raw).hexdigest(), self.SHA256)
+
+    def test_run_provenance_and_status(self):
+        s = self.s
+        self.assertEqual((s["probe"], s["mode"], s["status"], s["errors"], s["blocked_reason"]),
+                         ("GS-04", "tiny", "ok", [], None))
+        self.assertTrue(s["client_commit"].startswith("c8f88d3"))
+        self.assertIs(s["client_dirty"], False)
+        self.assertEqual((s["dataset_version_pinned"], s["dataset_version_source"]),
+                         ("v5.0", "configs/config.yaml"))
+        self.assertEqual(s["window"], {"start": "2024-01-01", "end_exclusive": "2024-01-02"})
+        self.assertEqual((s["page_size"], s["max_pages"]), (2, 3))
+
+    def test_datasets(self):
+        want = {"gaps": ("public-global-gaps-events:v5.0", 8711),
+                "encounters": ("public-global-encounters-events:v5.0", 3082)}
+        self.assertEqual(set(self.s["datasets"]), set(want))
+        for name, (ident, total) in want.items():
+            d = self.s["datasets"][name]
+            self.assertEqual(d["status"], "ok")
+            self.assertEqual(d["dataset_requested"], ident)
+            self.assertEqual(d["dataset_versions"], [ident])
+            self.assertEqual(d["pagination_checks"]["versions_reported"], [ident])
+            self.assertEqual((d["total_reported"], d["fetched"], d["unique_ids"],
+                              d["duplicate_ids"], d["missing_ids"], d["pages"]),
+                             (total, 6, 6, 0, 0, 3))
+            self.assertIs(d["pagination_complete"], False)       # bounded sample, by design
+            self.assertEqual(d["pagination_checks"]["checks_enforced"],
+                             list(gfw.EVENT_WALK_CHECKS) + [gfw.IDENTITY_CHECK])
+            self.assertEqual(d["fallback_attempts"], [])
+            self.assertEqual(d["in_us_eez"], 0)
+            self.assertEqual(d["gfw_to_noaa"]["status"], "ok")
+
+    def test_identity_sample(self):
+        n = self.s["noaa_to_gfw"]
+        self.assertEqual((n["status"], n["requested"], n["sampled"], n["dated_match"],
+                          n["ssvid_outside_window"], n["ssvid_undated"],
+                          n["no_ssvid_match_after_full_search"], n["inconclusive_search_capped"],
+                          n["search_error"], n["duplicate_entries"]),
+                         ("ok", 5, 5, 5, 0, 0, 0, 0, 0, 0))
+        self.assertEqual(n["identity_versions_reported"], ["public-global-vessel-identity:v5.0"])
+        self.assertEqual(n["identity_deprecation_headers"], [])
+        self.assertEqual(n["checks_enforced"], list(gfw.SEARCH_WALK_CHECKS) + [gfw.IDENTITY_CHECK])
+
+    def test_identifier_free(self):
+        import re
+        text = self.raw.decode()
+        self.assertIsNone(re.search(r"\b\d{9}\b", text), "9-digit number (MMSI?) in summary")
+        for key in ("entries", "ssvid", "token", "Authorization"):
+            self.assertNotIn(f'"{key}"', text)
+
+
 if __name__ == "__main__":
     unittest.main()

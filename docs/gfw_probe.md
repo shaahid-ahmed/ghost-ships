@@ -126,8 +126,14 @@ refused (HTTP 403, error 1010), so a custom `User-Agent` is required. The API ho
 python3 scripts/probe_gfw.py --tiny    # 2024-01-01 only; gaps + encounters; 2 events/page, ≤ 3 pages; 5 identity lookups
 ```
 
-Artifact: `data/gfw_probe/summary_tiny_20261208T033416Z.json` (aggregate only, gitignored) with
-raw caches `gaps.entries_20261208T033416Z.json` and `encounters.entries_20261208T033416Z.json`.
+Committed evidence: [`docs/gfw_probe_acceptance_summary.json`](gfw_probe_acceptance_summary.json),
+a byte-identical copy of the run's aggregate summary
+`data/gfw_probe/summary_tiny_20261208T033416Z.json`, SHA-256
+`166953b180a4713d903cbd5d47ea61611fca91580fefa9341fce388dc2071279`. It holds counts, dataset identifiers, check
+names and file names only: no raw entries, MMSIs, event or vessel IDs, or token.
+`tests/test_gfw_probe.py::TestAcceptanceEvidence` pins that hash and checks every figure in
+this section against the file. The raw caches (`gaps.entries_20261208T033416Z.json`,
+`encounters.entries_20261208T033416Z.json`) stay local and gitignored.
 The summary records `client_commit` `c8f88d3` (the merge of PR #30 into main),
 `client_dirty: false`, `dataset_version_pinned: v5.0` from `configs/config.yaml`, and
 `errors: []`. Top-level status `ok`, exit 0.

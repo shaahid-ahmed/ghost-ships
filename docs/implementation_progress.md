@@ -378,7 +378,8 @@ sample, and checks dataset identity and the running count on every page; these a
 owner's review, and the GS-04 status lines in `docs/tasks.json`, `docs/execution_board.md` and
 `docs/data_dictionary.md` need the board owner's sign-off (both approved and merged in PR #30).
 **Acceptance run** (2026-12-08 03:34 UTC, `--tiny`, from the merged client `c8f88d3`, clean tree,
-recorded in the summary): status `ok`; exact v5.0 dataset identity on every page for gaps,
+recorded in the summary, committed as `docs/gfw_probe_acceptance_summary.json`, SHA-256
+`166953b180a4713d…`, pinned by a test): status `ok`; exact v5.0 dataset identity on every page for gaps,
 encounters and vessel identity; bounded paging held (8,711 gaps, 3,082 encounters, 6 fetched
 each, 0 duplicate or missing IDs); 5 of 5 NOAA MMSIs with dated identity matches, 0 errors or
 inconclusive. GS-04 acceptance is met; it supersedes the 17:38, 16:48 and 15:37 runs. Recorded
