@@ -151,16 +151,20 @@ class TestRowRules(unittest.TestCase):
 class TestLineFraming(unittest.TestCase):
     """MapReduce and Spark read lines; GS-05 reads CSV records. A day must be line-framed."""
 
-    def test_oracle_keeps_a_multiline_record_that_line_readers_break(self):
+    def test_oracle_keeps_a_multiline_record_that_the_line_mapper_loses(self):
+        """Negative control on the job script itself (no runner bypass): why framing is required."""
         import io
         grid, outcomes = g.oracle([(f"ais-{DAY}.csv", io.StringIO(MULTILINE_TEXT))], CELL, BIN)
         self.assertEqual(outcomes["keyed"], 2, "both vessels are valid GS-05 records")
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / f"ais-{DAY}.csv"
-            path.write_text(MULTILINE_TEXT)
-            mapreduce, counters = mr.run([path], CELL, BIN, splits=1, reducers=1)
-        self.assertNotEqual(mapreduce, grid, "line-based jobs lose the record, so parity would fail")
-        self.assertGreaterEqual(counters.get("wrong_field_count", 0) + counters.get("csv_error", 0), 1)
+        env = dict(os.environ, mapreduce_map_input_file=f"hdfs://nn/raw/ais-{DAY}.csv",
+                   PYTHONPATH=str(ROOT / "src"))
+        proc = subprocess.run([sys.executable, str(mr.JOBS / "dedup_mapper.py"), "--cell-deg", str(CELL),
+                               "--bin-minutes", str(BIN)], input=MULTILINE_TEXT.encode(),
+                              capture_output=True, env=env, check=True)
+        mapped = {line.split("\t")[3] for line in proc.stdout.decode().splitlines()}
+        self.assertNotIn("367200001", mapped, "the line mapper drops the multi-line record")
+        self.assertIn("367200002", mapped)
+        self.assertRegex(proc.stderr.decode(), r"coverage_grid,(wrong_field_count|csv_error),[1-9]")
 
     def test_multiline_day_is_refused_before_line_based_jobs(self):
         import io
@@ -171,6 +175,30 @@ class TestLineFraming(unittest.TestCase):
         ok = g.require_line_framed(io.StringIO("\n".join(FIXTURE) + "\n"))
         self.assertEqual(ok["multiline_records"], 0)
         self.assertEqual(ok["records"], len(FIXTURE))
+
+    def test_public_runner_has_no_way_to_skip_the_framing_check(self):
+        import inspect
+        params = inspect.signature(mr.run).parameters
+        self.assertFalse([p for p in params if "fram" in p or "check" in p or "skip" in p], list(params))
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(TypeError):
+                mr.run([write(tmp, FIXTURE)], CELL, BIN, require_framing=False)
+
+    def test_local_runner_refuses_a_multiline_day_by_itself(self):
+        """PR #32 follow-up: the library entry point must not rely on a script's pre-flight."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / f"ais-{DAY}.csv"
+            path.write_text(MULTILINE_TEXT)
+            with self.assertRaisesRegex(ValueError, "span several lines"):
+                mr.run([path], CELL, BIN)
+            zst = Path(tmp) / f"ais-{DAY}.csv.zst"
+            subprocess.run(["zstd", "-q", str(path), "-o", str(zst)], check=True)
+            path.unlink()
+            with self.assertRaisesRegex(ValueError, "span several lines"):
+                mr.run([zst], CELL, BIN)
+            good = write(tmp, FIXTURE)
+            _, counters = mr.run([good], CELL, BIN)
+        self.assertEqual(counters["line_framing"][good.name]["multiline_records"], 0)
 
     def test_last_line_without_newline_is_still_counted(self):
         import io
