@@ -163,14 +163,22 @@ record (no vessel identifiers): [q1_spark_parity.json](q1_spark_parity.json).
 ## Spark on YARN (whole pilot from raw files on HDFS)
 
 The local parity run above still read the files in Python on one machine. On the cluster the whole
-pilot runs in Spark: `ghost_ships.detectors.q1_spark_input` reads the raw daily files from HDFS
-with Spark's text source (one task per `.zst` day, since zstd is not splittable), and the executors
-parse every line with q1_pilot's own rules (MMSI pattern, GS-02 timestamp validation, outside-day
-quarantine, position validity, core/margin boxes). Focal vessels are a distinct set joined back to
-the evaluation day; baseline days keep margin receipts only. The receipts then go to
-`coverage_gaps_spark.detect_spark` and the events are written to HDFS. Spark's line-based reader
-is only safe for line-framed days, so the runner checks every day with the GS-05 reader before
-upload, and a line that ends inside a quoted field also fails the job itself.
+pilot runs in Spark. `ghost_ships.detectors.q1_spark_input` hands each raw day to one task with
+`binaryFiles` (from HDFS on YARN). The task hashes the exact bytes it received (SHA-256), then
+decodes and parses those same bytes as one stream with the oracle's reader settings (zstd CLI with
+the oracle's flags, UTF-8 with replacement, `csv.reader` with newline="", frozen header first), so
+quoted multi-line records are read exactly as the oracle reads them and the hash recorded for a day
+is the hash of what was parsed. The executors then apply q1_pilot's own rules (MMSI pattern, GS-02
+timestamp validation, outside-day quarantine, position validity, core/margin boxes). Focal vessels
+are a distinct set joined back to the evaluation day; baseline days keep margin receipts only. The
+receipts go to `coverage_gaps_spark.detect_spark` and the events are written to HDFS.
+
+**Source binding.** Before any detection or output the job requires the hashes its tasks computed
+to equal the spec's hash for every day, and after the events are written it collects them again from
+the same parsed data (a partition lost and re-read in between is re-hashed) and requires them to be
+unchanged; either mismatch fails the job. The runner's own checks (download, `zstd -t`, HDFS
+read-back hash) are recorded as an attestation only; `compare` cross-checks that record against the
+job's own input paths and hashes rather than trusting it.
 
 ```bash
 python3 scripts/q1_yarn_parity.py spec --run data/gold/q1_pilot/<oracle run>   # laptop: freeze the run
@@ -183,26 +191,42 @@ python3 scripts/q1_yarn_parity.py compare --run <oracle run> --events q1-yarn-ev
 
 The spec carries the oracle run's days, region, available days, source hashes, thresholds and
 detector version; the job refuses a spec that does not match the packaged code. The runner
-downloads each day from NOAA, checks its SHA-256 against the spec, runs `zstd -t`, checks the header
-and line framing, uploads to a new HDFS root and hashes the read-back copy. `compare` passes only if
-spec, detector, config, source snapshot, verified sources, receipts, per-day input counts and every
-event match. Tests (`tests/test_q1_spark_input.py`, in `make test-spark`): synthetic days with
-every row rule the oracle has (wrong width, blank line, bad MMSI/time, outside day, bad position,
-quoted comma, duplicates, same-second conflict, a vessel focal only through a bad-time row) give the
-same receipts and counts as the oracle, the submitted job reproduces an oracle run end to end,
-multi-line records and repeated headers fail closed, and five planted selection bugs are caught.
+downloads each day from NOAA, checks its SHA-256 against the spec, runs `zstd -t`, uploads to a new
+HDFS root and hashes the read-back copy. `compare` passes only if all 13 checks hold: same spec,
+detector, config and source snapshot; the bytes Spark parsed hash to the oracle's sources, before
+and after the run; inputs were HDFS paths; the runner's attestation lists exactly the expected
+checks and uploaded each day to the very path the job read; same receipts and per-day counts; the
+recorded event total and the status/coverage table (recomputed from the compared events) agree; and
+every event is identical.
 
-**Cluster result (2026-12-07 UTC, NYU Dataproc, Spark 3.5.3 on YARN, Python 3.11):**
-`application_1788279331828_14646` read the 5 verified days (2024-01-08, -15, -22, -29 and 2024-02-05;
-36,320,724 data rows, all line-framed) from HDFS as 5 input partitions, selected the same 1,211,646
-receipts and 386 focal vessels as the oracle with identical per-day read/kept counts, and produced
-the same 2,640 events: 0 missing, 0 extra, 0 field differences (in the study region 89 supported /
-0 coverage_drop / 5 unknown). Resources were the cluster defaults: 2 executors x 1 core x 2 GiB,
-64 shuffle partitions. Time: 377.1 s to read, parse and select (the Python line parsing in 5
-non-splittable tasks on 2 cores dominates) and 63.6 s to detect and write. These timings are one
-run on shared defaults, not a scaling measurement. Record (aggregate, no vessel identifiers):
-[q1_spark_yarn_run.json](q1_spark_yarn_run.json); events stay on HDFS and in the git-ignored run
-directory.
+Tests (`tests/test_q1_spark_input.py`, 10 cases, run by `make test-spark`): synthetic days
+with every record rule the oracle has (wrong width, blank line, bad MMSI/time, outside day, bad
+position, quoted comma, quoted multi-line field, repeated header line, duplicates, same-second
+conflict, a vessel focal only through a bad-time record) give the same receipts, counts and source
+hashes as the oracle; the submitted job reproduces an oracle run end to end; a day whose bytes change
+after the spec is frozen (only a vessel name, so the receipts would be identical) stops the job
+before anything is written; a truncated day fails closed; and the comparator rejects each false or
+missing claim (empty runner checks, wrong upload path, missing day, wrong consumed or after-run hash,
+a status table that does not match the events, local paths, a different spec). Planted bugs in the
+hash check, the hashing, the status recomputation and each runner cross-check are all caught.
+
+**Cluster result (2026-12-08 UTC, NYU Dataproc, Spark 3.5.3 on YARN, Python 3.11):**
+`application_1788279331828_14660` read the 5 verified days (2024-01-08, -15, -22, -29 and 2024-02-05;
+36,320,724 data rows) from HDFS as 5 input partitions. The SHA-256 its tasks computed over the bytes
+they parsed equals the oracle's source hash for every day, before detection and after output. It
+selected the same 1,211,646 receipts and 386 focal vessels as the oracle with identical per-day
+read/kept counts, and produced the same 2,640 events: 0 missing, 0 extra, 0 field differences (in
+the study region 89 supported / 0 coverage_drop / 5 unknown); all 13 compare checks pass. Resources
+were the cluster defaults: 2 executors x 1 core x 2 GiB (+1 GiB overhead), 64 shuffle partitions.
+Time: 232.7 s to read, hash, parse and select (Python parsing in 5 non-splittable tasks on 2 cores
+dominates) and 71.1 s to detect and write. One run on shared defaults, not a scaling measurement.
+Record (aggregate, no vessel identifiers): [q1_spark_yarn_run.json](q1_spark_yarn_run.json); events
+stay on HDFS and in the git-ignored run directory.
+
+Superseded: `application_1788279331828_14646` (2026-12-07) produced the same 2,640 events (same
+canonical events hash) with Spark's text reader, but its source provenance was only the runner's
+pre-submit hashes and it relied on a line-framing preflight; the PR #37 review asked for the bytes
+Spark consumes to be bound to the spec, which the run above does.
 
 ## Coverage grid (Hadoop MapReduce and Spark)
 

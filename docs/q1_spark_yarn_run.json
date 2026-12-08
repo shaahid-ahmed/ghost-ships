@@ -1,17 +1,49 @@
 {
-  "application_id": "application_1788279331828_14646",
+  "allow_local": false,
+  "application_id": "application_1788279331828_14660",
   "checks": {
+    "consumed_bytes_match_oracle_sources": true,
+    "consumed_bytes_unchanged_during_run": true,
     "event_count_recorded": true,
     "identical_events": true,
+    "inputs_on_hdfs": true,
+    "runner_record_consistent": true,
     "same_config": true,
     "same_detector": true,
     "same_input_counts": true,
     "same_receipts": true,
     "same_source_snapshot": true,
     "same_spec": true,
-    "sources_verified": true
+    "status_table_matches_events": true
   },
   "config_hash": "00172a02a29e41bf",
+  "consumed_sources": {
+    "2024-01-08": {
+      "bytes": 192560479,
+      "decoder": "zstd-cli",
+      "sha256": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4"
+    },
+    "2024-01-15": {
+      "bytes": 200161341,
+      "decoder": "zstd-cli",
+      "sha256": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716"
+    },
+    "2024-01-22": {
+      "bytes": 185123763,
+      "decoder": "zstd-cli",
+      "sha256": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7"
+    },
+    "2024-01-29": {
+      "bytes": 192642041,
+      "decoder": "zstd-cli",
+      "sha256": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c"
+    },
+    "2024-02-05": {
+      "bytes": 217268050,
+      "decoder": "zstd-cli",
+      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+    }
+  },
   "deploy_mode": "client",
   "detector_version": "gs06-oracle-0.2",
   "events": {
@@ -34,7 +66,6 @@
     "executor.instances": "2",
     "executor.memory": "2048m"
   },
-  "hdfs_root": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a",
   "input_counts": {
     "days": {
       "2024-01-08": {
@@ -64,6 +95,13 @@
     "rows_outside_source_date": 0
   },
   "input_partitions": 5,
+  "input_paths": [
+    "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-08.csv.zst",
+    "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-15.csv.zst",
+    "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-22.csv.zst",
+    "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-29.csv.zst",
+    "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-02-05.csv.zst"
+  ],
   "master": "yarn",
   "ok": true,
   "oracle_run": "run-20261128T165328Z",
@@ -72,104 +110,74 @@
     "oracle": 1211646,
     "yarn": 1211646
   },
+  "runner_attestation": {
+    "days": {
+      "2024-01-08": {
+        "checks": [
+          "sha256 vs spec",
+          "zstd -t",
+          "HDFS read-back sha256"
+        ],
+        "file": "ais-2024-01-08.csv.zst",
+        "sha256": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4",
+        "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-08.csv.zst",
+        "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-08.csv.zst"
+      },
+      "2024-01-15": {
+        "checks": [
+          "sha256 vs spec",
+          "zstd -t",
+          "HDFS read-back sha256"
+        ],
+        "file": "ais-2024-01-15.csv.zst",
+        "sha256": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716",
+        "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-15.csv.zst",
+        "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-15.csv.zst"
+      },
+      "2024-01-22": {
+        "checks": [
+          "sha256 vs spec",
+          "zstd -t",
+          "HDFS read-back sha256"
+        ],
+        "file": "ais-2024-01-22.csv.zst",
+        "sha256": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7",
+        "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-22.csv.zst",
+        "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-22.csv.zst"
+      },
+      "2024-01-29": {
+        "checks": [
+          "sha256 vs spec",
+          "zstd -t",
+          "HDFS read-back sha256"
+        ],
+        "file": "ais-2024-01-29.csv.zst",
+        "sha256": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c",
+        "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-01-29.csv.zst",
+        "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-29.csv.zst"
+      },
+      "2024-02-05": {
+        "checks": [
+          "sha256 vs spec",
+          "zstd -t",
+          "HDFS read-back sha256"
+        ],
+        "file": "ais-2024-02-05.csv.zst",
+        "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
+        "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b/raw/ais-2024-02-05.csv.zst",
+        "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-05.csv.zst"
+      }
+    },
+    "hdfs_root": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207b",
+    "note": "runner-reported download/upload checks; cross-checked against the job's own input paths and the oracle hashes, not re-executed here"
+  },
   "scope": "GS-06 Q1 pilot re-run on Spark/YARN from raw daily files on HDFS, compared with the oracle",
   "seconds": {
-    "detect_and_write": 63.6,
-    "read_parse_select": 377.1
+    "detect_and_write": 71.1,
+    "read_parse_select": 232.7
   },
   "shuffle_partitions": 64,
-  "source_days": {
-    "2024-01-08": {
-      "checks": [
-        "sha256 vs spec",
-        "zstd -t",
-        "first line = frozen header",
-        "line framing (GS-05 reader)",
-        "HDFS read-back sha256"
-      ],
-      "file": "ais-2024-01-08.csv.zst",
-      "framing": {
-        "multiline_records": 0,
-        "physical_lines": 7206402,
-        "records": 7206402
-      },
-      "sha256": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4",
-      "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a/raw/ais-2024-01-08.csv.zst",
-      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-08.csv.zst"
-    },
-    "2024-01-15": {
-      "checks": [
-        "sha256 vs spec",
-        "zstd -t",
-        "first line = frozen header",
-        "line framing (GS-05 reader)",
-        "HDFS read-back sha256"
-      ],
-      "file": "ais-2024-01-15.csv.zst",
-      "framing": {
-        "multiline_records": 0,
-        "physical_lines": 7280469,
-        "records": 7280469
-      },
-      "sha256": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716",
-      "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a/raw/ais-2024-01-15.csv.zst",
-      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-15.csv.zst"
-    },
-    "2024-01-22": {
-      "checks": [
-        "sha256 vs spec",
-        "zstd -t",
-        "first line = frozen header",
-        "line framing (GS-05 reader)",
-        "HDFS read-back sha256"
-      ],
-      "file": "ais-2024-01-22.csv.zst",
-      "framing": {
-        "multiline_records": 0,
-        "physical_lines": 6957946,
-        "records": 6957946
-      },
-      "sha256": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7",
-      "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a/raw/ais-2024-01-22.csv.zst",
-      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-22.csv.zst"
-    },
-    "2024-01-29": {
-      "checks": [
-        "sha256 vs spec",
-        "zstd -t",
-        "first line = frozen header",
-        "line framing (GS-05 reader)",
-        "HDFS read-back sha256"
-      ],
-      "file": "ais-2024-01-29.csv.zst",
-      "framing": {
-        "multiline_records": 0,
-        "physical_lines": 7052949,
-        "records": 7052949
-      },
-      "sha256": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c",
-      "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a/raw/ais-2024-01-29.csv.zst",
-      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-29.csv.zst"
-    },
-    "2024-02-05": {
-      "checks": [
-        "sha256 vs spec",
-        "zstd -t",
-        "first line = frozen header",
-        "line framing (GS-05 reader)",
-        "HDFS read-back sha256"
-      ],
-      "file": "ais-2024-02-05.csv.zst",
-      "framing": {
-        "multiline_records": 0,
-        "physical_lines": 7822963,
-        "records": 7822963
-      },
-      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
-      "uploaded_as": "hdfs://nyu-dataproc-m/user/ak12486_nyu_edu/ghost-ships/q1-spark/run-20261207a/raw/ais-2024-02-05.csv.zst",
-      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-05.csv.zst"
-    }
-  },
+  "source_binding": "SHA-256 computed by the Spark tasks over the exact bytes they parsed; checked against the spec before detection and again after output",
   "source_snapshot": "77597ffc1a6229adff5e7bbd385bc316f4e6d696d540ca562e579e728efa73c6",
   "spark_version": "3.5.3",
   "yarn_final_by_coverage_in_study": {
