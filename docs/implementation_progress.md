@@ -5,10 +5,10 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PR #28 merged the bounded GS-05 row adapter and
-GS-13 probe; PRs #29, #31, #32 and #33 added GS-07/Q1/U1 reference work. This new
-GS-05 bounded receipt/conflict projection remains on a feature branch until
-reviewed and merged.
+main_branch_protection.json. PRs #28 and #34 merged the bounded GS-05 row,
+receipt and conflict adapters; #37 merged a bounded GS-06 YARN pilot and #36
+completed GS-03. The GS-05 source-bound day stage described below remains on
+this feature branch until reviewed and merged.
 
 ## README-per-PR policy
 
@@ -125,14 +125,32 @@ nullability and the conflict handoff for GS-06. The earlier actual-source
 1,000-row prefix check predates this projection. Eight synthetic compressed
 fixture tests cover input-set verification, including adversarial path, ETag
 and during-validation manifest-append cases; the full local suite ran 362
-tests (10 Spark skips). `verify_input_set` derives an
-input-set identifier from the latest GS-02 manifest and revalidated full
-compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
-See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
-a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
-The GS-03 prerequisite is complete (Principal Ports registered 2026-12-07); the
-row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
+tests (10 Spark skips). `verify_input_set` derives an input-set identifier from the latest GS-02 manifest
+and revalidated full compressed archives; by itself it cannot bind arbitrary
+projected rows to those bytes. **Neither silver table is persisted.**
+
+On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
+streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
+consumed-byte digest and source-day row count, then reserves a no-clobber
+staging directory with an atomic readiness marker. An explicit byte budget
+and free-space gate bound new JSONL output. Failed or interrupted private
+stages remain for inspection; existing ready stages are read back against
+their digest/count rather than overwritten.
+The actual 2024-01-02 archive was refreshed through GS-02's existing-file
+validation without downloading or modifying its compressed bytes, then staged:
+**7,292,731 physical rows**, 7,292,731 bronze, 0 row quarantine; the JSONL is
+**5,384,144,256 bytes**. A separate rerun revalidated the archive and read back
+the JSONL digest and line count. This is a **large local staging artifact, not
+typed Parquet or annual capacity evidence**. The source's latest manifest now
+contains a successful full-day validation. Synthetic tests cover a changed
+decoder input and edited existing stage. See [partial contract](gs05_evidence_contract.md).
+
+The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
+the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
+Remaining: typed bronze/quarantine and both silver Parquet branches, global
+grouping, published snapshot pointer/recovery, carries and event ID rules.
 
 ## GS-06 — in progress (T1)
 

@@ -79,9 +79,12 @@ GS-07 handoff; `docs/silver_heard_at_contract.md` proposes the T1/GS-06 receipt
 handoff. T4 preserves bad-position `heard_at` receipts, exact raw duplicates and
 same-time conflicting fixes; T2 derives H3. These projections are **not** Spark
 Parquet tables: an input-set ID is derived from the latest GS-02 manifest
-and full-file revalidation via `verify_input_set`, but there is **no** persistent
-quarantine, archive-to-projected-row attestation, global grouping or atomic
-publication. GS-13 remains unapproved.
+and full-file revalidation via `verify_input_set`. The feature-branch
+`stage_day` binds one complete 2024 archive's **consumed compressed bytes**
+to a private, read-back-checked JSONL copy of every physical row (7,292,731
+rows on 2024-01-02). This is not typed bronze, quarantine Parquet or either
+silver table; there is **no** global grouping, atomic published snapshot,
+automatic crash recovery or annual capacity approval. GS-13 remains unapproved.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 

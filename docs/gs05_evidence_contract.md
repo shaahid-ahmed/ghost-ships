@@ -44,4 +44,39 @@ provenance of *arbitrary rows* supplied to `project_evidence`: that still needs
 a decoder-to-lake binding. An ingest manifest cannot itself prove remote
 publisher authenticity.
 
-Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 port context remains unfinished; this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
+## Source-bound full-day staging (2026-12-08; feature branch)
+
+`ghost_ships.lake.stage.stage_day(raw_dir, day, stage_root)` requires a complete,
+latest GS-02 validation record and revalidates the archive. It feeds one open
+compressed-file descriptor into zstd while hashing those **consumed bytes**,
+streams every physical `adapt_row` result into private `rows.jsonl`, and checks
+decoder exit, byte digest and exact validated row count before a no-clobber
+directory reservation and atomic `.ready` marker. `manifest.json` records the
+source-day/hash/snapshot, counts and JSONL SHA-256. A same-source rerun rechecks
+the existing stage's file digest, line count, disposition sums and readiness;
+conflicting content fails rather than being overwritten. The first pilot
+predated `.ready`; a fully revalidated legacy stage gains that marker without
+replacing raw rows. Interrupted `.staging-*` or unready `date=*` directories
+remain private for manual inspection/recovery, **not** published lake data.
+Supply an explicit byte budget for a new stage; the writer refuses a day whose
+JSONL exceeds it and checks available space first. Do not automatically retry
+many days: one day consumed 5.38 GB and GS-13 has not approved annual capacity.
+
+Example, from the repo root with an already validated existing NOAA pilot day:
+
+```bash
+PYTHONPATH=src python3 -c 'from pathlib import Path; from ghost_ships.lake.stage import stage_day; print(stage_day(Path("data/raw"), "2024-01-02", Path("data/bronze/gs05-stage"), max_stage_bytes=6*1024**3))'
+```
+
+**Measured only for 2024-01-02:** 7,292,731 physical rows = 7,292,731 bronze
++ 0 quarantined, 5,384,144,256 private JSONL bytes. Source SHA-256
+`43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d`;
+staged JSONL SHA-256 `4ce031efb65bb826b8ea56dcbff8999a9a1cf5243e27b9f3312765fad8bcc5ed`.
+The independent rerun read back the same digest and count. This is a local,
+verbose **staging** receipt, **not typed bronze/quarantine Parquet or a
+published lake snapshot**; it has no global grouping, silver tables, cluster
+capacity proof or automatic crash-stage recovery. Do not extrapolate its
+storage cost to 366 days or commit its raw rows. The verifier cannot prove
+authenticity of the remote publisher or recover a syntactically corrupt source.
+
+Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 is complete via the bounded Principal Ports substitute (WPI not acquired); this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
