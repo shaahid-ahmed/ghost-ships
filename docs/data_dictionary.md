@@ -72,7 +72,7 @@ is still **unmeasured** and is the number the capacity gate turns on.
 | NOAA OCM Anchorages (InPort 48849) | designated anchorage confound | CC0; US designated areas only (33 CFR + ENCs); informal anchoring not represented; NAD83 |
 | Natural Earth 1:10m coastline | display/coastline context | public domain; no authoritative inland-water or nearshore rejection |
 | Marine Regions World EEZ v12 | geographic context | CC BY 4.0 with attribution; EEZ includes internal/archipelagic waters; not a coverage proxy |
-| GFW Events API | external algorithm agreement | GS-04: token, versions, pagination, comparable event/identity population; not ground truth |
+| GFW Events API | external algorithm agreement | GS-04: token, versions, pagination, comparable event/identity population; not ground truth. Probe status and findings: `docs/gfw_probe.md` |
 
 Acquisition state, checksums, measured CRS and footprints are in `reference_layers.json`. Outside
 an acquired footprint the context is `unknown`, never "far from port". Keep reference data and

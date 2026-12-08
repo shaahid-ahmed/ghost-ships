@@ -8,6 +8,7 @@ data/checkpoints/
 *.zip
 *.zst
 data/reference/
+data/gfw_probe/
 # U1 snapshots hold vessel identifiers
 dashboard/data/
 docs/research/
@@ -29,3 +30,5 @@ __pycache__/
 # secrets: GFW token, mongo creds live here, never commit
 .env
 configs/overrides.yaml
+
+.DS_Store
