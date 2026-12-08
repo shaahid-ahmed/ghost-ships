@@ -340,13 +340,52 @@ Still open for U1:
   `PILOT_ANCHOR` together with its committed summary.
 - Completion of GS-12 is the product owner's call.
 
+## GS-04 — in progress (T3)
+
+Authenticated v3 access, `:latest` resolving to v5.0, and complete pagination for gaps
+(11,611 events) and encounters (9,394) were measured on 2026-11-28; port visits (1,078,333)
+stayed partial. Review on PR #30 found unsupported claims, now fixed in the client and
+withdrawn from the docs: encounter checks covered only one participant; the identity check
+was an undated first-page field search; the v5.0 freeze was not enforced; pagination did not
+compare entries with `total`; EEZ counts and NOAA presence were over-interpreted. The client
+now pins and verifies `:v5.0`, fails closed on inconsistent pages, reports duplicates, checks
+both encounter participants, and matches identities on dated `selfReportedInfo` records across
+all result pages (pinned `public-global-vessel-identity:v5.0`; a capped search without a dated
+match is inconclusive, never a non-match). Tiny authenticated run with the pinned client recorded 2026-12-07 (`--tiny`, 2024-01-01):
+v5.0 reported for gaps, encounters and vessel identity; 3 pages × 2 per dataset with stable
+totals (8,711 gaps, 3,082 encounters) and advancing offsets, intentionally not a full walk;
+0 of 6 sampled events per dataset tagged US EEZ, which is not a negative finding; 5 of 5
+sampled NOAA MMSIs had dated identity matches. A second review then required exact
+dataset-identity checks, a mandatory identity-search version, vessel-search total
+reconciliation (an empty page with a cursor fails) and explicit unknowns for missing encounter
+partners; all are implemented with regression tests. `--tiny` was repeated with that client
+at 16:48 UTC: status ok, exact dataset identity for gaps, encounters and vessel identity, all 5
+identity searches reconciled with `total`, same counts as before; no live encounter-partner
+lookup yet (no US-tagged encounter sampled). A third, self-review pass then added page
+contiguity and a running-count bound to the event walk, a separate `ssvid_undated` identity
+outcome, UTC parsing of identity dates, and a refusal to combine `--tiny` with options it
+overrides; `--tiny` with that client (commit `9a7f141`) at 17:38 UTC held every check with the
+same counts, superseding the 16:48 and 15:37 runs. A fourth, independent review then made the
+probe report `partial`/`error` (exit 1) when any dataset fails, narrowed the encounters
+fallback to unknown-dataset answers, rejected unpinned `--datasets` versions, recorded
+`client_commit`/`client_dirty` in timestamped never-overwritten summaries, stated the US scope
+(8456 + 8453; Alaska 8463 excluded to match NOAA), took `pagination_checks` from the checks the
+client ran, and tightened identity date edges and UTC window buckets; a further pass made `ok`
+also require a complete NOAA membership check, uncapped identity searches and a full identity
+sample, and checks dataset identity and the running count on every page; these are unit-tested
+(including end-to-end `main()` tests) and not yet run live. `configs/config.yaml` changes
+`gfw_dataset_version` from `null` to `v5.0` with a comment; as a shared file it needs the config
+owner's review, and the GS-04 status lines in `docs/tasks.json`, `docs/execution_board.md` and
+`docs/data_dictionary.md` need the board owner's sign-off. Closure awaits review. Still open beyond
+acceptance: region-filtered port-visit walk; GS-10 matching.
+
 ## Other gates
 
 GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
-carried to GS-05 as flags-only. GS-04 needs authenticated GFW access.
+carried to GS-05 as flags-only. GS-04 in progress; see its section above.
 
 ## Next implementation order
 
