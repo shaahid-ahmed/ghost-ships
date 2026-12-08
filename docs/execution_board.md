@@ -1,6 +1,6 @@
 # Execution board
 
-Status: **GS-00, GS-01 and GS-02 completed; GS-03, GS-04, GS-05, GS-06, GS-07, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
+Status: **GS-00, GS-01, GS-02 and GS-03 completed; GS-04, GS-05, GS-06, GS-07, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
 No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 completed 2026-11-19: deadline 2026-11-29, 5-person team, stack/signed scope instructor-approved. The original M1 11-22 and M2 11-25 targets were missed; M3 11-27 remains unverified. See [PLAN §8](../PLAN.md) for the unsatisfied gates and scope rule.
 
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The
@@ -38,7 +38,7 @@ slots — is in [course alignment](course_alignment.md); the per-iteration inter
 | What cluster/storage resources are allocated? | T4 / GS-01, GS-13 | Scheduler quota, HDFS replication and measured capacity |
 | Are MapReduce, Kafka, Avro and Mongo mandatory? | T4 / GS-00 | Rubric decision; required components cannot be silently removed |
 | Can we query and compare GFW in the study footprint? | T5 / GS-04 | Authenticated pilot and comparable population; blockers explicitly escalated |
-| Which reference mask distinguishes ports/anchorages? | T1 / GS-03 | Coverage/terms inspection; WPI-only interpretation limited |
+| Which reference mask distinguishes ports/anchorages? | T1 / GS-03 | Partly closed: NOAA designated anchorages and USACE Principal Ports (150 US port-limit polygons) registered with terms and measured footprints; WPI unavailable. Neither layer is complete, so missing context stays `unknown` |
 | What baseline windows and spatial covering are defensible? | T1 / GS-06, T2 / GS-07 | Calibrated prior-only coverage and brute-force boundary parity |
 | Which split/labels/thresholds are frozen? | T5 / GS-10 | Unseen holdout, review rubric, minimum adjudicable count, interval-width/usefulness criteria and config hash before evaluation |
 | What if the full year cannot fit? | T4 / GS-13, team/instructor / GS-00 | Explicit revised-scope approval; partial data stay labeled partial |
