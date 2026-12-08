@@ -1,0 +1,298 @@
+"""GS-08 identity/position evidence checks (T3).
+
+Duplicates, same-time conflicts and positive-elapsed-time speed must stay on separate
+paths; clock noise must not become a speed outlier; persistence is required before a
+multi-track (clone) candidate; provider-modified static identity limits are reported.
+"""
+import random
+import sys
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ghost_ships.ingest.validation import HEADER  # noqa: E402 - local src path above
+from ghost_ships.lake.bronze import adapt_row  # noqa: E402
+from ghost_ships.lake.views import project_evidence  # noqa: E402
+
+DAY = "2024-01-02"
+SHA = "a" * 64
+SNAPSHOT = "b" * 64
+FILE = f"ais-{DAY}.csv.zst"
+MMSI = "368219290"
+NY = (-73.8, 40.5)  # (lon, lat)
+FAR = (-70.9, 42.3)  # roughly 310 km from NY
+
+
+def spec(time, lonlat, mmsi=MMSI, **extra):
+    lon, lat = lonlat
+    return {"mmsi": mmsi, "base_date_time": f"{DAY} {time}",
+            "longitude": repr(lon), "latitude": repr(lat), **extra}
+
+
+def project(*specs):
+    records = []
+    for ordinal, s in enumerate(specs, 1):
+        raw = {k: "" for k in HEADER}
+        raw.update(sog="0.0", transceiver="A")
+        raw.update(s)
+        records.append(adapt_row([raw[k] for k in HEADER], source_date=DAY,
+                                 source_sha256=SHA, ordinal=ordinal))
+    return project_evidence(records, source_date=DAY, source_sha256=SHA, source_file=FILE,
+                            source_snapshot=SNAPSHOT, max_records=max(1, len(records)))
+
+
+def positions(*specs):
+    return project(*specs)["positions"]
+
+
+def params(**overrides):
+    from ghost_ships.detectors.identity_evidence import IdentityParams
+    base = dict(review_max_knots=50.0, clock_tolerance_s=1.0, clone_window_s=600.0,
+                clone_min_sep_m=50_000.0, clone_min_track_fixes=3, clone_min_alternations=2)
+    base.update(overrides)
+    return IdentityParams(**base)
+
+
+def check(rows, **overrides):
+    from ghost_ships.detectors.identity_evidence import check_identity_evidence
+    return check_identity_evidence(rows, params(**overrides), max_records=10_000)
+
+
+class TestSeparatePaths(unittest.TestCase):
+    def test_exact_duplicates_take_the_duplicate_path_only(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", NY)))
+        self.assertEqual(len(out["duplicates"]), 1)
+        dup = out["duplicates"][0]
+        self.assertEqual(dup["n_rows"], 2)
+        self.assertEqual(len(set(dup["source_row_keys"])), 2)  # physical rows kept
+        self.assertEqual(dup["exact_raw_multiplicities"], [2, 2])
+        self.assertEqual(out["conflicts"], [])
+        self.assertEqual(out["speed_edges"], [])
+        self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 0)
+
+    def test_same_point_with_different_fields_is_a_duplicate_position_not_a_conflict(self):
+        out = check(positions(spec("00:00:00", NY, sog="1.0"), spec("00:00:00", NY, sog="2.0")))
+        self.assertEqual(len(out["duplicates"]), 1)
+        self.assertEqual(out["duplicates"][0]["exact_raw_multiplicities"], [1, 1])
+        self.assertEqual(out["conflicts"], [])
+
+    def test_same_time_separation_is_conflict_evidence_never_a_speed(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", FAR),
+                              spec("00:10:00", NY)))
+        self.assertEqual(len(out["conflicts"]), 1)
+        conflict = out["conflicts"][0]
+        self.assertEqual(conflict["n_distinct_positions"], 2)
+        self.assertGreater(conflict["max_separation_m"], 300_000)
+        self.assertNotIn("implied_knots", conflict)
+        self.assertEqual(out["duplicates"], [])
+        for edge in out["speed_edges"]:
+            self.assertGreater(edge["dt_s"], 0)
+            self.assertNotEqual(edge["time_from"], edge["time_to"])
+
+    def test_positive_dt_jump_is_a_speed_edge_with_nominal_and_clock_bounded_speed(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:01:00", (NY[0], NY[1] + 0.09))))
+        self.assertEqual(out["conflicts"], [])
+        self.assertEqual(out["duplicates"], [])
+        [edge] = out["speed_edges"]
+        self.assertEqual(edge["status"], "exceeds_review_threshold")
+        self.assertEqual(edge["dt_s"], 60.0)
+        self.assertGreater(edge["implied_knots_nominal"], edge["implied_knots_lower_bound"])
+        self.assertGreater(edge["implied_knots_lower_bound"], 50.0)
+        self.assertFalse(edge["endpoint_conflict"])
+
+    def test_plausible_fast_vessel_is_not_flagged(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:01:00", (NY[0], NY[1] + 0.00833))))
+        self.assertEqual(out["speed_edges"], [])
+        self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 1)
+        self.assertEqual(out["multi_track"], [])
+
+    def test_vessels_never_mix(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", FAR, mmsi="366999999")))
+        self.assertEqual(out["conflicts"], [])
+        self.assertEqual(out["speed_edges"], [])
+
+    def test_gs05_conflict_flag_disagreement_fails_closed(self):
+        rows = positions(spec("00:00:00", NY), spec("00:00:00", FAR))
+        rows[0] = {**rows[0], "same_time_conflict": False}
+        with self.assertRaisesRegex(ValueError, "same_time_conflict"):
+            check(rows)
+
+    def test_row_outside_the_silver_contract_fails_closed(self):
+        rows = positions(spec("00:00:00", NY))
+        with self.assertRaisesRegex(ValueError, "mmsi"):
+            check([{**rows[0], "mmsi": 368219290}])
+        with self.assertRaisesRegex(ValueError, "missing"):
+            check([{k: v for k, v in rows[0].items() if k != "same_time_conflict"}])
+
+    def test_bound_is_enforced_without_partial_output(self):
+        from ghost_ships.detectors.identity_evidence import check_identity_evidence
+        rows = positions(spec("00:00:00", NY), spec("00:01:00", NY))
+        with self.assertRaisesRegex(ValueError, "max_records"):
+            check_identity_evidence(rows, params(), max_records=1)
+
+
+class TestClockNoise(unittest.TestCase):
+    def test_one_second_jitter_is_clock_sensitive_not_an_outlier(self):
+        # 40 m in 1 s is ~78 kn nominal, but only ~26 kn if each stamp may be off by 1 s.
+        out = check(positions(spec("00:00:00", NY), spec("00:00:01", (NY[0], NY[1] + 0.00036))))
+        [edge] = out["speed_edges"]
+        self.assertEqual(edge["status"], "clock_sensitive")
+        self.assertGreater(edge["implied_knots_nominal"], 50.0)
+        self.assertLessEqual(edge["implied_knots_lower_bound"], 50.0)
+        self.assertEqual(out["counts"]["edges_exceeding_review_threshold"], 0)
+        self.assertEqual(out["multi_track"], [])
+
+    def test_zero_tolerance_makes_the_same_jitter_an_outlier(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:01", (NY[0], NY[1] + 0.00036))),
+                    clock_tolerance_s=0.0)
+        self.assertEqual(out["speed_edges"][0]["status"], "exceeds_review_threshold")
+
+    def test_tiny_same_second_disagreement_stays_a_conflict_on_one_track(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:00:00", (NY[0], NY[1] + 0.00027)),
+                              spec("00:01:00", NY)))
+        self.assertEqual(len(out["conflicts"]), 1)
+        self.assertLess(out["conflicts"][0]["max_separation_m"], 50)
+        self.assertEqual(out["multi_track"], [])
+
+    def test_jittered_alternating_stamps_on_one_track_do_not_create_clones(self):
+        # Reports stamped out of order by a second still form one plausible track.
+        rows = positions(*(spec(f"00:00:{s:02d}", (NY[0], NY[1] + 0.00005 * k))
+                           for k, s in enumerate([0, 2, 1, 3, 5, 4, 6])))
+        out = check(rows)
+        self.assertEqual(out["counts"]["edges_exceeding_review_threshold"], 0)
+        self.assertEqual(out["multi_track"], [])
+
+
+class TestPersistence(unittest.TestCase):
+    def test_single_bad_fix_is_an_isolated_jump_not_a_clone(self):
+        out = check(positions(spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", FAR),
+                              spec("00:03:00", NY), spec("00:04:00", NY)))
+        [jump] = out["isolated_jumps"]
+        self.assertEqual(jump["time"], f"{DAY}T00:02:00Z")
+        self.assertEqual(len(out["multi_track"]), 1)
+        record = out["multi_track"][0]
+        self.assertEqual(record["status"], "transient_multi_track")
+        self.assertIn("track_below_min_fixes", record["reasons"])
+
+    def test_persistent_alternating_tracks_are_a_candidate(self):
+        rows = positions(*(spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR)
+                           for i in range(8)))
+        out = check(rows)
+        [record] = out["multi_track"]
+        self.assertEqual(record["status"], "persistent_multi_track_candidate")
+        self.assertEqual(record["reasons"], [])
+        self.assertEqual(sorted(t["n_fixes"] for t in record["tracks"]), [4, 4])
+        self.assertEqual(record["track_switches"], 7)
+        self.assertGreater(record["near_simultaneous_separated_pairs"], 0)
+        self.assertGreater(record["max_near_simultaneous_separation_m"], 300_000)
+        self.assertEqual(out["isolated_jumps"], [])
+
+    def test_alternation_too_slow_for_the_clone_window_stays_transient(self):
+        times = ["00:00:00", "00:30:00", "01:00:00", "01:30:00", "02:00:00", "02:30:00"]
+        rows = positions(*(spec(t, NY if i % 2 == 0 else FAR) for i, t in enumerate(times)))
+        [record] = check(rows)["multi_track"]
+        self.assertEqual(record["status"], "transient_multi_track")
+        self.assertEqual(record["reasons"], ["no_near_simultaneous_separation"])
+
+    def test_repeated_same_time_conflicts_are_persistent_without_any_speed_claim(self):
+        rows = positions(*(spec(t, p) for t in ("00:00:00", "00:02:00", "00:04:00")
+                           for p in (NY, FAR)))
+        out = check(rows)
+        self.assertEqual(len(out["conflicts"]), 3)
+        [record] = out["multi_track"]
+        self.assertEqual(record["status"], "persistent_multi_track_candidate")
+        self.assertTrue(all(e["endpoint_conflict"] for e in out["speed_edges"]))
+        self.assertTrue(all(e["dt_s"] > 0 for e in out["speed_edges"]))
+
+    def test_two_switches_are_required_by_default(self):
+        rows = positions(*(spec(f"00:0{i}:00", NY if i < 3 else FAR) for i in range(6)))
+        [record] = check(rows)["multi_track"]
+        self.assertEqual(record["track_switches"], 1)
+        self.assertIn("switches_below_min", record["reasons"])
+
+    def test_input_order_does_not_change_the_result(self):
+        rows = positions(*(spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR)
+                           for i in range(8)), spec("00:00:00", NY))
+        shuffled = list(rows)
+        random.Random(7).shuffle(shuffled)
+        self.assertEqual(check(rows), check(shuffled))
+
+
+class TestParamsAndLimits(unittest.TestCase):
+    def test_params_come_from_config_keys(self):
+        from ghost_ships.detectors.identity_evidence import params_from_config
+        cfg = {"teleport_max_knots": 50.0, "identity_clock_tolerance_seconds": 1,
+               "clone_window_minutes": 10, "clone_min_separation_meters": 50000,
+               "clone_min_track_fixes": 3, "clone_min_alternations": 2}
+        p = params_from_config(cfg)
+        self.assertEqual((p.review_max_knots, p.clock_tolerance_s, p.clone_window_s),
+                         (50.0, 1.0, 600.0))
+        with self.assertRaisesRegex(ValueError, "clone_min_alternations"):
+            params_from_config({k: v for k, v in cfg.items() if k != "clone_min_alternations"})
+
+    def test_invalid_params_fail(self):
+        for bad in ({"review_max_knots": 0}, {"clock_tolerance_s": -1},
+                    {"clone_min_track_fixes": 0}, {"clone_min_alternations": 1.5}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                params(**bad)
+
+    def test_design_config_declares_the_new_keys(self):
+        config = (ROOT / "configs/config.yaml").read_text()
+        for key in ("identity_clock_tolerance_seconds:", "clone_min_track_fixes:",
+                    "clone_min_alternations:"):
+            self.assertIn(key, config)
+        thresholds = (ROOT / "docs/thresholds.md").read_text()
+        for key in ("identity_clock_tolerance_seconds", "clone_min_track_fixes",
+                    "clone_min_alternations"):
+            self.assertIn(key, thresholds)
+
+    def test_every_result_states_its_limits(self):
+        out = check(positions(spec("00:00:00", NY)))
+        text = " ".join(out["limitations"]).lower()
+        for phrase in ("not proof", "bad fix", "provider"):
+            self.assertIn(phrase, text)
+
+
+class TestStaticIdentity(unittest.TestCase):
+    def bronze(self, *names):
+        return project(*(spec(f"00:0{i}:00", NY, vessel_name=n)
+                         for i, n in enumerate(names)))["bronze"]
+
+    def test_names_are_normalised_for_counting_but_originals_kept(self):
+        from ghost_ships.detectors.identity_evidence import static_identity_report
+        report = static_identity_report(self.bronze("SEA  STAR", "sea star", "", "OTHER"),
+                                        churn_enabled=False, churn_max_identities=5)
+        name = report["vessels"][MMSI]["vessel_name"]
+        self.assertEqual(name["original_values"], {"SEA  STAR": 1, "sea star": 1, "OTHER": 1})
+        self.assertEqual(name["normalized_distinct"], 2)
+        self.assertEqual(name["missing_reports"], 1)  # missing is never a new identity
+        self.assertEqual(report["vessels"][MMSI]["identity_provenance"],
+                         "provider_modified_possible")
+
+    def test_churn_is_not_evaluated_while_disabled(self):
+        from ghost_ships.detectors.identity_evidence import static_identity_report
+        report = static_identity_report(self.bronze("A", "B", "C"), churn_enabled=False,
+                                        churn_max_identities=1)
+        self.assertEqual(report["vessels"][MMSI]["churn_status"], "not_evaluated")
+        self.assertIn("identity_churn_enabled", report["churn_reason"])
+
+    def test_enabled_churn_is_exploratory_and_still_carries_limits(self):
+        from ghost_ships.detectors.identity_evidence import static_identity_report
+        report = static_identity_report(self.bronze("A", "B", "C"), churn_enabled=True,
+                                        churn_max_identities=1)
+        self.assertEqual(report["vessels"][MMSI]["churn_status"], "exploratory_above_limit")
+        text = " ".join(report["limitations"]).lower()
+        self.assertIn("provider", text)
+        self.assertIn("not recoverable", text)
+
+    def test_quarantined_rows_are_rejected(self):
+        from ghost_ships.detectors.identity_evidence import static_identity_report
+        bad = adapt_row(["x"], source_date=DAY, source_sha256=SHA, ordinal=1)
+        with self.assertRaisesRegex(ValueError, "bronze"):
+            static_identity_report([bad], churn_enabled=False, churn_max_identities=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

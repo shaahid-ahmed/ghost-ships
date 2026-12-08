@@ -177,6 +177,35 @@ at this new probe (shared, time-dependent). True bronze/silver/gold retained siz
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
 Full-year execution is **not approved**; no annual download was started.
 
+## GS-08 — in progress (T3), reference implementation and prefix probe
+
+`ghost_ships.detectors.identity_evidence` consumes GS-05 `silver/positions` rows through a
+strict validator and keeps three paths separate: duplicates (same MMSI/second/point; row keys
+and exact raw multiplicity retained), same-time conflicts (distinct points; separation only,
+no speed, no winner; the GS-05 flag must match the recomputed one) and positive-dt implied
+speed with a clock-bounded lower bound. Greedy speed-consistent track assignment separates an
+`isolated_jump` from transient and persistent multi-track records. `static_identity_report`
+reports provider-modified static identity limits from bronze rows; churn is `not_evaluated`
+while `identity_churn_enabled` is false. Three provisional config keys were added with
+rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
+`clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
+
+Evidence: 27 tests in `tests/test_identity_evidence.py`, written first and observed failing
+(missing module), then passing. Bounded real-data probe on the first 200,000 rows of
+2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
+entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
+positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
+7 multi-track records of which 3 `persistent_multi_track_candidate`. Prefix only, not
+reviewed, provisional thresholds. Details: `docs/q3_identity_evidence.md`.
+
+Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-existing
+failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
+for `20240102`); the project targets 3.11, where CI runs.
+
+Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
+chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
+stable event IDs.
+
 ## GS-07 — in progress (T2), synthetic fixtures only
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
