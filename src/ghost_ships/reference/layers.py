@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html
 import io
 import json
 import math
@@ -30,6 +31,9 @@ import zipfile
 USER_AGENT = "ghost-ships-reference/0.1 (CS-GY 6513 coursework)"
 MAX_BYTES = 512 << 20  # guard: no reference download should approach this
 COVERAGE_STATES = ("in_footprint", "unknown")
+PP_LAYER = "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0"
+PP_ITEM = "e3b6065cce144be8a13a59e03c4195fe"  # USDOT_BTS ArcGIS item for the service (terms, attribution)
+SERVICE_ROLES = ("layer", "ids", "count", "item")  # evidence files fetched beside a service layer
 
 LAYERS = {
     "wpi": {
@@ -109,18 +113,28 @@ LAYERS = {
                "unavailable; recorded on GS-03 issue #4, 2026-11-30)",
         "source_page": "https://doi.org/10.21949/1528014",
         "download_mode": "fetch",
-        "download_url": "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=true"
-                        "&outSR=3857&orderByFields=OBJECTID&f=json",
+        "download_url": PP_LAYER + "/query?where=1%3D1&outFields=*&returnGeometry=true"
+                                   "&outSR=3857&orderByFields=OBJECTID&f=json",
         "download_name": "principal_ports_features.esrijson",
-        "metadata_url": "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0?f=json",
-        "metadata_name": "principal_ports_layer.json",
+        # the service's own evidence, fetched and checked with the features before anything is published
+        "service": {
+            "layer": (PP_LAYER + "?f=json", "principal_ports_layer.json"),
+            "ids": (PP_LAYER + "/query?where=1%3D1&returnIdsOnly=true&f=json", "principal_ports_ids.json"),
+            "count": (PP_LAYER + "/query?where=1%3D1&returnCountOnly=true&f=json", "principal_ports_count.json"),
+            "item": (f"https://www.arcgis.com/sharing/rest/content/items/{PP_ITEM}?f=json",
+                     "principal_ports_item.json"),
+            "item_id": PP_ITEM, "layer_url": PP_LAYER,
+        },
         "manual_steps": None,
-        "license": "US Government work, not protected by US copyright (17 U.S.C. 101/105); NTAD "
-                   "states unrestricted public use. Service copyright text: U.S. Army Corps of Engineers",
-        "license_url": "https://catalog.data.gov/dataset/principal-ports5",
-        "attribution": "U.S. Army Corps of Engineers (USACE) Navigation Data Center and U.S. Department "
-                       "of Transportation, Bureau of Transportation Statistics (distributor), National "
-                       "Transportation Atlas Database: Principal Ports, https://doi.org/10.21949/1528014.",
+        "license": "Publicly available without use restrictions (USDOT/BTS item terms); a US Government "
+                   "work, not protected by US copyright (17 U.S.C. 105). The publisher adds that the data "
+                   "were developed for national-scale use and may not suit local-scale mapping. The item's "
+                   "exact licence and acknowledgment text is recorded at each fetch (service_check).",
+        "license_url": f"https://www.arcgis.com/sharing/rest/content/items/{PP_ITEM}?f=json",
+        "attribution": "Acknowledgment: U.S. Army Corps of Engineers (USACE) Navigation and Civil Works "
+                       "Decision Support Center / Waterborne Commerce Statistics Center, and the Bureau of "
+                       "Transportation Statistics (BTS) as distributor. National Transportation Atlas "
+                       "Database: Principal Ports, https://doi.org/10.21949/1528014.",
         "declared_version": "CY 2023 tonnage (per service description)",
         "declared_crs": "EPSG:3857 (WGS 84 / Pseudo-Mercator; service wkid 102100)",
         "declared_bbox": [-166.774838883283, 17.6234713274883, -64.5126717687684, 61.4840445473463],
@@ -130,6 +144,8 @@ LAYERS = {
             "Polygons are USACE port limits (political/statistical boundaries), not berths or water "
             "areas; a position inside a polygon is 'within listed port limits', nothing more.",
             "US ports only; the list changes year to year with tonnage.",
+            "National-scale data: the publisher says it may not be appropriate for local-scale mapping, "
+            "so polygon edges are coarse; 'within port limits' is context, never a precise boundary test.",
             "Stored in Web Mercator (EPSG:3857); converted to WGS 84 longitude/latitude with the "
             "exact spherical inverse before any comparison with AIS positions.",
         ],
@@ -303,20 +319,94 @@ def _esri_json_polygons(data: bytes) -> dict:
                                                            if mercator else "")}
 
 
-def _layer_metadata_version(path: pathlib.Path) -> str | None:
-    """Version from the service's own layer metadata: data year in the description + last edit."""
-    try:
-        meta = json.loads(path.read_text())
-    except (OSError, ValueError):
+def _iso_ms(ms) -> str | None:
+    if isinstance(ms, bool) or not isinstance(ms, (int, float)):
         return None
-    year = re.search(r"\bCY\s?(\d{4})\b", str(meta.get("description", "")))
-    edited = (meta.get("editingInfo") or {}).get("dataLastEditDate")
-    parts = []
-    if year:
-        parts.append(f"CY {year.group(1)}")
-    if isinstance(edited, (int, float)):
-        parts.append("service data last edited " + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(edited / 1000)))
-    return "; ".join(parts) or None
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ms / 1000))
+
+
+def _arcgis_json(data: bytes, what: str) -> dict:
+    try:
+        doc = json.loads(data)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ValueError(f"{what}: not ArcGIS JSON (an error page?)") from exc
+    if not isinstance(doc, dict):
+        raise ValueError(f"{what}: not a JSON object")
+    if "error" in doc:
+        raise ValueError(f"{what}: ArcGIS service error: {str(doc['error'])[:200]}")
+    return doc
+
+
+def _plain_text(value) -> str:
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))).strip()
+
+
+def _int_list(values) -> bool:
+    return isinstance(values, list) and all(isinstance(v, int) and not isinstance(v, bool) for v in values)
+
+
+def check_service_layer(directory, spec: dict) -> dict:
+    """Prove a fetched FeatureSet is the service's whole layer and record its published terms.
+
+    Uses only files saved in `directory`: the layer description (type, geometry, object-ID field,
+    data year, last data edit), the service's own object-ID list and count, the feature set, and the
+    ArcGIS item (licence and acknowledgment text). Any error payload, missing field, duplicate ID,
+    missing or extra feature, or count disagreement fails closed.
+    """
+    svc, d = spec["service"], pathlib.Path(directory)
+    paths = {role: d / svc[role][1] for role in SERVICE_ROLES}
+    paths["features"] = d / spec["download_name"]
+    missing = sorted(p.name for p in paths.values() if not p.is_file())
+    if missing:
+        raise ValueError(f"service evidence missing: {missing}")
+
+    layer = _arcgis_json(paths["layer"].read_bytes(), "layer metadata")
+    if layer.get("type") != "Feature Layer" or layer.get("geometryType") != "esriGeometryPolygon":
+        raise ValueError(f"layer metadata is not a polygon feature layer: {layer.get('type')!r}, "
+                         f"{layer.get('geometryType')!r}")
+    oid = layer.get("objectIdField")
+    if not isinstance(oid, str) or not oid:
+        raise ValueError("layer metadata names no object-ID field")
+    edited = _iso_ms((layer.get("editingInfo") or {}).get("dataLastEditDate"))
+    if edited is None:
+        raise ValueError("layer metadata has no data last-edit date")
+    year = re.search(r"\bCY\s?(\d{4})\b", str(layer.get("description", "")))
+    if not year:
+        raise ValueError("layer metadata does not state the data year (CY YYYY)")
+
+    ids_doc = _arcgis_json(paths["ids"].read_bytes(), "object-ID list")
+    ids = ids_doc.get("objectIds")
+    if ids_doc.get("objectIdFieldName") != oid or not _int_list(ids) or not ids:
+        raise ValueError(f"object-ID list is not a non-empty integer list for {oid}")
+    if len(set(ids)) != len(ids):
+        raise ValueError("the service's object-ID list has duplicates")
+    count = _arcgis_json(paths["count"].read_bytes(), "feature count").get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or count != len(ids):
+        raise ValueError(f"service count {count!r} disagrees with its {len(ids)} object IDs")
+
+    features = _arcgis_json(paths["features"].read_bytes(), "feature set").get("features")
+    got = [((f or {}).get("attributes") or {}).get(oid) for f in features or []]
+    if not _int_list(got):
+        raise ValueError(f"a feature has no integer {oid}")
+    if len(set(got)) != len(got):
+        raise ValueError(f"{len(got) - len(set(got))} duplicate {oid} values in the feature set")
+    lost, extra = set(ids) - set(got), set(got) - set(ids)
+    if lost or extra or len(got) != count:
+        raise ValueError(f"feature set is not the whole layer: {len(got)} features, service has {count}; "
+                         f"{len(lost)} missing, {len(extra)} unexpected {oid} values")
+
+    item = _arcgis_json(paths["item"].read_bytes(), "ArcGIS item")
+    url = str(item.get("url", "")).rstrip("/")
+    if item.get("id") != svc["item_id"] or url not in (svc["layer_url"], svc["layer_url"].rsplit("/", 1)[0]):
+        raise ValueError("the ArcGIS item does not describe this service")
+    license_text, attribution_text = _plain_text(item.get("licenseInfo")), _plain_text(item.get("accessInformation"))
+    if not license_text or not attribution_text:
+        raise ValueError("the ArcGIS item publishes no licence or acknowledgment text")
+    return {"version": f"CY {year.group(1)}; service data last edited {edited}",
+            "objectid_field": oid, "service_count": count, "features_matched": len(got),
+            "item_id": item["id"], "item_modified": _iso_ms(item.get("modified")),
+            "license_text": license_text, "attribution_text": attribution_text,
+            "files": {p.name: sha256_file(p) for p in paths.values()}}
 
 
 def _gpkg_extent(data: bytes) -> dict:
@@ -440,16 +530,16 @@ def _record(name: str, stored: pathlib.Path, *, retrieved_at: str, method: str, 
     footprint, fp_source = info["measured_bbox"], info["footprint_source"]
     if footprint is None and spec["declared_bbox"]:
         footprint, fp_source = spec["declared_bbox"], "declared:publisher_metadata"
-    meta = stored.parent / spec["metadata_name"] if spec.get("metadata_name") else None
-    meta_version = _layer_metadata_version(meta) if meta and meta.exists() else None
-    if meta_version:
-        info["measured_version"] = meta_version
+    service = check_service_layer(stored.parent, spec) if spec.get("service") else None
+    if service:
+        info["measured_version"] = service["version"]
+    meta = stored.parent / spec["service"]["layer"][1] if service else None
     return {
         "layer": name, "status": "acquired", "retrieved_at": retrieved_at, "method": method,
         "source": source, "file": stored.name, "bytes": stored.stat().st_size,
         "sha256": sha256_file(stored), "format": info["format"],
         "version": info["measured_version"] or spec["declared_version"],
-        "version_source": ("measured:service_layer_metadata" if meta_version else
+        "version_source": ("measured:service_layer_metadata" if service else
                            "measured:VERSION.txt" if info["measured_version"] else
                            ("declared" if spec["declared_version"] else None)),
         "measured_crs": info["measured_crs"], "declared_crs": spec["declared_crs"],
@@ -457,8 +547,9 @@ def _record(name: str, stored: pathlib.Path, *, retrieved_at: str, method: str, 
         "rows": info.get("rows"), "rows_without_coordinates": info.get("rows_without_coordinates"),
         "members": info["members"], "rings": info.get("rings"), "vertices": info.get("vertices"),
         "measured_native_bbox": info.get("measured_native_bbox"),
-        "metadata_file": meta.name if meta_version else None,
-        "metadata_sha256": sha256_file(meta) if meta_version else None,
+        "metadata_file": meta.name if service else None,
+        "metadata_sha256": sha256_file(meta) if service else None,
+        "service_check": service,
     }
 
 
@@ -496,11 +587,28 @@ def fetch(name: str, ref_dir, *, opener=urllib.request.urlopen, retrieved_at: st
         raise ValueError(f"{name} is a manual download: {spec['manual_steps']}")
     dest_dir = pathlib.Path(ref_dir) / name
     dest_dir.mkdir(parents=True, exist_ok=True)
-    if spec.get("metadata_url"):
-        _download(spec["metadata_url"], dest_dir / spec["metadata_name"], opener)
     url = spec["download_url"]
     dest = dest_dir / (spec.get("download_name") or url.rsplit("/", 1)[-1])
-    _download(url, dest, opener, check=inspect_file)
+    if not spec.get("service"):
+        _download(url, dest, opener, check=inspect_file)
+        return _record(name, dest, retrieved_at=retrieved_at or _now(), method="fetch", source=url)
+    # A service layer: download the features and every evidence file into a private staging folder,
+    # check them all together, and publish nothing unless every check passes.
+    files = [(url, dest.name)] + [spec["service"][role] for role in SERVICE_ROLES]
+    staging = pathlib.Path(tempfile.mkdtemp(prefix=".staging-", dir=dest_dir))
+    try:
+        for file_url, file_name in files:
+            _download(file_url, staging / file_name, opener)
+        inspect_file(staging / dest.name)  # polygons, CRS, closed rings, no truncation flag
+        check_service_layer(staging, spec)  # metadata, whole layer, terms
+        for _, file_name in files:  # refuse before publishing any file
+            old = dest_dir / file_name
+            if old.exists() and sha256_file(old) != sha256_file(staging / file_name):
+                raise FileExistsError(f"{old} already exists with different content; preserved")
+        for _, file_name in files:
+            _publish(staging / file_name, dest_dir / file_name)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return _record(name, dest, retrieved_at=retrieved_at or _now(), method="fetch", source=url)
 
 
@@ -554,7 +662,7 @@ def build_report(manifest_rows: list[dict], *, generated_at: str | None = None) 
         measured_keys = ("retrieved_at", "method", "source", "file", "bytes", "sha256", "format", "version",
                          "version_source", "measured_crs", "footprint", "footprint_source",
                          "rows", "rows_without_coordinates", "rings", "vertices", "measured_native_bbox",
-                         "metadata_file", "metadata_sha256")
+                         "metadata_file", "metadata_sha256", "service_check")
         if row:
             base.update(status="acquired", declared_crs=spec["declared_crs"],
                         **{k: row.get(k) for k in measured_keys})

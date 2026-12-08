@@ -7,7 +7,7 @@ in the git-ignored `data/reference/`; this repository never redistributes them.
 | Layer | Use | Licence | How to acquire |
 |---|---|---|---|
 | NGA World Port Index (Pub 150) | distance to listed ports for the GS-07 port-context flag | US Government work, public domain | manual: download the WPI CSV from msi.nga.mil (during portal maintenance: `Publications/apology_objects/WPI.zip`), then `--register wpi <file>` |
-| USACE Principal Ports (BTS NTAD) | PO-approved port-context substitute while WPI is unavailable (issue #4) | US Government work, unrestricted public use; credit USACE | `--fetch principal_ports` |
+| USACE Principal Ports (BTS NTAD) | PO-approved port-context substitute while WPI is unavailable (issue #4) | Publicly available without use restrictions (BTS item terms); national scale, not for local-scale mapping; acknowledge USACE/WCSC and BTS | `--fetch principal_ports` |
 | NOAA OCM Anchorages (InPort 48849) | designated anchorage areas as a waiting/anchoring confound | CC0 1.0 | `--fetch anchorages` |
 | Natural Earth 1:10m coastline | display and coarse context only | public domain | `--fetch coastline` |
 | Marine Regions World EEZ v12 | map/report geography | CC BY 4.0 (attribution required) | manual: download form on marineregions.org, then `--register eez <zip>` |
@@ -31,9 +31,16 @@ stopped resolving.
 
 Source: the official BTS National Transportation Atlas Database service
 (https://doi.org/10.21949/1528014), not a third-party copy (some copies are points, not
-polygons). The fetch saves two files: the feature set as Esri JSON (`outSR=3857`, ordered by
-`OBJECTID`) and the layer's own description, which supplies the measured version from
-`editingInfo.dataLastEditDate`.
+polygons). The fetch saves five files: the feature set as Esri JSON (`outSR=3857`, ordered by
+`OBJECTID`); the layer's own description (type, geometry, object-ID field, data year, and
+`editingInfo.dataLastEditDate` for the measured version); the service's object-ID list
+(`returnIdsOnly`) and count (`returnCountOnly`); and the USDOT/BTS ArcGIS item
+(https://www.arcgis.com/sharing/rest/content/items/e3b6065cce144be8a13a59e03c4195fe?f=json),
+whose licence and acknowledgment text is recorded with each fetch.
+
+All five are downloaded into a private staging folder and checked together; nothing is published
+into `data/reference/principal_ports/` unless every check passes, and an existing file with
+different content is never replaced (move the old folder aside to re-fetch a changed service).
 
 - **What it is:** the 150 principal US ports by CY 2023 total tonnage, as USACE port-limit
   polygons. Port limits are statistical/political boundaries, not berths or water areas.
@@ -42,13 +49,22 @@ polygons). The fetch saves two files: the feature set as Esri JSON (`outSR=3857`
   footprint agrees with the service's declared extent.
 - **Measured:** 150 features, 448 rings, 550,394 vertices; footprint
   [-166.7748, 17.6235, -64.5127, 61.4840]; version "CY 2023; service data last edited
-  2026-07-14T16:21:10Z"; SHA-256 of both files in reference_layers.json.
-- **Fails closed:** an HTML or error response, a truncated set (`exceededTransferLimit`), a
-  non-polygon layer, an unsupported CRS, open or short rings, non-finite or out-of-range
-  coordinates, or an empty set is refused before anything is written.
+  2026-07-14T16:21:10Z"; SHA-256 of all five files in reference_layers.json (`service_check`).
+- **Complete layer, not just a valid one:** the features' `OBJECTID`s must be unique integers and
+  exactly the service's ID list, whose length must equal the service's count. A valid but partial
+  answer without a truncation flag is rejected, as are missing, duplicate or unexpected IDs.
+- **Fails closed:** an HTML or ArcGIS error response for any of the five files, a truncated set
+  (`exceededTransferLimit`), a non-polygon layer, an unsupported CRS, open or short rings,
+  non-finite or out-of-range coordinates, an empty set, layer metadata without a data year or
+  last-edit date, or an item that does not describe this service or publishes no terms.
+- **Terms:** publicly available without use restrictions (USDOT/BTS item); developed for national
+  scale, and the publisher says it may not suit local-scale mapping. Acknowledge USACE (Navigation
+  and Civil Works Decision Support Center / Waterborne Commerce Statistics Center) and BTS as
+  distributor. The item's exact text is in reference_layers.json.
 - **Limits:** other US ports, terminals, harbours and marinas are absent, and there are no
   non-US ports. Inside a polygon means "within listed port limits"; outside means `unknown`,
-  never "far from port". GS-07 thresholds written for WPI points (`>= 10 km from listed port
+  never "far from port". Polygon edges are national-scale, so "within port limits" is coarse
+  context, not a precise boundary test. GS-07 thresholds written for WPI points (`>= 10 km from listed port
   points`) need a polygon-distance definition before this layer is used.
 
 ## What is measured vs declared

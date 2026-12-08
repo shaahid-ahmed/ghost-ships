@@ -183,21 +183,32 @@ def square(lon, lat, d=0.05):
 
 
 def feature_set(features, **extra):
-    doc = {"geometryType": "esriGeometryPolygon",
+    doc = {"geometryType": "esriGeometryPolygon", "objectIdFieldName": "OBJECTID",
            "spatialReference": {"wkid": 102100, "latestWkid": 3857}, "features": features}
     doc.update(extra)
     return json.dumps(doc).encode()
 
 
-PORTS = feature_set([
-    {"attributes": {"PORTNAME": "Port of New York and New Jersey", "RANK": 3},
-     "geometry": {"rings": [square(-74.05, 40.65)]}},
-    {"attributes": {"PORTNAME": "Anchorage, AK", "RANK": 90},
-     "geometry": {"rings": [square(-149.9, 61.23), square(-149.7, 61.1, 0.01)]}},
-])
-LAYER_META = json.dumps({"name": "Principal_Ports", "geometryType": "esriGeometryPolygon",
-                         "description": "Principal ports ... tonnage summaries ... for CY 2023.",
-                         "editingInfo": {"dataLastEditDate": 1784046070000}}).encode()
+NY = {"attributes": {"OBJECTID": 1, "PORTNAME": "Port of New York and New Jersey", "RANK": 3},
+      "geometry": {"rings": [square(-74.05, 40.65)]}}
+ANC = {"attributes": {"OBJECTID": 2, "PORTNAME": "Anchorage, AK", "RANK": 90},
+       "geometry": {"rings": [square(-149.9, 61.23), square(-149.7, 61.1, 0.01)]}}
+PORTS = feature_set([NY, ANC])
+META = {"name": "Principal_Ports", "type": "Feature Layer", "geometryType": "esriGeometryPolygon",
+        "objectIdField": "OBJECTID", "description": "Principal ports ... tonnage summaries ... for CY 2023.",
+        "editingInfo": {"dataLastEditDate": 1784046070000}}
+ITEM = {"id": ref.PP_ITEM, "url": ref.PP_LAYER, "modified": 1793753037000,
+        "licenseInfo": "<div>Publicly available without use restrictions; national scale, not for "
+                       "local-scale mapping.</div>",
+        "accessInformation": "<span>Acknowledgment of USACE &amp; BTS</span>"}
+
+
+def service(features=PORTS, meta=META, ids=(1, 2), count=2, item=ITEM):
+    """Responses of the five URLs a principal_ports fetch reads (bytes, or a dict to encode)."""
+    enc = lambda v: v if isinstance(v, bytes) else json.dumps(v).encode()
+    return {"features": enc(features), "meta": enc(meta), "item": enc(item),
+            "ids": enc({"objectIdFieldName": "OBJECTID", "objectIds": list(ids)} if isinstance(ids, tuple) else ids),
+            "count": enc({"count": count} if isinstance(count, int) else count)}
 
 
 def responder(by_url):
@@ -216,7 +227,13 @@ def responder(by_url):
 
     def opener(req, timeout=None):
         url = req.full_url
-        return Resp(by_url["meta"] if url.endswith("?f=json") and "/query" not in url else by_url["features"])
+        if "/sharing/rest/content/items/" in url:
+            return Resp(by_url["item"])
+        if "returnIdsOnly=true" in url:
+            return Resp(by_url["ids"])
+        if "returnCountOnly=true" in url:
+            return Resp(by_url["count"])
+        return Resp(by_url["features"] if "/query" in url else by_url["meta"])
     return opener
 
 
@@ -281,7 +298,7 @@ class TestPrincipalPorts(unittest.TestCase):
 
     def test_fetch_records_measured_version_footprint_and_both_checksums(self):
         rec = ref.fetch("principal_ports", self.ref_dir, retrieved_at="2026-12-07T00:00:00Z",
-                        opener=responder({"meta": LAYER_META, "features": PORTS}))
+                        opener=responder(service()))
         self.assertEqual(rec["status"], "acquired")
         self.assertEqual(rec["file"], "principal_ports_features.esrijson")
         self.assertEqual(rec["version"], "CY 2023; service data last edited 2026-07-14T16:21:10Z")
@@ -291,18 +308,97 @@ class TestPrincipalPorts(unittest.TestCase):
         self.assertEqual(rec["rows"], 2)
         self.assertTrue(rec["footprint_source"].startswith("measured:"))
         self.assertIn("outSR=3857", rec["source"])
+        check = rec["service_check"]
+        self.assertEqual((check["objectid_field"], check["service_count"], check["features_matched"]),
+                         ("OBJECTID", 2, 2))
+        self.assertEqual(check["item_id"], ref.PP_ITEM)
+        self.assertEqual(check["license_text"],
+                         "Publicly available without use restrictions; national scale, not for local-scale mapping.")
+        self.assertEqual(check["attribution_text"], "Acknowledgment of USACE & BTS")
+        self.assertEqual(sorted(check["files"]), sorted(
+            ["principal_ports_features.esrijson", "principal_ports_layer.json", "principal_ports_ids.json",
+             "principal_ports_count.json", "principal_ports_item.json"]))
+        self.assertEqual(check["files"]["principal_ports_layer.json"], rec["metadata_sha256"])
         report = ref.build_report([rec], generated_at="t")["layers"]
         self.assertEqual(report["principal_ports"]["status"], "acquired")
+        self.assertEqual(report["principal_ports"]["service_check"], check)
         self.assertEqual(report["wpi"]["status"], "not_acquired", "WPI stays not_acquired")
 
-    def test_truncated_download_is_never_published(self):
-        bad = feature_set([{"geometry": {"rings": [square(-74, 40.6)]}}], exceededTransferLimit=True)
-        with self.assertRaisesRegex(ValueError, "exceededTransferLimit"):
-            ref.fetch("principal_ports", self.ref_dir, retrieved_at="t",
-                      opener=responder({"meta": LAYER_META, "features": bad}))
+    def assert_nothing_published(self):
         folder = self.ref_dir / "principal_ports"
-        self.assertFalse((folder / "principal_ports_features.esrijson").exists())
-        self.assertFalse([p for p in folder.iterdir() if ".part" in p.name or ".staged" in p.name])
+        self.assertEqual([p.name for p in folder.iterdir()] if folder.exists() else [], [])
+
+    def test_truncated_download_is_never_published(self):
+        bad = feature_set([{"attributes": {"OBJECTID": 1}, "geometry": {"rings": [square(-74, 40.6)]}}],
+                          exceededTransferLimit=True)
+        with self.assertRaisesRegex(ValueError, "exceededTransferLimit"):
+            ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service(features=bad)))
+        self.assert_nothing_published()
+
+    def test_incomplete_or_inconsistent_layers_are_never_published(self):
+        """Review case: one valid polygon, no truncation flag, while the service lists more."""
+        cases = {
+            "unflagged partial set": (service(features=feature_set([NY])), "not the whole layer"),
+            "duplicate feature ID": (service(features=feature_set([NY, dict(ANC, attributes={"OBJECTID": 1})]),
+                                             ids=(1,), count=1), "duplicate OBJECTID"),
+            "feature without ID": (service(features=feature_set([NY, dict(ANC, attributes={})])), "no integer"),
+            "unexpected feature ID": (service(features=feature_set(
+                [NY, dict(ANC, attributes={"OBJECTID": 7})])), "not the whole layer"),
+            "duplicate service ID": (service(ids=(1, 1), count=2), "duplicates"),
+            "count disagrees": (service(count=3), "disagrees"),
+            "ID list error": (service(ids={"error": {"code": 400}}), "service error"),
+            "ID list for another field": (service(ids={"objectIdFieldName": "FID", "objectIds": [1, 2]}),
+                                          "integer list"),
+        }
+        for name, (responses, message) in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, message):
+                    ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(responses))
+                self.assert_nothing_published()
+
+    def test_bad_metadata_or_terms_are_never_published(self):
+        """Review case: a metadata error payload beside valid features must not be acquired."""
+        no_date = dict(META, editingInfo={})
+        cases = {
+            "metadata error": (service(meta={"error": {"code": 403}}), "service error"),
+            "metadata html": (service(meta=b"<html>Service unavailable</html>"), "not ArcGIS JSON"),
+            "no last edit date": (service(meta=no_date), "last-edit"),
+            "no data year": (service(meta=dict(META, description="Principal ports")), "data year"),
+            "points layer": (service(meta=dict(META, geometryType="esriGeometryPoint")), "polygon feature layer"),
+            "item for another service": (service(item=dict(ITEM, url="https://example.com/x")), "does not describe"),
+            "item without terms": (service(item=dict(ITEM, licenseInfo="")), "no licence"),
+            "item error": (service(item={"error": {"code": 498}}), "service error"),
+        }
+        for name, (responses, message) in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, message):
+                    ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(responses))
+                self.assert_nothing_published()
+
+    def test_refetch_never_replaces_different_existing_files(self):
+        ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service()))
+        folder = self.ref_dir / "principal_ports"
+        before = {p.name: p.read_bytes() for p in folder.iterdir()}
+        ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service()))  # same: fine
+        changed = dict(META, editingInfo={"dataLastEditDate": 1790000000000})
+        with self.assertRaises(FileExistsError):
+            ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service(meta=changed)))
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, before)
+        # a conflict in a later file must not leave earlier missing files half-published
+        (folder / "principal_ports_ids.json").unlink()
+        (folder / "principal_ports_count.json").unlink()
+        newer = dict(ITEM, modified=1799999999000)
+        with self.assertRaises(FileExistsError):
+            ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service(item=newer)))
+        self.assertFalse((folder / "principal_ports_ids.json").exists())
+        self.assertFalse((folder / "principal_ports_count.json").exists())
+
+    def test_record_rechecks_files_on_disk(self):
+        rec = ref.fetch("principal_ports", self.ref_dir, retrieved_at="t", opener=responder(service()))
+        folder = self.ref_dir / "principal_ports"
+        (folder / "principal_ports_ids.json").unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            ref._record("principal_ports", folder / rec["file"], retrieved_at="t", method="fetch", source="x")
 
     def test_footprint_coverage_and_limits_never_mean_far_from_port(self):
         path = self.tmp / "principal_ports_features.esrijson"
@@ -314,6 +410,11 @@ class TestPrincipalPorts(unittest.TestCase):
         self.assertIn("unknown", text)
         self.assertIn("never 'far from port'", text)
         self.assertIn("150", text)
+        self.assertIn("local-scale mapping", text)
+        spec = ref.LAYERS["principal_ports"]
+        self.assertIn("BTS", spec["attribution"])
+        self.assertIn("Waterborne Commerce Statistics Center", spec["attribution"])
+        self.assertEqual(spec["license_url"], f"https://www.arcgis.com/sharing/rest/content/items/{ref.PP_ITEM}?f=json")
 
 
 class TestRegisterAndReport(unittest.TestCase):

@@ -74,9 +74,11 @@ Ports, NOAA OCM Anchorages, Natural Earth 1:10m coastline and Marine Regions EEZ
 git-ignored `data/reference/`, measure CRS/footprint/version from the files, and write
 metadata-only `docs/reference_layers.json`. Unknown coverage is an explicit `unknown` state,
 including missing layers, positions outside a footprint and antimeridian-crossing footprints.
-28 offline tests cover measurement, NAD83 vs WGS 84, unreadable formats, no-clobber
+32 offline tests cover measurement, NAD83 vs WGS 84, unreadable formats, no-clobber
 registration, atomic fetch, GeoPackage extents (including antimeridian wrap), Web Mercator
-conversion, defective Esri polygon sets and honest not-acquired reporting.
+conversion, defective Esri polygon sets, incomplete or inconsistent service layers (partial set
+without a truncation flag, missing/duplicate/unexpected IDs, count mismatch), metadata and item
+errors, never-half-published re-fetches and honest not-acquired reporting.
 
 Acquired 2026-11-23, measured from the files themselves:
 - NOAA OCM Anchorages: GeoPackage, EPSG:4269 (NAD83), 679 indexed areas; footprint from the
@@ -86,14 +88,18 @@ Acquired 2026-11-23, measured from the files themselves:
 
 Acquired 2026-12-07: USACE Principal Ports (BTS NTAD, DOI 10.21949/1528014), the substitute the
 PO approved on issue #4 while the World Port Index is unavailable. Fetched from the official BTS
-FeatureServer as Esri JSON polygons in EPSG:3857 (service wkid 102100), with the service's own
-layer description saved beside it. Measured: 150 features, 448 rings, 550,394 vertices; native
+FeatureServer as Esri JSON polygons in EPSG:3857 (service wkid 102100), together with the
+service's layer description, object-ID list, count and the USDOT/BTS ArcGIS item (terms). Measured: 150 features, 448 rings, 550,394 vertices; native
 extent in metres and a WGS 84 footprint of [-166.7748, 17.6235, -64.5127, 61.4840] (Alaska to
 Puerto Rico) from the exact spherical Web Mercator inverse; version "CY 2023; service data last
-edited 2026-07-14T16:21:10Z" from the layer metadata; SHA-256 of both files; US Government work
-terms and USACE attribution. The download is checked before it is published: an HTML or error
-page, a truncated (`exceededTransferLimit`) set, a non-polygon or unsupported-CRS layer, open or
-short rings, non-finite or out-of-range coordinates and an empty set all fail closed.
+edited 2026-07-14T16:21:10Z" from the layer metadata; SHA-256 of all five files; the item's
+licence and acknowledgment text (no use restrictions; national scale, not for local-scale mapping;
+acknowledge USACE/WCSC and BTS). All five files are staged and checked together before anything is
+published: the features must be exactly the service's 150 unique OBJECTIDs (an unflagged partial
+answer is rejected), and an HTML or ArcGIS error in any file, a truncated set, a non-polygon or
+unsupported-CRS layer, open or short rings, bad coordinates, metadata without a data year or edit
+date, or an item without terms all fail closed. PR #36 review fixes: completeness against the
+service's ID list and count, metadata validated before publishing, item terms recorded.
 
 NGA World Port Index remains `not_acquired`: msi.nga.mil returned HTTP 503 "under maintenance",
 its direct `apology_objects/WPI.zip` link and the RIMES CKAN mirror of UpdatedPub150.csv returned
