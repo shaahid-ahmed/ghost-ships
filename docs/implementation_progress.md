@@ -246,7 +246,8 @@ failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat
 for `20240102`); the project targets 3.11, where CI runs.
 
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
+chunk parity, a cluster run of the Spark path (local-mode Spark now matches the reference
+exactly on fixtures and on the real 200,000-row prefix), class-sensitive thresholds and sweeps,
 stable event IDs.
 
 ## GS-07 — in progress (T2), synthetic fixtures only

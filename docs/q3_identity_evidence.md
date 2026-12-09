@@ -128,11 +128,41 @@ record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
+## Spark path (local mode)
+
+`ghost_ships.detectors.identity_evidence_spark` runs the same checks on Spark. Run-wide
+fail-closed checks are Spark aggregates (no duplicate `source_row_key`, one
+`source_snapshot`, one `source_sha256` per `source_date`). The rows are repartitioned by MMSI
+and sorted within partitions, and each vessel's rows go through `check_identity_evidence` on
+the executors, so validation, thresholds and decisions are the reference's own code. The
+driver merges per-vessel results in MMSI order. Static identity (bronze rows) stays in the
+reference. Results are collected to the driver: fine for days, not a year.
+
+`tests/test_identity_evidence_spark.py` (9 tests, run by `make test-spark` and the
+spark-parity CI job; skipped without pyspark/Java) compares complete result dicts with the
+reference on every hand-written scenario, a seeded random set of 40 vessels and changed
+settings, at 1, 3 and 8 partitions, plus empty input and fail-closed cases (mixed snapshots,
+two digests for a day, duplicate row keys, an impossible source day inside a partition, the
+per-vessel bound).
+
+Real-data parity, 2026-12-09 UTC on the local Cowork VM (PySpark 3.5.3 from
+`requirements-dev.lock`, Java 11, `local[2]`, 8 partitions):
+
+```bash
+python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000 --spark-parity
+```
+
+On the same 200,000-row prefix as above, the Spark result is identical to the reference
+(`spark_parity.identical: true`; Spark stage 16.5 s). This is local mode on one machine, not a
+cluster run, and not a speed comparison. In this VM log4j prints a host-name warning to
+stdout before the JSON summary; it is environmental, not part of the result.
+
 ## Remaining for GS-08
 
 - Read persisted `silver/positions` once GS-05 publishes it; full-day and multi-day runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
-- Spark implementation with exact parity to this reference.
+- A cluster (YARN) run of the Spark path, after PO sign-off, and a persisted output table
+  instead of collecting to the driver.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
   thresholds stay provisional until frozen on calibration slices (GS-10).
 - Stable event IDs and the versioned event schema (GS-05 event contract).
