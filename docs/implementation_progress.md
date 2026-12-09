@@ -187,8 +187,19 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
-controls on real traffic. Team decision needed: the baseline needs four
+Injected-omission controls on the real pilot traffic (2026-12-09; `q1_controls`,
+`scripts/q1_injected_controls.py`): 30 densely reporting vessels had ~90 minutes of their own reports
+deleted and 10 moving vessels likewise. All 40 injected gaps were recovered with exactly the injected
+endpoints. Focal-only: 28 `supported`, 2 `unknown` (sparse peers). Simultaneous local outage: 30/30
+`coverage_drop`, including all 28 previously supported. Missing source day: 30/30 `unknown`
+(`ingestion_hole`). Emptied baseline: 30/30 `unknown` (`zero_baseline`). Far endpoints: 10/10 `unknown`
+(`endpoints_far_apart`). Each injected gap's classification on its exact neighbourhood subset equals
+classification against all receipts (40/40). These are detector-correctness tests on injected
+omissions, not recall or precision. 9 tests; planted bugs in every control are caught. Record in
+q1_injected_controls.json.
+
+Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
 ## GS-13 — in progress, not approved

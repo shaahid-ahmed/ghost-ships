@@ -296,7 +296,54 @@ key fields (4, then 3). The local runner now reproduces this Hadoop behaviour (s
 combiner output re-split), and a test shows the default setting gives the wrong grid. Records:
 [coverage_grid_yarn_runs.json](coverage_grid_yarn_runs.json).
 
+## Injected-omission controls on real traffic
+
+Detector-correctness tests on the real pilot traffic (PLAN.md T1 step 6): take a vessel that was
+reporting densely in the core region on the evaluation day, delete every one of its receipts
+strictly inside a chosen window (its last report before and first report after stay), and check
+what the detector makes of the silence. These measure recovery and classification of *injected*
+omissions only; they are not recall of deliberate AIS disabling and not real-world precision.
+
+Code: `ghost_ships.detectors.q1_controls`; runner `scripts/q1_injected_controls.py`; tests
+`tests/test_q1_controls.py` (stdlib). Selection: one window per vessel, both endpoints positioned,
+unconflicted and inside the core box, first report more than 90 minutes after the start (at most
+10 minutes beyond), every original spacing inside at most 10 minutes (so no gap existed there) and
+at least 5 heard points removed; *near* cases have endpoints within the 10 km separation limit,
+*far* cases beyond it; seeded (6513). Each near case runs four controls, each far case one:
+
+| Control | What is removed or withheld | Expected |
+|---|---|---|
+| `focal_only` | the vessel's receipts inside the window | gap recovered with exactly the injected endpoints; class reported |
+| `local_outage` | also every other receipt within 10 km of either endpoint inside the window | never `supported` |
+| `missing_day` | as `focal_only`, with the evaluation day not an available source | `unknown`, `ingestion_hole` |
+| `no_baseline` | as `focal_only`, plus every nearby receipt on the baseline days | `unknown`, `zero_baseline` |
+| `far_endpoints` | the moving vessel's receipts inside the window | `unknown`, `endpoints_far_apart` |
+
+Each case runs on the vessel's receipts plus the receipts within the coverage radius of the
+injected endpoints, through the oracle's own functions; the injected gap is then classified again
+against a peer index of all loaded receipts and must give the identical status and evidence.
+
+**Result (2026-12-09, oracle run `run-20261128T165328Z`, 1,211,646 receipts, sources re-verified):**
+30 near and 10 far cases; `ok: true`, 40/40 subset checks identical.
+
+- `focal_only`: 30/30 gaps recovered with exactly the injected endpoints; 28 `supported`, 2
+  `unknown` (`sparse_peers`: too few bins with 5 distinct peers).
+- `local_outage`: 30/30 `coverage_drop`; none `supported`. All 28 cases that were `supported`
+  under `focal_only` became `coverage_drop` when their neighbourhood went quiet too.
+- `missing_day`: 30/30 `unknown` with `ingestion_hole`.
+- `no_baseline`: 30/30 `unknown` with `zero_baseline`.
+- `far_endpoints`: 10/10 `unknown` with `endpoints_far_apart` (one also `zero_baseline`).
+
+So on this day and region the detector calls an injected focal-only silence `supported` only when
+peers were heard around both endpoints, and never when the neighbourhood was silent, the day was
+unavailable, the baseline was empty or the endpoints were far apart. Limits: one evaluation day and
+one busy region; densely reporting vessels and a fixed 90-minute window only; injected silences
+are clean removals, unlike real outages. Record (aggregate, no vessel identifiers):
+[q1_injected_controls.json](q1_injected_controls.json); per-case rows stay in the git-ignored run
+directory.
+
 ## Not done
 
 Spark run on the GS-05 lake (not built yet), more evaluation days and regions on YARN, a scaling
-measurement (executors, splittable input), and the injected-omission control run on real traffic.
+measurement (executors, splittable input), and injected controls on other days, regions, window
+lengths and sparser vessels.
