@@ -9,7 +9,8 @@ persistence and the isolated-jump check depend only on one MMSI's rows. Spark th
    vessel's rows are processed where its partition lives (no global sort);
 3. calls ``identity_evidence.check_identity_evidence`` on each vessel's rows on the
    executors. Validation, thresholds and decision rules are the reference's own code, not a
-   second implementation; ``max_records_per_mmsi`` bounds each call;
+   second implementation; ``max_records_per_mmsi`` is enforced while each vessel's rows are
+   buffered, so an oversized group fails before it is held in memory;
 4. merges per-vessel results on the driver in MMSI order, summing counts.
 
 ``tests/test_identity_evidence_spark.py`` checks the merged result equals the reference on
@@ -46,6 +47,29 @@ def positions_frame(spark, rows):
     return spark.createDataFrame(data, POSITION_SCHEMA)
 
 
+def per_vessel_results(rows, settings: dict, limit: int):
+    """Yield (mmsi, result) per vessel from rows sorted by MMSI within a partition.
+
+    The bound is enforced while buffering: the first row that would make one vessel's
+    batch exceed ``limit`` raises before it is stored, so one huge MMSI group cannot fill
+    executor memory first. No partial result is produced for that partition.
+    """
+    p = IdentityParams(**settings)
+    current, batch = None, []
+    for row in rows:
+        rec = row.asDict()
+        if rec["mmsi"] != current and batch:
+            yield current, check_identity_evidence(batch, p, max_records=limit)
+            batch = []
+        current = rec["mmsi"]
+        if len(batch) >= limit:
+            raise ValueError(f"MMSI {current} has more than max_records_per_mmsi={limit} rows "
+                             "in this run; no partial result")
+        batch.append(rec)
+    if batch:
+        yield current, check_identity_evidence(batch, p, max_records=limit)
+
+
 def _check_provenance(df) -> None:
     from pyspark.sql import functions as F
     agg = df.agg(F.count(F.lit(1)).alias("n"),
@@ -75,22 +99,11 @@ def check_identity_evidence_spark(df, params: IdentityParams, *, max_records_per
     settings = {k: getattr(params, k) for k in params.__dataclass_fields__}
     limit = max_records_per_mmsi
 
-    def per_vessel(rows):
-        p = IdentityParams(**settings)
-        current, batch = None, []
-        for row in rows:
-            rec = row.asDict()
-            if rec["mmsi"] != current and batch:
-                yield current, check_identity_evidence(batch, p, max_records=limit)
-                batch = []
-            current = rec["mmsi"]
-            batch.append(rec)
-        if batch:
-            yield current, check_identity_evidence(batch, p, max_records=limit)
-
     parts = (df.repartition(num_partitions, "mmsi") if num_partitions
              else df.repartition("mmsi"))
-    results = parts.sortWithinPartitions("mmsi").rdd.mapPartitions(per_vessel).collect()
+    results = (parts.sortWithinPartitions("mmsi").rdd
+               .mapPartitions(lambda rows: per_vessel_results(rows, settings, limit))
+               .collect())
 
     template = check_identity_evidence([], params, max_records=1)
     merged = {k: [] for k in _LISTS}
@@ -109,5 +122,5 @@ def check_identity_evidence_spark(df, params: IdentityParams, *, max_records_per
             "params": template["params"], "limitations": template["limitations"]}
 
 
-__all__ = ["POSITION_FIELDS", "POSITION_SCHEMA", "positions_frame",
+__all__ = ["POSITION_FIELDS", "POSITION_SCHEMA", "positions_frame", "per_vessel_results",
            "check_identity_evidence_spark"]

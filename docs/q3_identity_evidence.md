@@ -135,7 +135,9 @@ fail-closed checks are Spark aggregates (no duplicate `source_row_key`, one
 `source_snapshot`, one `source_sha256` per `source_date`). The rows are repartitioned by MMSI
 and sorted within partitions, and each vessel's rows go through `check_identity_evidence` on
 the executors, so validation, thresholds and decisions are the reference's own code. The
-driver merges per-vessel results in MMSI order. Static identity (bronze rows) stays in the
+per-vessel bound (`max_records_per_mmsi`) is enforced while rows are buffered, so one huge
+MMSI group fails before it is held in executor memory (`tests/test_identity_spark_batching.py`,
+3 stdlib tests, no Spark needed). The driver merges per-vessel results in MMSI order. Static identity (bronze rows) stays in the
 reference. Results are collected to the driver: fine for days, not a year.
 
 `tests/test_identity_evidence_spark.py` (9 tests, run by `make test-spark` and the
@@ -153,7 +155,8 @@ python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000 -
 ```
 
 On the same 200,000-row prefix as above, the Spark result is identical to the reference
-(`spark_parity.identical: true`; Spark stage 16.5 s). This is local mode on one machine, not a
+(`spark_parity.identical: true`; Spark stage 16.5 s). Re-run after the buffering fix:
+identical again (22.5 s; timings are not benchmarks). This is local mode on one machine, not a
 cluster run, and not a speed comparison. In this VM log4j prints a host-name warning to
 stdout before the JSON summary; it is environmental, not part of the result.
 
