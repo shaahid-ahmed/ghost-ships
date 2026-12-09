@@ -245,6 +245,10 @@ Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-e
 failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
 for `20240102`); the project targets 3.11, where CI runs.
 
+Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 8 parity tests;
+on the real 200,000-row prefix its result is identical to the in-memory path. The full
+2024-01-01 run itself has not been made yet.
+
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
 chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
 stable event IDs.
