@@ -67,7 +67,8 @@ is still **unmeasured** and is the number the capacity gate turns on.
 
 | Layer | Intended use | Status and limits |
 |---|---|---|
-| NGA World Port Index (Pub 150) | distance to listed ports | public domain; manual download; listed ports only, not an anchorage mask |
+| NGA World Port Index (Pub 150) | distance to listed ports | public domain; manual download; listed ports only, not an anchorage mask; `not_acquired` (NGA outage) |
+| USACE Principal Ports (BTS NTAD) | PO-approved port-context substitute | no use restrictions (BTS item), national scale, not for local-scale mapping; acknowledge USACE/WCSC and BTS; 150 largest US ports by CY 2023 tonnage as port-limit polygons in EPSG:3857 (converted with the exact spherical inverse); other ports absent, so outside a polygon is `unknown` |
 | NOAA OCM Anchorages (InPort 48849) | designated anchorage confound | CC0; US designated areas only (33 CFR + ENCs); informal anchoring not represented; NAD83 |
 | Natural Earth 1:10m coastline | display/coastline context | public domain; no authoritative inland-water or nearshore rejection |
 | Marine Regions World EEZ v12 | geographic context | CC BY 4.0 with attribution; EEZ includes internal/archipelagic waters; not a coverage proxy |

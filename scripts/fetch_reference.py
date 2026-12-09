@@ -3,6 +3,7 @@
 
     python3 scripts/fetch_reference.py --list
     python3 scripts/fetch_reference.py --fetch anchorages coastline
+    python3 scripts/fetch_reference.py --fetch principal_ports   # USACE polygons, EPSG:3857
     python3 scripts/fetch_reference.py --register wpi ~/Downloads/UpdatedPub150.csv
     python3 scripts/fetch_reference.py --register eez ~/Downloads/World_EEZ_v12_20231025.zip
     python3 scripts/fetch_reference.py --report
@@ -46,7 +47,8 @@ def main(argv=None) -> int:
             rec = ref.fetch(name, REF_DIR)
             ref.append_manifest(MANIFEST, rec)
             print(f"acquired   {name}: {rec['bytes']:,} B sha256={rec['sha256'][:12]} "
-                  f"crs={rec['measured_crs']} footprint={rec['footprint']} ({rec['footprint_source']})")
+                  f"crs={rec['measured_crs']} footprint={rec['footprint']} ({rec['footprint_source']}) "
+                  f"rows={rec.get('rows')} version={rec.get('version')!r}")
         except Exception as exc:  # report and continue; nothing is marked acquired
             failures += 1
             print(f"FAILED     {name}: {exc}", file=sys.stderr)
