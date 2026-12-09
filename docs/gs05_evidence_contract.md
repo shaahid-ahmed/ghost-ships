@@ -54,10 +54,14 @@ decoder exit, byte digest and exact validated row count before a no-clobber
 directory reservation and atomic `.ready` marker. `manifest.json` records the
 source-day/hash/snapshot, counts and JSONL SHA-256. A same-source rerun rechecks
 the existing stage's file digest, line count, disposition sums and readiness;
-conflicting content fails rather than being overwritten. The first pilot
-predated `.ready`; a fully revalidated legacy stage gains that marker without
-replacing raw rows. Interrupted `.staging-*` or unready `date=*` directories
-remain private for manual inspection/recovery, **not** published lake data.
+conflicting content fails rather than being overwritten. The first local pilot
+predated `.ready` and was revalidated and marked ready in a one-time local
+migration before this change; **future unready directories are never upgraded
+implicitly**. Interrupted
+`.staging-*` or unready `date=*` directories remain private for manual
+inspection/recovery, **not** published lake data. A partial directory with
+rows but no manifest cannot be restaged until its owner resolves it manually;
+no cleanup routine deletes evidence.
 Supply an explicit byte budget for a new stage; the writer refuses a day whose
 JSONL exceeds it and checks available space first. Do not automatically retry
 many days: one day consumed 5.38 GB and GS-13 has not approved annual capacity.

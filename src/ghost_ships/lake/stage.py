@@ -101,20 +101,10 @@ def _existing_stage(path: Path, expected: dict) -> dict:
     if count != recorded.get("row_count") or digest.hexdigest() != recorded.get("rows_sha256"):
         raise ValueError("existing stage rows digest or count differs")
     ready = path / ".ready"
-    if ready.exists():
-        if ready.is_symlink() or ready.read_text().strip() != hashlib.sha256(manifest.read_bytes()).hexdigest():
-            raise ValueError("existing stage ready marker differs from manifest")
-    else:
-        # Legacy first pilot: its complete manifest and rows were read back before
-        # this marker existed. Upgrade the verified stage without touching evidence.
-        marker = path / ".ready.tmp"
-        with marker.open("x") as out:
-            out.write(hashlib.sha256(manifest.read_bytes()).hexdigest() + "\n")
-            out.flush()
-            os.fsync(out.fileno())
-        os.link(marker, ready)
-        marker.unlink()
-        _fsync_dir(path)
+    if ready.is_symlink() or not ready.is_file():
+        raise ValueError("existing stage is unready; manual recovery required")
+    if ready.read_text().strip() != hashlib.sha256(manifest.read_bytes()).hexdigest():
+        raise ValueError("existing stage ready marker differs from manifest")
     return {**recorded, "path": str(path)}
 
 

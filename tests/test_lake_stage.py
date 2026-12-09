@@ -97,6 +97,33 @@ class SourceBoundStageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "existing.*stage|digest"):
             stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
 
+    def test_interrupted_stage_before_ready_requires_manual_recovery(self):
+        from ghost_ships.lake import stage
+        original = stage.os.link
+        def fail_readiness(src, dest, **kwargs):
+            if Path(dest).name == ".ready":
+                raise OSError("injected interruption before readiness")
+            return original(src, dest, **kwargs)
+        with patch.object(stage.os, "link", side_effect=fail_readiness):
+            with self.assertRaisesRegex(OSError, "injected interruption"):
+                stage.stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
+        incomplete = list(self.stage_root.glob("*/date=*"))
+        self.assertEqual(len(incomplete), 1)
+        self.assertTrue((incomplete[0] / "manifest.json").is_file())
+        self.assertFalse((incomplete[0] / ".ready").exists())
+        with self.assertRaisesRegex(ValueError, "unready|manual"):
+            stage.stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
+        self.assertFalse((incomplete[0] / ".ready").exists())
+
+    def test_removed_readiness_marker_is_not_regenerated_implicitly(self):
+        from ghost_ships.lake.stage import stage_day
+        first = stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
+        ready = Path(first["path"]) / ".ready"
+        ready.unlink()
+        with self.assertRaisesRegex(ValueError, "unready|manual"):
+            stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
+        self.assertFalse(ready.exists())
+
     def test_existing_manifest_counts_must_reconcile_with_row_count(self):
         from ghost_ships.lake.stage import stage_day
         first = stage_day(self.raw_dir, DAY, self.stage_root, max_stage_bytes=BUDGET)
