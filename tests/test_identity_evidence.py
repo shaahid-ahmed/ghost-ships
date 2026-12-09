@@ -50,7 +50,8 @@ def positions(*specs):
 def params(**overrides):
     from ghost_ships.detectors.identity_evidence import IdentityParams
     base = dict(review_max_knots=50.0, clock_tolerance_s=1.0, clone_window_s=600.0,
-                clone_min_sep_m=50_000.0, clone_min_track_fixes=3, clone_min_alternations=2)
+                clone_min_sep_m=50_000.0, clone_min_track_fixes=3, clone_min_alternations=2,
+                episode_max_gap_s=600.0)
     base.update(overrides)
     return IdentityParams(**base)
 
@@ -158,6 +159,41 @@ class TestSeparatePaths(unittest.TestCase):
             check_identity_evidence(rows, params(), max_records=1)
 
 
+class TestProvenance(unittest.TestCase):
+    """Review PR #39: shape checks must fail closed; they are not authenticity checks."""
+
+    def test_impossible_source_day_is_rejected_even_with_a_matching_file_name(self):
+        row = positions(spec("00:00:00", NY))[0]
+        for day in ("2024-99-99", "2023-02-29", "2024-1-01"):
+            with self.subTest(day=day), self.assertRaisesRegex(ValueError, "source_date"):
+                check([{**row, "source_date": day, "source_file": f"ais-{day}.csv.zst"}])
+
+    def test_rows_from_different_snapshots_are_never_merged(self):
+        rows = positions(spec("00:00:00", NY), spec("00:00:00", FAR))
+        rows[1] = {**rows[1], "source_snapshot": "c" * 64}
+        with self.assertRaisesRegex(ValueError, "source_snapshot"):
+            check(rows)
+
+    def test_mixed_snapshots_are_rejected_even_without_a_conflict(self):
+        rows = positions(spec("00:00:00", NY), spec("00:01:00", NY, mmsi="366999999"))
+        rows[1] = {**rows[1], "source_snapshot": "c" * 64}
+        with self.assertRaisesRegex(ValueError, "source_snapshot"):
+            check(rows)
+
+    def test_one_source_day_cannot_have_two_archive_digests(self):
+        rows = positions(spec("00:00:00", NY), spec("00:01:00", NY))
+        rows[1] = {**rows[1], "source_sha256": "d" * 64}
+        with self.assertRaisesRegex(ValueError, "source_sha256"):
+            check(rows)
+
+    def test_badly_shaped_keys_are_rejected(self):
+        row = positions(spec("00:00:00", NY))[0]
+        for key, bad in (("source_row_key", "A" * 64), ("source_snapshot", "b" * 63),
+                         ("source_sha256", 64)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, key):
+                check([{**row, key: bad}])
+
+
 class TestClockNoise(unittest.TestCase):
     def test_one_second_jitter_is_clock_sensitive_not_an_outlier(self):
         # 40 m in 1 s is ~78 kn nominal, but only ~26 kn if each stamp may be off by 1 s.
@@ -216,12 +252,48 @@ class TestPersistence(unittest.TestCase):
         self.assertGreater(record["max_near_simultaneous_separation_m"], 300_000)
         self.assertEqual(out["isolated_jumps"], [])
 
-    def test_alternation_too_slow_for_the_clone_window_stays_transient(self):
-        times = ["00:00:00", "00:30:00", "01:00:00", "01:30:00", "02:00:00", "02:30:00"]
-        rows = positions(*(spec(t, NY if i % 2 == 0 else FAR) for i, t in enumerate(times)))
+    def test_alternation_with_too_little_separation_stays_transient(self):
+        # 40 km apart every 2 min is far too fast for one track, but below the 50 km
+        # clone separation, so no near-simultaneous separated pair exists.
+        near = (NY[0], NY[1] + 0.36)
+        rows = positions(*(spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else near)
+                           for i in range(6)))
         [record] = check(rows)["multi_track"]
         self.assertEqual(record["status"], "transient_multi_track")
         self.assertEqual(record["reasons"], ["no_near_simultaneous_separation"])
+
+    def test_alternation_slower_than_the_episode_gap_is_never_persistent(self):
+        # 30 min between reports: every report is its own episode, so nothing persists.
+        times = ["00:00:00", "00:30:00", "01:00:00", "01:30:00", "02:00:00", "02:30:00"]
+        out = check(positions(*(spec(t, NY if i % 2 == 0 else FAR)
+                                for i, t in enumerate(times))))
+        self.assertEqual(out["multi_track"], [])
+        self.assertEqual(out["counts"]["persistent_candidates"], 0)
+
+    def test_return_after_an_unsupported_gap_adds_no_persistence(self):
+        # Review PR #39 (341817c): one NY fix 23 h later turned this transient episode
+        # into a "persistent" candidate. Persistence must stay inside one episode.
+        base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
+                spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR)]
+        before = check(positions(*base))
+        [record] = before["multi_track"]
+        self.assertEqual(record["status"], "transient_multi_track")
+        self.assertEqual(record["track_switches"], 1)
+        after = check(positions(*base, spec("23:00:00", NY)))
+        self.assertEqual(after["counts"]["persistent_candidates"], 0)
+        [record] = after["multi_track"]
+        self.assertEqual(record["status"], "transient_multi_track")
+        self.assertEqual(record["track_switches"], 1)
+        self.assertEqual((record["episode_start"], record["episode_end"]),
+                         (f"{DAY}T00:00:00Z", f"{DAY}T00:05:00Z"))
+        self.assertEqual(after["counts"]["episodes"], 2)
+
+    def test_the_episode_gap_is_what_separates_them(self):
+        base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
+                spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
+                spec("23:00:00", NY)]
+        out = check(positions(*base), episode_max_gap_s=86_400.0)
+        self.assertEqual(out["multi_track"][0]["status"], "persistent_multi_track_candidate")
 
     def test_repeated_same_time_conflicts_are_persistent_without_any_speed_claim(self):
         rows = positions(*(spec(t, p) for t in ("00:00:00", "00:02:00", "00:04:00")
@@ -274,15 +346,17 @@ class TestParamsAndLimits(unittest.TestCase):
         from ghost_ships.detectors.identity_evidence import params_from_config
         cfg = {"teleport_max_knots": 50.0, "identity_clock_tolerance_seconds": 1,
                "clone_window_minutes": 10, "clone_min_separation_meters": 50000,
-               "clone_min_track_fixes": 3, "clone_min_alternations": 2}
+               "clone_min_track_fixes": 3, "clone_min_alternations": 2,
+               "identity_episode_max_gap_minutes": 10}
         p = params_from_config(cfg)
-        self.assertEqual((p.review_max_knots, p.clock_tolerance_s, p.clone_window_s),
-                         (50.0, 1.0, 600.0))
+        self.assertEqual((p.review_max_knots, p.clock_tolerance_s, p.clone_window_s,
+                          p.episode_max_gap_s), (50.0, 1.0, 600.0, 600.0))
         with self.assertRaisesRegex(ValueError, "clone_min_alternations"):
             params_from_config({k: v for k, v in cfg.items() if k != "clone_min_alternations"})
 
     def test_invalid_params_fail(self):
         for bad in ({"review_max_knots": 0}, {"clock_tolerance_s": -1},
+                    {"episode_max_gap_s": 0},
                     {"clone_min_track_fixes": 0}, {"clone_min_alternations": 1.5}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 params(**bad)
@@ -290,11 +364,11 @@ class TestParamsAndLimits(unittest.TestCase):
     def test_design_config_declares_the_new_keys(self):
         config = (ROOT / "configs/config.yaml").read_text()
         for key in ("identity_clock_tolerance_seconds:", "clone_min_track_fixes:",
-                    "clone_min_alternations:"):
+                    "clone_min_alternations:", "identity_episode_max_gap_minutes:"):
             self.assertIn(key, config)
         thresholds = (ROOT / "docs/thresholds.md").read_text()
         for key in ("identity_clock_tolerance_seconds", "clone_min_track_fixes",
-                    "clone_min_alternations"):
+                    "clone_min_alternations", "identity_episode_max_gap_minutes"):
             self.assertIn(key, thresholds)
 
     def test_every_result_states_its_limits(self):

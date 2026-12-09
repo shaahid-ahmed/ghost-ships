@@ -45,6 +45,7 @@ clone_min_separation_meters: 50000
 identity_clock_tolerance_seconds: 1 # per timestamp; NOAA stamps are whole seconds. Provisional (GS-08)
 clone_min_track_fixes: 3 # fixes per track before multi-track persistence. Provisional (GS-08)
 clone_min_alternations: 2 # switches between single-track seconds (A-B-A); co-presence needs +1 seconds. Provisional (GS-08)
+identity_episode_max_gap_minutes: 10 # persistence resets after this silence (valid-position reports). Provisional (GS-08)
 name_change_max_per_year: 5 # exploratory only; not a raw-broadcast count
 identity_churn_enabled: false # provider-corrected fields require provenance review
 

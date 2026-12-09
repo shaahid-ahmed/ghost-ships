@@ -5,7 +5,11 @@ conflict is a conflict: nothing here shows spoofing, a second physical transmitt
 cloned hull or any intent (PLAN.md section 5, T3; AGENT_RULES.md rule 2).
 
 Input is GS-05 ``silver/positions`` rows (docs/silver_positions_contract.md), validated
-strictly; a row outside the contract fails closed. Three paths never share a code path:
+strictly; a row outside the contract fails closed. Validation covers shape and internal
+consistency only: a real calendar ``source_date`` matching ``source_file``, 64-hex keys,
+one ``source_snapshot`` per call and one ``source_sha256`` per source day. It cannot show
+that a digest, snapshot or row key belongs to a real archive or row; that needs GS-05 to
+bind rows to a verified lake. Rows from different snapshots are rejected, never merged. Three paths never share a code path:
 
 1. **Duplicates** -- same MMSI, same second, same point. Physical rows and the GS-05
    exact raw multiplicity are kept; no speed is computed.
@@ -17,7 +21,11 @@ strictly; a row outside the contract fails closed. Three paths never share a cod
    each timestamp to be off by ``clock_tolerance_s``. Only a lower bound above the review
    threshold is ``exceeds_review_threshold``; a nominal-only excess is ``clock_sensitive``.
 
-Persistence: every distinct point is assigned, in time order, to the existing track whose
+Persistence is evaluated per **episode**: a run of report seconds of one MMSI with no gap
+longer than ``episode_max_gap_s``. Tracks, isolated jumps and multi-track records reset at
+each such gap, so a return hours later cannot add switches to an earlier episode.
+
+Within an episode, every distinct point is assigned, in time order, to the existing track whose
 last point it can reach without the clock-bounded speed exceeding the threshold (closest
 first), otherwise to a new track. A single point that jumps away and back while its track
 stays below ``clone_min_track_fixes`` is an ``isolated_jump`` (consistent with a bad fix).
@@ -64,8 +72,12 @@ CHECK_LIMITATIONS = (
     "receiver clock offsets can still produce apparent speed outliers.",
     "Static identity fields are provider-modified (NOAA/BOEM corrections using AVID) and "
     "are not used by these checks; see static_identity_report.",
-    "Track assignment is a deterministic greedy heuristic over the supplied window; state "
-    "is not carried across windows, so a window boundary can split persistence.",
+    "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer "
+    "than the episode gap and at window boundaries (no cross-window state), so a long or "
+    "boundary-crossing pattern can be split and reported as transient.",
+    "Input checks cover shape and consistency only (real source day, one snapshot, one "
+    "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
+    "to a verified lake.",
 )
 
 STATIC_FIELDS = ("vessel_name", "imo", "call_sign", "vessel_type")
@@ -85,6 +97,7 @@ _REQUIRED = ("date", "source_date", "source_file", "source_sha256", "source_row_
              "duplicate_multiplicity")
 _MMSI = re.compile(r"[0-9]{9}\Z")
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 _UTC_ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z")
 
 
@@ -96,9 +109,10 @@ class IdentityParams:
     clone_min_sep_m: float  # clone_min_separation_meters
     clone_min_track_fixes: int
     clone_min_alternations: int  # switches between single-track seconds (co-presence: +1 seconds)
+    episode_max_gap_s: float  # identity_episode_max_gap_minutes * 60: persistence resets here
 
     def __post_init__(self):
-        for name in ("review_max_knots", "clone_min_sep_m"):
+        for name in ("review_max_knots", "clone_min_sep_m", "episode_max_gap_s"):
             if not _finite(getattr(self, name)) or getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be a positive finite number")
         for name in ("clock_tolerance_s", "clone_window_s"):
@@ -112,7 +126,8 @@ class IdentityParams:
 def params_from_config(cfg: dict) -> IdentityParams:
     """Map configs/config.yaml keys; a missing key fails instead of using a default."""
     keys = ("teleport_max_knots", "identity_clock_tolerance_seconds", "clone_window_minutes",
-            "clone_min_separation_meters", "clone_min_track_fixes", "clone_min_alternations")
+            "clone_min_separation_meters", "clone_min_track_fixes", "clone_min_alternations",
+            "identity_episode_max_gap_minutes")
     missing = [k for k in keys if k not in cfg]
     if missing:
         raise ValueError(f"config missing {missing}")
@@ -122,7 +137,8 @@ def params_from_config(cfg: dict) -> IdentityParams:
         clone_window_s=float(cfg["clone_window_minutes"]) * 60.0,
         clone_min_sep_m=float(cfg["clone_min_separation_meters"]),
         clone_min_track_fixes=cfg["clone_min_track_fixes"],
-        clone_min_alternations=cfg["clone_min_alternations"])
+        clone_min_alternations=cfg["clone_min_alternations"],
+        episode_max_gap_s=float(cfg["identity_episode_max_gap_minutes"]) * 60.0)
 
 
 class Obs(NamedTuple):
@@ -135,6 +151,8 @@ class Obs(NamedTuple):
     conflict_flag: bool
     multiplicity: int
     snapshot: str
+    source_date: str
+    source_sha256: str
 
 
 class _Point(NamedTuple):
@@ -163,7 +181,15 @@ def obs_from_position(rec: dict) -> Obs:
             raise ValueError(f"{key} must be 64 lowercase hex characters")
     if not isinstance(rec["schema_version"], str) or not rec["schema_version"]:
         raise ValueError("schema_version must be a non-empty string")
-    if rec["source_file"] != f"ais-{rec['source_date']}.csv.zst":
+    day = rec["source_date"]
+    try:
+        real_day = (isinstance(day, str) and bool(_DAY.fullmatch(day)) and
+                    datetime.datetime.strptime(day, "%Y-%m-%d").strftime("%Y-%m-%d") == day)
+    except ValueError:
+        real_day = False
+    if not real_day:
+        raise ValueError(f"source_date must be a real calendar day YYYY-MM-DD, got {day!r}")
+    if rec["source_file"] != f"ais-{day}.csv.zst":
         raise ValueError("source_file must match source_date")
     if not isinstance(rec["qc_flags"], list) or not all(isinstance(f, str) for f in rec["qc_flags"]):
         raise ValueError("qc_flags must be a list of strings")
@@ -184,7 +210,8 @@ def obs_from_position(rec: dict) -> Obs:
     if sog is not None and not _finite(sog):
         raise ValueError("sog_knots must be a finite number or null")
     return Obs(rec["mmsi"], t, ts, float(lat), float(lon), rec["source_row_key"],
-               rec["same_time_conflict"], mult, rec["source_snapshot"])
+               rec["same_time_conflict"], mult, rec["source_snapshot"], day,
+               rec["source_sha256"])
 
 
 def _lower_knots(dist_m: float, dt_s: float, tol_s: float) -> float:
@@ -212,6 +239,14 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
         staged.append(obs_from_position(rec))
     if len({o.row_key for o in staged}) != len(staged):
         raise ValueError("duplicate source_row_key in input")
+    if len({o.snapshot for o in staged}) > 1:
+        raise ValueError("rows come from more than one source_snapshot; cross-snapshot lineage "
+                         "is not defined, so they are never merged into one evidence window")
+    digests = defaultdict(set)
+    for o in staged:
+        digests[o.source_date].add(o.source_sha256)
+    if any(len(v) > 1 for v in digests.values()):
+        raise ValueError("one source_date carries more than one source_sha256")
 
     by_mmsi = defaultdict(lambda: defaultdict(list))
     for o in staged:
@@ -220,6 +255,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
     thr, tol = params.review_max_knots, params.clock_tolerance_s
     duplicates, conflicts, edges, jumps, multi = [], [], [], [], []
     evaluated = 0
+    n_episodes = 0
     for mmsi in sorted(by_mmsi):
         steps = []  # (t, time, [points]) in time order
         for t in sorted(by_mmsi[mmsi]):
@@ -279,21 +315,35 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
                         "source_row_keys_from": list(a.row_keys),
                         "source_row_keys_to": list(b.row_keys)})
 
-        tracks, label = _assign_tracks(steps, thr, tol)
-        sizes = Counter(label.values())
-        for i in range(1, len(steps) - 1):
-            (_, _, prev), (_, time, cur), (_, _, nxt) = steps[i - 1], steps[i], steps[i + 1]
-            if len(prev) == len(cur) == len(nxt) == 1:
-                p, c, n = prev[0], cur[0], nxt[0]
-                if (_lower_knots(_dist(p, c), c.t - p.t, tol) > thr and
-                        _lower_knots(_dist(c, n), n.t - c.t, tol) > thr and
-                        _lower_knots(_dist(p, n), n.t - p.t, tol) <= thr and
-                        sizes[label[c]] < params.clone_min_track_fixes):
-                    jumps.append({"mmsi": mmsi, "time": time, "status": "isolated_jump",
-                                  "position": [c.lon, c.lat], "neighbour_times": [p.time, n.time],
-                                  "source_row_keys": list(c.row_keys)})
-        if len(tracks) > 1:
-            multi.append(_multi_track_record(mmsi, steps, tracks, label, params))
+        # Persistence never spans an unsupported gap: tracks, isolated jumps and
+        # multi-track records are built per episode, which ends when the MMSI is not
+        # heard (with a valid position) for more than episode_max_gap_s.
+        episodes = [[steps[0]]] if steps else []
+        for prev_step, step in zip(steps, steps[1:]):
+            if step[0] - prev_step[0] > params.episode_max_gap_s:
+                episodes.append([])
+            episodes[-1].append(step)
+        n_episodes += len(episodes)
+        for ep in episodes:
+            tracks, label = _assign_tracks(ep, thr, tol)
+            sizes = Counter(label.values())
+            for i in range(1, len(ep) - 1):
+                (_, _, prev), (_, time, cur), (_, _, nxt) = ep[i - 1], ep[i], ep[i + 1]
+                if len(prev) == len(cur) == len(nxt) == 1:
+                    p, c, n = prev[0], cur[0], nxt[0]
+                    if (_lower_knots(_dist(p, c), c.t - p.t, tol) > thr and
+                            _lower_knots(_dist(c, n), n.t - c.t, tol) > thr and
+                            _lower_knots(_dist(p, n), n.t - p.t, tol) <= thr and
+                            sizes[label[c]] < params.clone_min_track_fixes):
+                        jumps.append({"mmsi": mmsi, "time": time, "status": "isolated_jump",
+                                      "position": [c.lon, c.lat],
+                                      "neighbour_times": [p.time, n.time],
+                                      "source_row_keys": list(c.row_keys)})
+            if len(tracks) > 1:
+                record = _multi_track_record(mmsi, ep, tracks, label, params)
+                record.update(episode_start=ep[0][1], episode_end=ep[-1][1],
+                              episode_seconds=len(ep))
+                multi.append(record)
 
     return {
         "duplicates": duplicates, "conflicts": conflicts, "speed_edges": edges,
@@ -307,7 +357,8 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
             "edges_exceeding_review_threshold":
                 sum(e["status"] == "exceeds_review_threshold" for e in edges),
             "edges_clock_sensitive": sum(e["status"] == "clock_sensitive" for e in edges),
-            "isolated_jumps": len(jumps), "multi_track_records": len(multi),
+            "isolated_jumps": len(jumps), "episodes": n_episodes,
+            "multi_track_records": len(multi),
             "persistent_candidates":
                 sum(m["status"] == "persistent_multi_track_candidate" for m in multi)},
         "source_snapshots": sorted({o.snapshot for o in staged}),

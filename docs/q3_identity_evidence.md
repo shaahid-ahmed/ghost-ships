@@ -13,9 +13,18 @@ GS-05 `silver/positions` rows exactly as pinned in
 [silver_positions_contract.md](silver_positions_contract.md). `obs_from_position` validates
 every column and fails closed (nine-digit string MMSI, 64-hex keys, canonical UTC
 `...Z` time matching `date`, valid coordinates, explicit `same_time_conflict`, positive
-`duplicate_multiplicity`). The GS-05 conflict flag is recomputed per MMSI/second; any
-disagreement raises instead of guessing. Input is bounded by `max_records`; exceeding it
-returns nothing.
+`duplicate_multiplicity`, a real calendar `source_date` matching `source_file`). One call
+accepts exactly one `source_snapshot` and one `source_sha256` per source day; rows from
+different snapshots are rejected, never merged into one conflict or track, because no
+cross-snapshot lineage is defined. The GS-05 conflict flag is recomputed per MMSI/second;
+any disagreement raises instead of guessing. Input is bounded by `max_records`; exceeding
+it returns nothing.
+
+These are **shape and consistency checks, not authenticity checks**. They cannot show that
+a digest, snapshot or row key belongs to a real archive or physical row; that needs GS-05
+to bind projected rows to a verified, published lake. Until then, results are only as
+trustworthy as the rows supplied (the probe below recomputes the archive digest against
+the validated manifest, but its snapshot is still that digest, not a verified input set).
 
 ## Three separate paths
 
@@ -23,7 +32,7 @@ returns nothing.
 |---|---|---|---|
 | Duplicate | same MMSI, same second, same point (also when other points share that second) | `duplicates`: physical row keys, each row's GS-05 exact raw multiplicity, `in_conflict_group` | a speed, or dropping a physical row |
 | Same-time conflict | same MMSI, same second, different points | `conflicts`: max separation and, per distinct position, its row count, row keys and exact raw multiplicities | a speed (no infinite-speed travel), a chosen winner |
-| Positive elapsed time | consecutive distinct report seconds of one MMSI, every point pair | `speed_edges` with nominal speed and a clock-bounded lower bound | a pair with `dt <= 0` |
+| Positive elapsed time | consecutive distinct report seconds of one MMSI (across episodes too), every point pair | `speed_edges` with nominal speed and a clock-bounded lower bound | a pair with `dt <= 0` |
 
 Speed edges: nominal = distance / dt. Lower bound = distance / (dt + 2 x
 `identity_clock_tolerance_seconds`), i.e. both stamps may be off by the tolerance.
@@ -33,7 +42,15 @@ touching a conflicting second is marked `endpoint_conflict`.
 
 ## Persistence (multi-track candidates)
 
-Distinct points are assigned in time order to the existing track whose last point they can
+Persistence is bounded to an **episode**: a run of one MMSI's valid-position report seconds
+with no gap longer than `identity_episode_max_gap_minutes` (provisional 10 min). Tracks,
+isolated jumps and multi-track records are built per episode and reset at each longer gap,
+so a report hours later cannot add switches or co-presence to an earlier episode. Each
+multi-track record carries `episode_start`, `episode_end` and `episode_seconds`. A long or
+interrupted pattern may therefore be split and reported as transient; that is the
+conservative direction.
+
+Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
 track. This greedy assignment is deterministic and order-independent of the input rows
 (sorted by time, then point, then row key), but it is a heuristic, not an optimal partition.
@@ -69,15 +86,18 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (31 tests; the first 27 were written and observed failing
-before the module existed, the PR #39 review tests before their fixes) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (39 tests; the first 27 were written and observed failing
+before the module existed, each round of PR #39 review tests before its fix) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
-zero tolerance), out-of-order jittered stamps, a single bad fix, fast and slow alternation,
+zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
+episode gap, the reviewed 23-hour return (stays transient; persistent only if the episode
+gap is widened to 24 h),
 repeated same-time conflicts (0 switches, 3 co-present seconds), two co-present seconds
 (not enough), switches counted only between single-track seconds, too few switches,
 duplicates inside a conflict second, input-order invariance, fail-closed contract
-violations, the record bound, config mapping and static-identity limits.
+violations (impossible source days, mixed snapshots, two digests for one day, badly shaped
+keys), the record bound, config mapping and static-identity limits.
 
 ## Bounded real-data prefix probe (2024-01-01)
 
@@ -85,7 +105,7 @@ violations, the record bound, config mapping and static-identity limits.
 python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000
 ```
 
-Run 2026-12-07 on the local Cowork VM (Python 3.10.12) against the archive whose SHA-256
+Re-run 2026-12-09 UTC after the second PR #39 review (episode bound) on the local Cowork VM (Python 3.10.12) against the archive whose SHA-256
 `04e80b2f…54cb2d` matches the latest validated GS-02 manifest entry. **Prefix only**: the
 first 200,000 data rows, positions 00:00:00–00:47:13 UTC; tracks are cut at the prefix and
 the snapshot is the archive digest, not a verified input set. Aggregate output:
@@ -98,11 +118,13 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | positive-dt point pairs evaluated | 188,581 |
 | edges `exceeds_review_threshold` / `clock_sensitive` | 37 / 0 |
 | `isolated_jump` | 2 |
-| multi-track records (persistent candidates) | 7 (3) |
+| persistence episodes | 13,410 |
+| multi-track records (persistent candidates) | 6 (3) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 
-Wall time 23.8 s, peak RSS about 1.4 GB. These are prefix counts with provisional
+Before the episode bound the same prefix gave 7 multi-track records (3 persistent); one
+record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS about 1.4 GB. These are prefix counts with provisional
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
