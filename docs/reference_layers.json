@@ -3,7 +3,7 @@
     "in_footprint",
     "unknown"
   ],
-  "generated_at": "2026-11-23T22:53:04Z",
+  "generated_at": "2026-12-08T06:08:53Z",
   "layers": {
     "anchorages": {
       "attribution": "Office for Coastal Management, Anchorages, https://www.fisheries.noaa.gov/inport/item/48849.",
@@ -29,12 +29,17 @@
         "NAD83 and WGS 84 differ by metres, negligible against km-scale thresholds but recorded rather than ignored."
       ],
       "measured_crs": "EPSG:4269 (NAD83)",
+      "measured_native_bbox": null,
+      "metadata_file": null,
+      "metadata_sha256": null,
       "method": "fetch",
       "outside_footprint": "unknown",
       "publisher": "NOAA Office for Coastal Management",
       "retrieved_at": "2026-11-23T22:46:02Z",
+      "rings": null,
       "rows": null,
       "rows_without_coordinates": null,
+      "service_check": null,
       "sha256": "fe57327e318089ffadc430e39b779bef82705f7cdcf1d04b114ae8324b664860",
       "source": "https://marinecadastre.gov/downloads/data/mc/Anchorage.zip",
       "source_page": "https://www.fisheries.noaa.gov/inport/item/48849",
@@ -42,7 +47,8 @@
       "title": "Anchorages (NOAA InPort 48849)",
       "use": "designated anchorage areas as a waiting/anchoring confound for GS-07",
       "version": "2023-10-25 (InPort publication date)",
-      "version_source": "declared"
+      "version_source": "declared",
+      "vertices": null
     },
     "coastline": {
       "attribution": "Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.",
@@ -65,12 +71,17 @@
         "Coastline only: no harbour, river or estuary detail."
       ],
       "measured_crs": "EPSG:4326 (WGS 84)",
+      "measured_native_bbox": null,
+      "metadata_file": null,
+      "metadata_sha256": null,
       "method": "fetch",
       "outside_footprint": "unknown",
       "publisher": "Natural Earth (NACIS)",
       "retrieved_at": "2026-11-23T22:46:02Z",
+      "rings": null,
       "rows": null,
       "rows_without_coordinates": null,
+      "service_check": null,
       "sha256": "bfa04cdbcbef07ef90dfca1dabb48062eca29900a113df0f389303e255484017",
       "source": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_coastline.zip",
       "source_page": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-coastline/",
@@ -78,7 +89,8 @@
       "title": "Natural Earth 1:10m coastline",
       "use": "display and coarse coastline context only",
       "version": "5.0.0-pre9",
-      "version_source": "measured:VERSION.txt"
+      "version_source": "measured:VERSION.txt",
+      "vertices": null
     },
     "eez": {
       "attribution": "Flanders Marine Institute (2023). Maritime Boundaries Geodatabase: Maritime Boundaries and Exclusive Economic Zones (200NM), version 12. Available online at https://www.marineregions.org/.",
@@ -101,12 +113,17 @@
         "Not for legal or navigational use; geographic context only, never a proxy for AIS receiver coverage."
       ],
       "measured_crs": "EPSG:4326 (WGS 84)",
+      "measured_native_bbox": null,
+      "metadata_file": null,
+      "metadata_sha256": null,
       "method": "manual",
       "outside_footprint": "unknown",
       "publisher": "Flanders Marine Institute (VLIZ), Marine Regions",
       "retrieved_at": "2026-11-23T22:53:04Z",
+      "rings": null,
       "rows": null,
       "rows_without_coordinates": null,
+      "service_check": null,
       "sha256": "99070a41d4552b56f712edf568e8186e24a4cfd81a2c6baac3baceb65271f3a9",
       "source": "https://www.marineregions.org/downloads.php",
       "source_page": "https://www.marineregions.org/downloads.php",
@@ -114,7 +131,74 @@
       "title": "Marine Regions World EEZ v12",
       "use": "geographic context for maps and report figures",
       "version": "v12 (2023-10-25)",
-      "version_source": "declared"
+      "version_source": "declared",
+      "vertices": null
+    },
+    "principal_ports": {
+      "attribution": "Acknowledgment: U.S. Army Corps of Engineers (USACE) Navigation and Civil Works Decision Support Center / Waterborne Commerce Statistics Center, and the Bureau of Transportation Statistics (BTS) as distributor. National Transportation Atlas Database: Principal Ports, https://doi.org/10.21949/1528014.",
+      "bytes": 16243036,
+      "declared_crs": "EPSG:3857 (WGS 84 / Pseudo-Mercator; service wkid 102100)",
+      "download_mode": "fetch",
+      "file": "principal_ports_features.esrijson",
+      "footprint": [
+        -166.774835,
+        17.623471,
+        -64.512672,
+        61.484035
+      ],
+      "footprint_source": "measured:esri_polygons (EPSG:3857 -> WGS 84, spherical inverse)",
+      "format": "esri_json_polygons",
+      "license": "Publicly available without use restrictions (USDOT/BTS item terms); a US Government work, not protected by US copyright (17 U.S.C. 105). The publisher adds that the data were developed for national-scale use and may not suit local-scale mapping. The item's exact licence and acknowledgment text is recorded at each fetch (service_check).",
+      "license_url": "https://www.arcgis.com/sharing/rest/content/items/e3b6065cce144be8a13a59e03c4195fe?f=json",
+      "limitations": [
+        "The 150 principal US ports by CY 2023 total tonnage only; other ports, terminals, harbours and marinas are absent, so missing port context is unknown, never 'far from port'.",
+        "Polygons are USACE port limits (political/statistical boundaries), not berths or water areas; a position inside a polygon is 'within listed port limits', nothing more.",
+        "US ports only; the list changes year to year with tonnage.",
+        "National-scale data: the publisher says it may not be appropriate for local-scale mapping, so polygon edges are coarse; 'within port limits' is context, never a precise boundary test.",
+        "Stored in Web Mercator (EPSG:3857); converted to WGS 84 longitude/latitude with the exact spherical inverse before any comparison with AIS positions."
+      ],
+      "measured_crs": "EPSG:3857 (WGS 84 / Pseudo-Mercator)",
+      "measured_native_bbox": [
+        -18565289.717,
+        1993523.1208,
+        -7181517.7713,
+        8737821.7476
+      ],
+      "metadata_file": "principal_ports_layer.json",
+      "metadata_sha256": "7a75b4ed7d7ef3726558f2e739a5751c01950f0bf6d11fa178643412e3c9d74c",
+      "method": "fetch",
+      "outside_footprint": "unknown",
+      "publisher": "U.S. Army Corps of Engineers (USACE) Navigation Data Center; distributed by USDOT Bureau of Transportation Statistics (BTS), National Transportation Atlas Database",
+      "retrieved_at": "2026-12-08T06:08:53Z",
+      "rings": 448,
+      "rows": 150,
+      "rows_without_coordinates": 0,
+      "service_check": {
+        "attribution_text": "Acknowledgment of the U.S. Army Corps of Engineers (USACE)/Navigation and Civil Works Decision Support/Waterborne Commerce Statistics Center, and the Bureau of Transportation Statistics (BTS) [distributor].",
+        "features_matched": 150,
+        "files": {
+          "principal_ports_count.json": "3b4c3542368d8d5a56cf4d142f7c63c977b15e38cab84a55d44c728b2c477274",
+          "principal_ports_features.esrijson": "3e973bad32c1dbab75b09e0541765bbc53d147415f0123b56d9f8c3c763c41d6",
+          "principal_ports_ids.json": "5c9d8b1a8672b4b3ef1fcd493af1e51bd1d8714b59cacb7d87d6ca250752f945",
+          "principal_ports_item.json": "9073e3be4d2b6d39704022aa4e39a4c8ae912efd93b02d88157fb7beea49c6c3",
+          "principal_ports_layer.json": "7a75b4ed7d7ef3726558f2e739a5751c01950f0bf6d11fa178643412e3c9d74c"
+        },
+        "item_id": "e3b6065cce144be8a13a59e03c4195fe",
+        "item_modified": "2026-11-04T00:43:57Z",
+        "license_text": "This data set is publicly available without any use restrictions; however, this data set was developed for use at a national scale and may not be appropriate for use in local scale mapping.",
+        "objectid_field": "OBJECTID",
+        "service_count": 150,
+        "version": "CY 2023; service data last edited 2026-07-14T16:21:10Z"
+      },
+      "sha256": "3e973bad32c1dbab75b09e0541765bbc53d147415f0123b56d9f8c3c763c41d6",
+      "source": "https://services7.arcgis.com/n1YM8pTrFmm7L4hs/ArcGIS/rest/services/Principal_Ports/FeatureServer/0/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=3857&orderByFields=OBJECTID&f=json",
+      "source_page": "https://doi.org/10.21949/1528014",
+      "status": "acquired",
+      "title": "Principal Ports (NTAD), USACE port-limit polygons",
+      "use": "port context for GS-07 (PO-approved substitute while the NGA World Port Index is unavailable; recorded on GS-03 issue #4, 2026-11-30)",
+      "version": "CY 2023; service data last edited 2026-07-14T16:21:10Z",
+      "version_source": "measured:service_layer_metadata",
+      "vertices": 550394
     },
     "wpi": {
       "attribution": "World Port Index (Pub 150), National Geospatial-Intelligence Agency.",
@@ -133,12 +217,17 @@
         "Not an anchorage mask: 'far from a listed port' does not mean offshore."
       ],
       "measured_crs": null,
+      "measured_native_bbox": null,
+      "metadata_file": null,
+      "metadata_sha256": null,
       "method": null,
       "outside_footprint": "unknown",
       "publisher": "National Geospatial-Intelligence Agency (NGA), Maritime Safety Information",
       "retrieved_at": null,
+      "rings": null,
       "rows": null,
       "rows_without_coordinates": null,
+      "service_check": null,
       "sha256": null,
       "source": null,
       "source_page": "https://msi.nga.mil/Publications/WPI",
@@ -146,7 +235,8 @@
       "title": "World Port Index (Pub 150)",
       "use": "distance to listed ports (GS-07 port-context flag)",
       "version": null,
-      "version_source": null
+      "version_source": null,
+      "vertices": null
     }
   },
   "scope": "metadata only; reference files are git-ignored under data/reference/"
