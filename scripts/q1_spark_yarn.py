@@ -38,6 +38,12 @@ from ghost_ships.detectors import coverage_gaps as cg  # noqa: E402  (cluster: f
 from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
 
 
+def eval_days(spec: dict) -> list:
+    """Evaluation days of a spec: a month run lists ``eval_dates``; the pilot has one ``eval_date``."""
+    days = spec.get("eval_dates") or [spec["eval_date"]]
+    return sorted(days)
+
+
 def check_spec(spec: dict) -> None:
     """Refuse a spec that does not match the packaged code or does not hash to itself."""
     if spec.get("detector_version") != cg.DETECTOR_VERSION:
@@ -47,15 +53,15 @@ def check_spec(spec: dict) -> None:
         raise ValueError("spec config does not match its config_hash")
     if q1.source_snapshot_id(spec["source_sha256"]) != spec["source_snapshot"]:
         raise ValueError("spec source hashes do not match its source_snapshot")
-    days = [spec["eval_date"], *spec["baseline_dates"]]
-    if sorted(spec["source_sha256"]) != sorted(days):
+    days = [*eval_days(spec), *spec["baseline_dates"]]
+    if len(set(days)) != len(days) or sorted(spec["source_sha256"]) != sorted(days):
         raise ValueError("spec must carry exactly one source hash per evaluation/baseline day")
 
 
 def window(spec: dict) -> tuple[int, int]:
-    """Same window as q1_pilot.run: first input day 00:00 to the end of the evaluation day."""
-    days = sorted({spec["eval_date"], *spec["baseline_dates"]})
-    return q1.epoch(days[0] + " 00:00:00"), q1.epoch(spec["eval_date"] + " 00:00:00") + 86400
+    """Same window as q1_pilot.run: first input day 00:00 to the end of the last evaluation day."""
+    days = sorted({*eval_days(spec), *spec["baseline_dates"]})
+    return q1.epoch(days[0] + " 00:00:00"), q1.epoch(eval_days(spec)[-1] + " 00:00:00") + 86400
 
 
 def main(argv=None) -> int:
@@ -74,9 +80,9 @@ def main(argv=None) -> int:
     cfg = spec["config"]
     reg = spec["region"]
     region = q1.Region(reg["name"], reg["south"], reg["west"], reg["north"], reg["east"], reg["margin_km"])
-    eval_day, baseline = spec["eval_date"], list(spec["baseline_dates"])
-    paths = [f"{args.input.rstrip('/')}/ais-{d}.csv.zst" for d in sorted([eval_day, *baseline])]
-    expected = {d: spec["files"][d]["sha256"] for d in sorted([eval_day, *baseline])}
+    evals, baseline = eval_days(spec), list(spec["baseline_dates"])
+    paths = [f"{args.input.rstrip('/')}/ais-{d}.csv.zst" for d in sorted([*evals, *baseline])]
+    expected = {d: spec["files"][d]["sha256"] for d in sorted([*evals, *baseline])}
     if expected != dict(sorted(spec["source_sha256"].items())):
         raise ValueError("spec file hashes differ from its source_sha256")
     window_start, window_end = window(spec)
@@ -94,7 +100,7 @@ def main(argv=None) -> int:
     sc.setLogLevel("WARN")
     try:
         t0 = time.time()
-        receipts, stats, consumed, parsed = qsi.load_receipts_spark(spark, paths, region, eval_day, baseline)
+        receipts, stats, consumed, parsed = qsi.load_receipts_spark(spark, paths, region, evals, baseline)
         bad = {d: s["sha256"] for d, s in consumed.items() if s["sha256"] != expected[d]}
         if bad:
             raise ValueError(f"bytes parsed for {sorted(bad)} differ from the spec's SHA-256; "
@@ -119,7 +125,9 @@ def main(argv=None) -> int:
         parsed.unpersist()
         conf = sc.getConf()
         summary = {
-            "scope": "GS-06 Q1 pilot re-run on Spark from raw daily files: one evaluation day, one region",
+            "scope": ("GS-06 Q1 on Spark from raw daily files: " + (f"{len(evals)} evaluation days"
+                      if len(evals) > 1 else "one evaluation day") + ", one region"),
+            "eval_dates": evals,
             "oracle_run": spec.get("oracle_run"), "spec_sha256": hashlib.sha256(spec_bytes).hexdigest(),
             "application_id": sc.applicationId, "master": sc.master, "spark_version": spark.version,
             "python": sys.version.split()[0],
