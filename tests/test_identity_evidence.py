@@ -288,6 +288,21 @@ class TestPersistence(unittest.TestCase):
                          (f"{DAY}T00:00:00Z", f"{DAY}T00:05:00Z"))
         self.assertEqual(after["counts"]["episodes"], 2)
 
+    def test_pattern_split_into_single_track_episodes_emits_no_multi_track_record(self):
+        # Pins a documented limitation (no boundary-censored output): NY, 38 min silence,
+        # FAR, 38 min silence, NY. Each episode has one track, so no multi-track record of
+        # any status is emitted; only the two cross-gap speed edges remain.
+        specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
+                 [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")] +
+                 [spec(t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")])
+        out = check(positions(*specs))
+        self.assertEqual(out["counts"]["episodes"], 3)
+        self.assertEqual(out["multi_track"], [])
+        jumps = [(e["time_from"], e["time_to"]) for e in out["speed_edges"]
+                 if e["status"] == "exceeds_review_threshold"]
+        self.assertEqual(jumps, [(f"{DAY}T00:02:00Z", f"{DAY}T00:40:00Z"),
+                                 (f"{DAY}T00:42:00Z", f"{DAY}T01:20:00Z")])
+
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
                 spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
