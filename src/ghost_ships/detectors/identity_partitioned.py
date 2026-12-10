@@ -11,15 +11,21 @@ output equals one in-memory pass for several bucket counts.
 Pass 1 (``partition_records``) consumes the whole adapted stream, counts quarantined rows
 by reason, and writes each bronze row's physical ordinal and 17 raw strings to its bucket
 (gzip CSV). The caller must confirm the decoder exited cleanly before using the buckets.
-Pass 2 (``check_partitioned``) re-adapts each bucket with the same GS-05 adapter, projects
-it, runs the GS-08 checks and the static-identity report, and merges. Bucket files are
-scratch, not a lake or a publication; ``max_bucket_records`` bounds memory per bucket and
-an oversized bucket fails with no partial result.
+Each bucket's exact written text is hashed as it is written (salted with the declared
+source date/sha256), and the digest is recorded in the pass-1 summary: an edit to a bucket
+file that preserves its row count (so the count check alone would miss it) still changes
+this hash. Pass 2 (``check_partitioned``) re-adapts each bucket with the same GS-05 adapter,
+recomputing and checking that hash before trusting a single row, then projects the bucket,
+runs the GS-08 checks and the static-identity report, and merges. Bucket files are scratch,
+not a lake or a publication; ``max_bucket_records`` bounds memory per bucket and an
+oversized bucket fails with no partial result.
 """
 from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
+import io
 import json
 import zlib
 from collections import Counter
@@ -33,6 +39,27 @@ from ghost_ships.lake.views import project_evidence
 
 _SUMMARY = "_partition.json"
 _LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track")
+
+
+def _bucket_digest(source_date: str, source_sha256: str) -> "hashlib._Hash":
+    """A fresh digest salted with the declared provenance, so a bucket from a different
+    source day/archive cannot be substituted even if its content happened to match."""
+    d = hashlib.sha256()
+    d.update(f"{source_date}\x00{source_sha256}\x00".encode("utf-8"))
+    return d
+
+
+class _HashingText:
+    """A text-mode file wrapper that hashes every string written to it, so the summary can
+    bind each bucket to the exact bytes pass 1 wrote (not just a row count)."""
+
+    def __init__(self, fh, digest: "hashlib._Hash"):
+        self._fh = fh
+        self._digest = digest
+
+    def write(self, s: str) -> int:
+        self._digest.update(s.encode("utf-8"))
+        return self._fh.write(s)
 
 
 def bucket_of(mmsi: str, n_buckets: int) -> int:
@@ -59,7 +86,8 @@ def partition_records(records, workdir, *, n_buckets: int, source_date: str,
         raise ValueError(f"workdir {workdir} must be empty of bucket files")
     handles = [gzip.open(_bucket_path(workdir, i), "wt", newline="", encoding="utf-8",
                          compresslevel=1) for i in range(n_buckets)]
-    writers = [csv.writer(h) for h in handles]
+    digests = [_bucket_digest(source_date, source_sha256) for _ in range(n_buckets)]
+    writers = [csv.writer(_HashingText(h, d)) for h, d in zip(handles, digests)]
     rows = [0] * n_buckets
     raw = 0
     reasons = Counter()
@@ -84,25 +112,37 @@ def partition_records(records, workdir, *, n_buckets: int, source_date: str,
     summary = {"source_date": source_date, "source_sha256": source_sha256,
                "n_buckets": n_buckets, "raw": raw, "bronze": sum(rows),
                "quarantine": quarantine, "quarantine_reasons": dict(sorted(reasons.items())),
-               "bucket_rows": rows}
+               "bucket_rows": rows, "bucket_sha256": [d.hexdigest() for d in digests]}
     (workdir / _SUMMARY).write_text(json.dumps(summary, sort_keys=True))
     return summary
 
 
-def _read_bucket(path: Path, *, source_date: str, source_sha256: str, limit: int) -> list:
-    out = []
+def _read_bucket(path: Path, *, source_date: str, source_sha256: str, limit: int,
+                 expected_hash: str) -> list:
+    """Re-read one bucket, first checking its exact bytes against pass 1's recorded hash.
+
+    A tamper that preserves the bucket's row count (so the later length check would miss
+    it) still changes this hash, because it is computed over the bucket's whole text, not
+    derived from the parsed rows.
+    """
     with gzip.open(path, "rt", newline="", encoding="utf-8") as fh:
-        for line in csv.reader(fh):
-            if len(out) >= limit:
-                raise ValueError(f"bucket {path.name} exceeds max_bucket_records; "
-                                 "use more buckets (no partial result)")
-            if len(line) != len(HEADER) + 1:
-                raise ValueError(f"bucket {path.name} row has the wrong width")
-            rec = adapt_row(line[1:], source_date=source_date, source_sha256=source_sha256,
-                            ordinal=int(line[0]))
-            if rec["disposition"] != "bronze":
-                raise ValueError(f"bucket {path.name} holds a non-bronze row")
-            out.append(rec)
+        text = fh.read()
+    digest = _bucket_digest(source_date, source_sha256)
+    digest.update(text.encode("utf-8"))
+    if digest.hexdigest() != expected_hash:
+        raise ValueError(f"bucket {path.name} contents differ from pass 1 (hash mismatch)")
+    out = []
+    for line in csv.reader(io.StringIO(text)):
+        if len(out) >= limit:
+            raise ValueError(f"bucket {path.name} exceeds max_bucket_records; "
+                             "use more buckets (no partial result)")
+        if len(line) != len(HEADER) + 1:
+            raise ValueError(f"bucket {path.name} row has the wrong width")
+        rec = adapt_row(line[1:], source_date=source_date, source_sha256=source_sha256,
+                        ordinal=int(line[0]))
+        if rec["disposition"] != "bronze":
+            raise ValueError(f"bucket {path.name} holds a non-bronze row")
+        out.append(rec)
     return out
 
 
@@ -126,6 +166,9 @@ def check_partitioned(workdir, *, n_buckets: int, params: IdentityParams, source
     if (part["source_date"], part["source_sha256"], part["n_buckets"]) != (
             source_date, source_sha256, n_buckets):
         raise ValueError("pass-1 summary describes a different source or bucket count")
+    if (not isinstance(part.get("bucket_sha256"), list) or
+            len(part["bucket_sha256"]) != n_buckets):
+        raise ValueError("pass-1 summary is missing per-bucket content hashes")
     lists = {k: [] for k in _LISTS}
     counts = Counter()
     proj_counts = Counter()
@@ -134,10 +177,10 @@ def check_partitioned(workdir, *, n_buckets: int, params: IdentityParams, source
     static_rows = 0
     first = None
     static_first = None
-    for path in paths:
+    for i, path in enumerate(paths):
         recs = _read_bucket(path, source_date=source_date, source_sha256=source_sha256,
-                            limit=max_bucket_records)
-        if len(recs) != part["bucket_rows"][paths.index(path)]:
+                            limit=max_bucket_records, expected_hash=part["bucket_sha256"][i])
+        if len(recs) != part["bucket_rows"][i]:
             raise ValueError(f"bucket {path.name} row count differs from pass-1 summary")
         if not recs:
             continue

@@ -140,11 +140,49 @@ class TestPartitionedParity(unittest.TestCase):
             lines = gzip.open(bucket, "rt").read().splitlines(True)
             with gzip.open(bucket, "wt") as fh:
                 fh.writelines(lines[:-1])
-            with self.assertRaisesRegex(ValueError, "pass-1 summary"):
+            # A dropped line changes both the row count and the content hash; either check
+            # alone would catch it, so this just confirms the run still fails closed.
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 check_partitioned(Path(tmp), n_buckets=1, params=PARAMS, source_date=DAY,
                                   source_sha256=SHA, source_file=FILE,
                                   source_snapshot=SNAPSHOT, max_bucket_records=100,
                                   churn_enabled=False, churn_max_identities=5)
+
+    def test_equal_count_tamper_is_detected_by_content_hash(self):
+        # Review of PR #39's full-day follow-up: a bucket edit that keeps the same number
+        # of rows (here, a coordinate changed in place) must still be caught. The row-count
+        # check alone would miss this; only the per-bucket content hash catches it.
+        import gzip
+        from ghost_ships.detectors.identity_partitioned import check_partitioned
+        with tempfile.TemporaryDirectory() as tmp:
+            partitioned(fixture(), Path(tmp), 1)
+            bucket = Path(tmp) / "bucket-00000.csv.gz"
+            lines = gzip.open(bucket, "rt").read().splitlines(True)
+            self.assertIn("40.5", lines[0])
+            lines[0] = lines[0].replace("40.5", "41.5")
+            with gzip.open(bucket, "wt") as fh:
+                fh.writelines(lines)
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                check_partitioned(Path(tmp), n_buckets=1, params=PARAMS, source_date=DAY,
+                                  source_sha256=SHA, source_file=FILE,
+                                  source_snapshot=SNAPSHOT, max_bucket_records=100,
+                                  churn_enabled=False, churn_max_identities=5)
+
+    def test_bucket_hash_is_salted_with_provenance(self):
+        # Two runs over identical row content but a different declared source_sha256 must
+        # not share a bucket hash: a bucket cannot be replayed under a different archive.
+        from ghost_ships.detectors.identity_partitioned import partition_records
+        same_rows = [row("368000001", "00:00:00", NY), row("368000001", "00:01:00", FAR)]
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            recs1 = [adapt_row(f, source_date=DAY, source_sha256=SHA, ordinal=i)
+                    for i, f in enumerate(same_rows, 1)]
+            recs2 = [adapt_row(f, source_date=DAY, source_sha256="c" * 64, ordinal=i)
+                    for i, f in enumerate(same_rows, 1)]
+            s1 = partition_records(iter(recs1), Path(a), n_buckets=1, source_date=DAY,
+                                   source_sha256=SHA)
+            s2 = partition_records(iter(recs2), Path(b), n_buckets=1, source_date=DAY,
+                                   source_sha256="c" * 64)
+            self.assertNotEqual(s1["bucket_sha256"], s2["bucket_sha256"])
 
     def test_bucket_assignment_is_stable(self):
         from ghost_ships.detectors.identity_partitioned import bucket_of

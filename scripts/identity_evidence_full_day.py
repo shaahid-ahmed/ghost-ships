@@ -4,20 +4,34 @@
     python3 scripts/identity_evidence_full_day.py --date 2024-01-01
     python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --parity-prefix 200000
 
-The archive SHA-256 is recomputed and must equal the latest validated GS-02 manifest entry.
+The archive is bound through GS-05's own staging path (``ghost_ships.lake.source`` and
+``ghost_ships.lake.stage._consumed_rows``): the same already-opened file descriptor is
+hashed and fed to the decoder together, so a swap of the file on disk after the GS-02
+manifest check cannot slip a different archive past the digest (the fstat before and after
+the read must still match the one opened descriptor). For a full-day run, the number of
+rows pass 1 actually reads is also reconciled against the validated GS-02 manifest row
+count; a mismatch (short read, truncation, a swapped file with the same hash length by
+coincidence) fails closed with no report, not a result built on a partial day.
+
 Pass 1 streams every row through the GS-05 row adapter into MMSI buckets (gzip CSV in a
 temporary folder); the decoder must exit 0 after the whole stream is read, or nothing is
 reported. Pass 2 projects and checks one bucket at a time
 (``ghost_ships.detectors.identity_partitioned``), so memory is bounded by the largest
-bucket, not the day.
+bucket, not the day. Each bucket's pass-1 content is hash-bound too, so an edit to a bucket
+file that preserves its row count is still caught in pass 2.
 
 ``--parity-prefix N`` instead reads the first N rows, runs them through the in-memory path
 and the partitioned path, and exits 1 unless identity, static-identity and projection
-results are identical.
+results are identical. This is a bounded sample, not a full-day run: because it stops
+reading partway through the archive, it cannot reconcile a complete consumed-byte hash or
+a full row count, and makes no such claim.
 
-The snapshot is the archive digest, not a verified input set (``source_snapshot_verified:
-false``); this is a raw-file run, not a lake run. Stdout is aggregate counts only, never
-MMSIs or names. ``--out`` writes the full result (with MMSIs) to a git-ignored path.
+The archive is verified (GS-02 manifest + current file) and its decode is hash-bound as
+above, but this is still a raw-file run, not a GS-05 lake publication: ``source_snapshot``
+is the archive digest, and ``source_snapshot_verified`` is reported as ``false`` to mark
+that distinction, not to say the archive itself is unverified. Stdout is aggregate counts
+only, never MMSIs or names. ``--out`` writes the full result (with MMSIs) to a git-ignored
+path.
 """
 from __future__ import annotations
 
@@ -38,24 +52,11 @@ from ghost_ships.detectors.identity_evidence import (  # noqa: E402
 from ghost_ships.detectors.identity_partitioned import (  # noqa: E402
     check_partitioned, partition_records)
 from ghost_ships.detectors.q1_pilot import load_thresholds  # noqa: E402
-from ghost_ships.ingest.download import sha256_of  # noqa: E402
+from ghost_ships.ingest.download import file_name  # noqa: E402
 from ghost_ships.lake.bronze import iter_evidence  # noqa: E402
+from ghost_ships.lake.source import verify_input_set  # noqa: E402
+from ghost_ships.lake.stage import _consumed_rows  # noqa: E402
 from ghost_ships.lake.views import project_evidence  # noqa: E402
-
-
-def verified_digest(raw: pathlib.Path, date: str, archive: pathlib.Path):
-    entries = [json.loads(line) for line in (raw / "_manifest.jsonl").read_text().splitlines()
-               if line.strip()]
-    latest = [e for e in entries if e.get("date") == date]
-    if (not latest or latest[-1].get("status") != "complete" or
-            (latest[-1].get("validation") or {}).get("status") != "validated"):
-        print(f"BLOCKED: no validated GS-02 manifest entry for {date}", file=sys.stderr)
-        return None
-    digest = sha256_of(archive)
-    if digest != latest[-1].get("sha256"):
-        print("BLOCKED: archive SHA-256 differs from the latest manifest entry", file=sys.stderr)
-        return None
-    return digest
 
 
 def churn(cfg):
@@ -94,10 +95,14 @@ def main(argv=None) -> int:
             args.parity_prefix is not None and args.parity_prefix < 1):
         ap.error("--buckets, --max-bucket-records and --parity-prefix must be positive")
     raw = pathlib.Path(args.raw_dir)
-    archive = raw / f"ais-{args.date}.csv.zst"
-    digest = verified_digest(raw, args.date, archive)
-    if digest is None:
+    try:
+        verified = verify_input_set(raw, [args.date])
+    except ValueError as e:
+        print(f"BLOCKED: {e}", file=sys.stderr)
         return 2
+    digest = verified["source_hashes"][args.date]
+    row_count = verified["row_counts"][args.date]
+    archive = raw / file_name(args.date)
     cfg = load_thresholds(ROOT / "configs/config.yaml")
     params = params_from_config(cfg)
     started = time.monotonic()
@@ -105,11 +110,14 @@ def main(argv=None) -> int:
                   source_sha256=digest, source_file=archive.name, source_snapshot=digest,
                   max_bucket_records=args.max_bucket_records, **churn(cfg))
 
-    proc = subprocess.Popen(["zstd", "-dc", str(archive)], stdout=subprocess.PIPE)
-    stream = io.TextIOWrapper(proc.stdout, encoding="utf-8", newline="")
-    records = iter_evidence(stream, source_date=args.date, source_sha256=digest)
     with tempfile.TemporaryDirectory(prefix="gs08-", dir=args.workdir) as tmp:
         if args.parity_prefix is not None:
+            # A bounded sample: stop partway through the archive on purpose, so this
+            # cannot (and does not claim to) reconcile a full consumed-byte hash or row
+            # count the way the full-day path below does.
+            proc = subprocess.Popen(["zstd", "-dc", str(archive)], stdout=subprocess.PIPE)
+            text = io.TextIOWrapper(proc.stdout, encoding="utf-8", newline="")
+            records = iter_evidence(text, source_date=args.date, source_sha256=digest)
             try:
                 prefix = list(itertools.islice(records, args.parity_prefix))
             finally:
@@ -130,16 +138,20 @@ def main(argv=None) -> int:
             mode = "prefix_parity"
             extra = {"parity_prefix": args.parity_prefix, "parity_identical": same}
         else:
+            # The same already-opened file descriptor is hashed and fed to the decoder
+            # (ghost_ships.lake.stage._consumed_rows): a file swapped on disk after the
+            # manifest check above, a decode failure, or an archive that changes mid-read
+            # all raise ValueError here, before anything is reported as a result.
             try:
-                part = partition_records(records, tmp, n_buckets=args.buckets,
-                                         source_date=args.date, source_sha256=digest)
-            except BaseException:
-                proc.kill()
-                raise
-            finally:
-                code = proc.wait()
-            if code != 0:
-                print(f"BLOCKED: zstd exited {code}; day not complete", file=sys.stderr)
+                part = partition_records(
+                    _consumed_rows(archive, args.date, digest), tmp,
+                    n_buckets=args.buckets, source_date=args.date, source_sha256=digest)
+            except (ValueError, AssertionError) as e:
+                print(f"BLOCKED: {e}", file=sys.stderr)
+                return 2
+            if part["raw"] != row_count:
+                print(f"BLOCKED: rows_read {part['raw']} differs from the validated GS-02 "
+                     f"manifest row count {row_count} for {args.date}", file=sys.stderr)
                 return 2
             result = check_partitioned(tmp, **common)
             mode = "full_day"

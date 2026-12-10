@@ -166,6 +166,13 @@ in the prefix table above; 77.1 s for both paths together).
 Full day: `python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --out
 data/gold/q3_identity/2024-01-01-full-day.json`. **Not yet run**: the run outlasts the
 session's remote-command limit, so it is to be run locally and its summary recorded here.
+**The full-day acceptance gate is not met by the figures above.** The 200,000-row prefix
+and parity numbers are a bounded sample (author-reported, not an identifier-free committed
+artifact); they establish that the partitioned path matches the in-memory path on that
+prefix, nothing about the complete day. Do not cite this section as a full-day result until
+a real complete-day run is made, its aggregate (no MMSIs, no vessel names, source-bound to
+the archive digest and row count) is committed with its hash, and a test pins that hash the
+way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
 
 ## Remaining for GS-08
 
