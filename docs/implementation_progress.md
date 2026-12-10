@@ -241,7 +241,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 39 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 43 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -255,7 +255,9 @@ shape checks, not archive/row authenticity, until GS-05 binds rows to a verified
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
-6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`
+6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`,
+and 1 `censored_by_episode_gap` split pattern (gap-split patterns are now reported as
+censored, never as candidates)
 (7 records before the episode bound). Prefix only, not
 reviewed, provisional thresholds. Details: `docs/q3_identity_evidence.md`.
 

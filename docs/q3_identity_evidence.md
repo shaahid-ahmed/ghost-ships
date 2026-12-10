@@ -48,14 +48,17 @@ isolated jumps and multi-track records are built per episode and reset at each l
 so a report hours later cannot add switches or co-presence to an earlier episode. Each
 multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 
-**Split patterns are not reported as such.** A multi-track record is emitted only for an
-episode that itself contains two or more tracks. If gaps (or a window boundary) split a
-pattern so that each episode has a single track, **no multi-track record is emitted at
-all**: not a transient record, and no censoring flag. The only trace is the positive-dt speed
-path, which still reports an `exceeds_review_threshold` edge for a jump across the gap. This
-under-reports interrupted persistent patterns; boundary-censored multi-track output is not
-implemented (`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record`
-pins the current behaviour).
+**Split patterns are reported as censored, never as candidates.** A multi-track record is
+emitted only for an episode that itself contains two or more tracks. To keep a pattern that
+gaps split apart from disappearing, each MMSI with more than one episode is also assigned
+tracks over its whole run, ignoring the gaps. If at least two tracks reach
+`clone_min_track_fixes` and their fixes span more than one episode, a `split_patterns` record
+with status `censored_by_episode_gap` is emitted. It lists the substantial tracks (fixes,
+start, end, number of episodes, row keys), `episodes_spanned` and `cross_gap_jumps` (episode
+boundaries whose jump exceeds the clock-bounded review threshold). It carries no switch or
+co-presence count and never becomes a candidate: persistence across gaps is not evaluated, so
+it is neither evidence for nor against a pattern. A pattern cut by a **window boundary** is
+still not flagged (no cross-window state; GS-09).
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
@@ -93,7 +96,7 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (39 tests; the first 27 were written and observed failing
+`tests/test_identity_evidence.py` (43 tests; the first 27 were written and observed failing
 before the module existed, each round of PR #39 review tests before its fix) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
@@ -127,6 +130,7 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | `isolated_jump` | 2 |
 | persistence episodes | 13,410 |
 | multi-track records (persistent candidates) | 6 (3) |
+| `censored_by_episode_gap` split patterns | 1 (added after split censoring; other counts unchanged) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 

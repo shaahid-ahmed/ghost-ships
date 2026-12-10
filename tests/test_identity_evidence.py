@@ -288,10 +288,10 @@ class TestPersistence(unittest.TestCase):
                          (f"{DAY}T00:00:00Z", f"{DAY}T00:05:00Z"))
         self.assertEqual(after["counts"]["episodes"], 2)
 
-    def test_pattern_split_into_single_track_episodes_emits_no_multi_track_record(self):
-        # Pins a documented limitation (no boundary-censored output): NY, 38 min silence,
-        # FAR, 38 min silence, NY. Each episode has one track, so no multi-track record of
-        # any status is emitted; only the two cross-gap speed edges remain.
+    def test_pattern_split_into_single_track_episodes_is_reported_as_censored(self):
+        # NY, 38 min silence, FAR, 38 min silence, NY. Each episode has one track, so no
+        # episode-level multi-track record exists; the split is reported as censored
+        # (never a candidate) instead of disappearing.
         specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
                  [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")] +
                  [spec(t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")])
@@ -302,6 +302,52 @@ class TestPersistence(unittest.TestCase):
                  if e["status"] == "exceeds_review_threshold"]
         self.assertEqual(jumps, [(f"{DAY}T00:02:00Z", f"{DAY}T00:40:00Z"),
                                  (f"{DAY}T00:42:00Z", f"{DAY}T01:20:00Z")])
+        [split] = out["split_patterns"]
+        self.assertEqual(split["status"], "censored_by_episode_gap")
+        self.assertEqual(split["episodes_spanned"], 3)
+        self.assertEqual(split["cross_gap_jumps"], 2)
+        self.assertEqual(sorted(t["n_fixes"] for t in split["tracks"]), [3, 6])
+        self.assertEqual(sorted(t["n_episodes"] for t in split["tracks"]), [1, 2])
+        self.assertEqual(out["counts"]["split_patterns"], 1)
+        self.assertEqual(out["counts"]["persistent_candidates"], 0)
+
+    def test_split_record_is_never_a_candidate_even_for_long_alternation(self):
+        times = ["00:00:00", "00:30:00", "01:00:00", "01:30:00", "02:00:00", "02:30:00"]
+        out = check(positions(*(spec(t, NY if i % 2 == 0 else FAR)
+                                for i, t in enumerate(times))))
+        [split] = out["split_patterns"]
+        self.assertEqual(split["status"], "censored_by_episode_gap")
+        self.assertEqual(split["cross_gap_jumps"], 5)
+        self.assertEqual(out["counts"]["persistent_candidates"], 0)
+        self.assertNotIn("persistent", split["status"])
+
+    def test_the_reviewed_23_hour_return_is_flagged_as_censored(self):
+        base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
+                spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
+                spec("23:00:00", NY)]
+        out = check(positions(*base))
+        self.assertEqual(out["multi_track"][0]["status"], "transient_multi_track")
+        [split] = out["split_patterns"]
+        self.assertEqual(split["episodes_spanned"], 2)
+        # far -> NY over ~23 h is about 7 kn: no jump across this gap, only the pattern
+        self.assertEqual(split["cross_gap_jumps"], 0)
+
+    def test_no_split_record_without_two_substantial_tracks_across_episodes(self):
+        cases = {
+            "one track across a gap": [spec(t, NY) for t in
+                                       ("00:00:00", "00:01:00", "00:02:00", "01:00:00",
+                                        "01:01:00")],
+            "one bad fix after a gap": [spec(t, NY) for t in
+                                        ("00:00:00", "00:01:00", "00:02:00")] +
+                                       [spec("01:00:00", FAR)],
+            "both tracks inside one episode": [spec(f"00:{2 * i:02d}:00",
+                                                    NY if i % 2 == 0 else FAR)
+                                               for i in range(8)],
+            "single episode": [spec("00:00:00", NY)],
+        }
+        for name, specs in cases.items():
+            with self.subTest(name):
+                self.assertEqual(check(positions(*specs))["split_patterns"], [])
 
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),

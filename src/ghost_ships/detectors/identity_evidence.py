@@ -73,9 +73,9 @@ CHECK_LIMITATIONS = (
     "Static identity fields are provider-modified (NOAA/BOEM corrections using AVID) and "
     "are not used by these checks; see static_identity_report.",
     "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer "
-    "than the episode gap and at window boundaries (no cross-window state). A pattern split "
-    "so that each episode has a single track produces no multi-track record at all, only "
-    "speed edges across the gap; boundary-censored output is not implemented.",
+    "than the episode gap and at window boundaries (no cross-window state). A multi-track "
+    "pattern split by episode gaps is reported as censored_by_episode_gap, never as a "
+    "candidate; a pattern cut by a window boundary is not flagged.",
     "Input checks cover shape and consistency only (real source day, one snapshot, one "
     "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
     "to a verified lake.",
@@ -254,7 +254,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
         by_mmsi[o.mmsi][o.t].append(o)
 
     thr, tol = params.review_max_knots, params.clock_tolerance_s
-    duplicates, conflicts, edges, jumps, multi = [], [], [], [], []
+    duplicates, conflicts, edges, jumps, multi, splits = [], [], [], [], [], []
     evaluated = 0
     n_episodes = 0
     for mmsi in sorted(by_mmsi):
@@ -345,10 +345,14 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
                 record.update(episode_start=ep[0][1], episode_end=ep[-1][1],
                               episode_seconds=len(ep))
                 multi.append(record)
+        if len(episodes) > 1:
+            record = _split_record(mmsi, episodes, params)
+            if record is not None:
+                splits.append(record)
 
     return {
         "duplicates": duplicates, "conflicts": conflicts, "speed_edges": edges,
-        "isolated_jumps": jumps, "multi_track": multi,
+        "isolated_jumps": jumps, "multi_track": multi, "split_patterns": splits,
         "counts": {
             "rows": len(staged), "mmsis": len(by_mmsi),
             "duplicate_groups": len(duplicates),
@@ -359,7 +363,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
                 sum(e["status"] == "exceeds_review_threshold" for e in edges),
             "edges_clock_sensitive": sum(e["status"] == "clock_sensitive" for e in edges),
             "isolated_jumps": len(jumps), "episodes": n_episodes,
-            "multi_track_records": len(multi),
+            "multi_track_records": len(multi), "split_patterns": len(splits),
             "persistent_candidates":
                 sum(m["status"] == "persistent_multi_track_candidate" for m in multi)},
         "source_snapshots": sorted({o.snapshot for o in staged}),
@@ -386,6 +390,39 @@ def _assign_tracks(steps, thr, tol):
                 tracks[best[1]].append(p)
                 label[p] = best[1]
     return tracks, label
+
+
+def _split_record(mmsi, episodes, params) -> dict | None:
+    """Censored record for a multi-track pattern that episode gaps split apart.
+
+    Tracks are assigned over the MMSI's whole run, ignoring episode gaps. If at least two
+    tracks reach ``clone_min_track_fixes`` and their fixes span more than one episode, the
+    pattern may continue across a gap, where persistence is not evaluated. The record says
+    so; it is never a candidate and carries no switch or co-presence count.
+    """
+    thr, tol = params.review_max_knots, params.clock_tolerance_s
+    steps = [step for ep in episodes for step in ep]
+    episode_of = {step[0]: i for i, ep in enumerate(episodes) for step in ep}
+    tracks, _ = _assign_tracks(steps, thr, tol)
+    big = [(i, tr) for i, tr in enumerate(tracks) if len(tr) >= params.clone_min_track_fixes]
+    spanned = sorted({episode_of[p.t] for _, tr in big for p in tr})
+    if len(big) < 2 or len(spanned) < 2:
+        return None
+    jumps = 0
+    for prev, nxt in zip(episodes, episodes[1:]):
+        (_, _, last), (_, _, first) = prev[-1], nxt[0]
+        if any(_lower_knots(_dist(a, b), b.t - a.t, tol) > thr for a in last for b in first):
+            jumps += 1
+    return {
+        "mmsi": mmsi, "status": "censored_by_episode_gap",
+        "reason": "two or more substantial tracks span episode gaps; persistence across "
+                  "gaps is not evaluated, so this is neither a candidate nor a negative",
+        "episodes_spanned": len(spanned), "episode_max_gap_s": params.episode_max_gap_s,
+        "cross_gap_jumps": jumps,
+        "tracks": [{"track": i, "n_fixes": len(tr), "start": tr[0].time, "end": tr[-1].time,
+                    "n_episodes": len({episode_of[p.t] for p in tr}),
+                    "source_row_keys": [k for p in tr for k in p.row_keys]} for i, tr in big],
+    }
 
 
 def _multi_track_record(mmsi, steps, tracks, label, params) -> dict:
