@@ -129,7 +129,7 @@ tests (10 Spark skips). `verify_input_set` derives an input-set identifier from 
 and revalidated full compressed archives; by itself it cannot bind arbitrary
 projected rows to those bytes. **Neither silver table is persisted.**
 
-On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+Merged in PR #40, `lake.stage.stage_day` ties one day of raw evidence to
 the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
 streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
 consumed-byte digest and source-day row count, then reserves a no-clobber
@@ -149,8 +149,22 @@ decoder input and edited existing stage. See [partial contract](gs05_evidence_co
 The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
-Remaining: typed bronze/quarantine and both silver Parquet branches, global
-grouping, published snapshot pointer/recovery, carries and event ID rules.
+Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
+global grouping, snapshot pointer/recovery, carries and event ID rules. A
+feature-branch local PyArrow writer now converts the verified JSONL stage to
+private typed bronze/quarantine Parquet with original strings, nullable parsed
+numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
+output byte budgets and no-clobber readiness. Synthetic tests include a real
+outside-source-day quarantine and a bad-coordinate heard receipt. This is not
+Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
+The first 2024-01-02 local conversion (before post-audit code changes)
+produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
+bytes**, with ready marker and both output digests/footer counts verified against
+its aggregate manifest. The **1,251.1 s** command included source/stage
+revalidation, conversion and output read-back; it is not a pure conversion
+benchmark or a cluster result. The final revised writer passes synthetic
+fixtures but has **not** repeated this full-day run, and no full-day Parquet
+row-value parity was done. This one winter day is not annual capacity evidence.
 
 ## GS-06 — in progress (T1)
 

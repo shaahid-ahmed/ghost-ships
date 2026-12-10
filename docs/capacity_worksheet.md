@@ -19,6 +19,7 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
 | Raw-string Parquet *probe* on one full pilot day | **204,129,962 B / 7,292,731 rows in 19.71 s** (Jan 2) | Local macOS Python 3.12.10 / PyArrow 24.0.0; 17 source columns as strings, zstd ParquetWriter batches of 50,000; source SHA `43bf674d...`; output SHA `75d4bbd...`; **not** GS-05 typed bronze, YARN, HDFS or cluster throughput |
+| Local GS-05 typed bronze/quarantine pilot, first pre-audit writer revision | **669,366,909 B / 7,292,731 bronze + 0 quarantine rows in 1,251.1 s** (Jan 2) | Source/stage revalidation + local PyArrow write + output checksum/footer read-back; 42 fields including raw strings, nullable typed numeric/QC/provenance. This run predates subsequent safety fixes; final writer needs a new full-day run. **Not** silver, Spark/YARN/HDFS, full row-value parity or annual approval. See `docs/gs05_typed_bronze_pilot.md` |
 
 The raw-string probe stored its Parquet file only under ignored `data/bronze/` and checked
 its row count by reading Parquet metadata. A second, **actual Spark 3.5.3/YARN/HDFS**
@@ -48,7 +49,7 @@ see [cluster probe evidence](cluster_capacity_probe.json) and
 
 | Quantity | Why it matters | How to get it |
 |---|---|---|
-| Bronze Parquet bytes per day | **Typed bronze still unmeasured**; raw-string-only Spark probe is 170,169,578 B for Jan 2, not a replacement for receipt/QC/quarantine sizing | build typed GS-05 bronze and measure several representative days |
+| Bronze Parquet bytes per day | One local pre-audit typed bronze/quarantine Jan 2 pilot measured **669,366,909 B** (0 quarantine rows); the raw-string-only Spark probe is 170,169,578 B. Neither is a final Spark/HDFS typed layout or a seasonal range | rerun final GS-05 typed writer, measure HDFS/replication plus representative days |
 | Silver bytes per day (tracks + `heard_at` + coverage grid) | Adds derived columns and a second layout | build one pilot day (GS-05) |
 | Gold bytes per detector-day | Small, but snapshots are retained | run detectors on the dev month |
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
