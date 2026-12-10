@@ -112,9 +112,12 @@ run only on calibration slices, and values are frozen before the GS-10 holdout i
 - A nominal-only speed excess is `clock_sensitive`, not an outlier.
 - Persistence is never carried across an episode gap or a window boundary. If a split leaves
   each episode with a single track, **no multi-track record is emitted at all**: the pattern is
-  neither reported as transient nor flagged as censored. The only remaining trace is the speed
-  path, which still reports an `exceeds_review_threshold` edge for a jump across the gap.
-  Boundary-censored multi-track output is not implemented.
+  neither reported as transient nor flagged as censored, and it **may leave no trace**. Within
+  one input window, the speed path may report an `exceeds_review_threshold` edge for the step
+  across a gap, but only if that step's clock-bounded speed exceeds the threshold; a gap long
+  enough to split an episode often makes that speed low, so no edge is reported. Across
+  separate windows there is no pair to compare and no edge at all. Boundary-censored
+  multi-track output is not implemented in #39 (a separate pending PR proposes it).
 - A GS-05 conflict flag that disagrees with the recomputed one stops the run.
 - Static-identity churn is not evaluated from provider-corrected fields.
 

@@ -113,7 +113,9 @@ Each Q3 pattern has ordinary explanations that must be considered before any rev
 - **Episode and window boundaries.** Persistence resets at gaps longer than the episode gap
   and at window edges. A long or interrupted pattern split so that each episode has a single
   track produces **no multi-track record at all** (not a transient record, and no censoring
-  flag); only speed edges across the gap remain. This under-reports persistent patterns, and
-  boundary-censored output is not implemented.
+  flag), and possibly no trace at all: a speed edge across the gap is reported only if its
+  clock-bounded speed exceeds the threshold, which a long gap often prevents, and separate
+  windows have no cross-window pair. This under-reports persistent patterns, and
+  boundary-censored output is not implemented in #39 (proposed in a separate pending PR).
 - **Provenance.** Until GS-05 binds rows to a verified lake, input checks are shape checks
   only.
