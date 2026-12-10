@@ -5,10 +5,10 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PR #28 merged the bounded GS-05 row adapter and
-GS-13 probe; PRs #29, #31, #32 and #33 added GS-07/Q1/U1 reference work. This new
-GS-05 bounded receipt/conflict projection remains on a feature branch until
-reviewed and merged.
+main_branch_protection.json. PRs #28 and #34 merged the bounded GS-05 row,
+receipt and conflict adapters; #37 merged a bounded GS-06 YARN pilot and #36
+completed GS-03. The GS-05 source-bound day stage described below remains on
+this feature branch until reviewed and merged.
 
 ## README-per-PR policy
 
@@ -125,14 +125,32 @@ nullability and the conflict handoff for GS-06. The earlier actual-source
 1,000-row prefix check predates this projection. Eight synthetic compressed
 fixture tests cover input-set verification, including adversarial path, ETag
 and during-validation manifest-append cases; the full local suite ran 362
-tests (10 Spark skips). `verify_input_set` derives an
-input-set identifier from the latest GS-02 manifest and revalidated full
-compressed archives; it does not bind arbitrary projected rows to those bytes. **Neither silver table is persisted.**
-See [partial contract](gs05_evidence_contract.md) for exact scope. This is **not**
-a typed Parquet lake, full-day run, permanent quarantine sink or capacity approval.
-The GS-03 prerequisite is complete (Principal Ports registered 2026-12-07); the
-row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
+tests (10 Spark skips). `verify_input_set` derives an input-set identifier from the latest GS-02 manifest
+and revalidated full compressed archives; by itself it cannot bind arbitrary
+projected rows to those bytes. **Neither silver table is persisted.**
+
+On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
+streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
+consumed-byte digest and source-day row count, then reserves a no-clobber
+staging directory with an atomic readiness marker. An explicit byte budget
+and free-space gate bound new JSONL output. Failed or interrupted private
+stages remain for inspection; existing ready stages are read back against
+their digest/count rather than overwritten.
+The actual 2024-01-02 archive was refreshed through GS-02's existing-file
+validation without downloading or modifying its compressed bytes, then staged:
+**7,292,731 physical rows**, 7,292,731 bronze, 0 row quarantine; the JSONL is
+**5,384,144,256 bytes**. A separate rerun revalidated the archive and read back
+the JSONL digest and line count. This is a **large local staging artifact, not
+typed Parquet or annual capacity evidence**. The source's latest manifest now
+contains a successful full-day validation. Synthetic tests cover a changed
+decoder input and edited existing stage. See [partial contract](gs05_evidence_contract.md).
+
+The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
+the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
+Remaining: typed bronze/quarantine and both silver Parquet branches, global
+grouping, published snapshot pointer/recovery, carries and event ID rules.
 
 ## GS-06 — in progress (T1)
 
@@ -385,7 +403,7 @@ Still open for U1:
   `PILOT_ANCHOR` together with its committed summary.
 - Completion of GS-12 is the product owner's call.
 
-## GS-04 — in progress (T3)
+## GS-04 — completed (T3)
 
 Authenticated v3 access, `:latest` resolving to v5.0, and complete pagination for gaps
 (11,611 events) and encounters (9,394) were measured on 2026-11-28; port visits (1,078,333)
@@ -421,8 +439,16 @@ sample, and checks dataset identity and the running count on every page; these a
 (including end-to-end `main()` tests) and not yet run live. `configs/config.yaml` changes
 `gfw_dataset_version` from `null` to `v5.0` with a comment; as a shared file it needs the config
 owner's review, and the GS-04 status lines in `docs/tasks.json`, `docs/execution_board.md` and
-`docs/data_dictionary.md` need the board owner's sign-off. Closure awaits review. Still open beyond
-acceptance: region-filtered port-visit walk; GS-10 matching.
+`docs/data_dictionary.md` need the board owner's sign-off (both approved and merged in PR #30).
+**Acceptance run** (2026-12-08 03:34 UTC, `--tiny`, from the merged client `c8f88d3`, clean tree,
+recorded in the summary, committed as `docs/gfw_probe_acceptance_summary.json`, SHA-256
+`166953b180a4713d…`, pinned by a test): status `ok`; exact v5.0 dataset identity on every page for gaps,
+encounters and vessel identity; bounded paging held (8,711 gaps, 3,082 encounters, 6 fetched
+each, 0 duplicate or missing IDs); 5 of 5 NOAA MMSIs with dated identity matches, 0 errors or
+inconclusive. GS-04 acceptance is met; it supersedes the 17:38, 16:48 and 15:37 runs. Recorded
+limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA lacks GFW's
+satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
+a full-window re-run with the fixed client before GS-10; GS-10 matching.
 
 ## Other gates
 
@@ -430,7 +456,7 @@ GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
-carried to GS-05 as flags-only. GS-04 in progress; see its section above.
+carried to GS-05 as flags-only. GS-04 completed; see its section above.
 
 ## Next implementation order
 
