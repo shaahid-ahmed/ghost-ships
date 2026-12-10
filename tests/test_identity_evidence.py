@@ -303,6 +303,27 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(jumps, [(f"{DAY}T00:02:00Z", f"{DAY}T00:40:00Z"),
                                  (f"{DAY}T00:42:00Z", f"{DAY}T01:20:00Z")])
 
+    def test_slow_cross_gap_jump_leaves_no_output(self):
+        # Review PR #39 (a1abb65): a split across a long gap is silent. ~310 km in 23 h is
+        # far below the review threshold, so there is no multi-track record and no reported
+        # speed edge; the pair is only counted.
+        out = check(positions(spec("00:00:00", NY), spec("23:00:00", FAR)))
+        self.assertEqual(out["counts"]["episodes"], 2)
+        self.assertEqual(out["multi_track"], [])
+        self.assertEqual(out["counts"]["multi_track_records"], 0)
+        self.assertEqual(out["speed_edges"], [])
+        self.assertEqual(out["counts"]["edges_exceeding_review_threshold"], 0)
+        self.assertEqual(out["counts"]["edges_clock_sensitive"], 0)
+        self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 1)
+
+    def test_separate_windows_have_no_cross_window_edge(self):
+        # The same two reports in separate windows: no state is carried, so nothing at all.
+        for rows in (positions(spec("00:00:00", NY)), positions(spec("23:00:00", FAR))):
+            out = check(rows)
+            self.assertEqual(out["multi_track"], [])
+            self.assertEqual(out["speed_edges"], [])
+            self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 0)
+
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
                 spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),

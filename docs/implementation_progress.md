@@ -241,7 +241,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 39 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 42 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -251,7 +251,11 @@ Second review: persistence is now bounded to episodes (`identity_episode_max_gap
 provisional 10 min), so a return after a longer gap cannot add switches (the reviewer's
 23-hour case is a regression test); inputs need a real calendar `source_date`, one
 `source_snapshot` per call and one `source_sha256` per day, and the docs state these are
-shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake. Bounded real-data probe on the first 200,000 rows of
+shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake.
+Third review: the docs no longer claim a split pattern always leaves a speed edge. An edge
+across an episode gap is reported only if its clock-bounded speed exceeds the review
+threshold (a slow cross-gap pair is only counted), and there is no cross-window edge without
+carried state; both silent cases are now regression tests. Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
