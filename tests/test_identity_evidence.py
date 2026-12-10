@@ -324,6 +324,20 @@ class TestPersistence(unittest.TestCase):
             self.assertEqual(out["speed_edges"], [])
             self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 0)
 
+    def test_limitations_do_not_claim_a_cross_gap_edge_always_appears(self):
+        # Review 4 of PR #39: the literal used to say a split leaves "only speed edges
+        # across the gap", true only when that pair's speed exceeds the review threshold.
+        # test_slow_cross_gap_jump_leaves_no_output shows a slow cross-gap pair leaves no
+        # edge at all; bind the returned limitations text to that behaviour so the UI/report
+        # cannot repeat the withdrawn claim.
+        out = check(positions(spec("00:00:00", NY), spec("23:00:00", FAR)))
+        self.assertEqual(out["speed_edges"], [])  # the withdrawn claim would require one
+        text = " ".join(out["limitations"])
+        self.assertNotIn("only speed edges across the gap", text)
+        self.assertIn("review threshold", text)
+        self.assertIn("slow cross-gap pair leaves no reported edge", text)
+        self.assertIn("no cross-window edge exists", text)
+
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
                 spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
