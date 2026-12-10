@@ -78,8 +78,9 @@ CHECK_LIMITATIONS = (
     "Static identity fields are provider-modified (NOAA/BOEM corrections using AVID) and "
     "are not used by these checks; see static_identity_report.",
     "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer "
-    "than the episode gap and at window boundaries (no cross-window state), so a long or "
-    "boundary-crossing pattern can be split and reported as transient.",
+    "than the episode gap and at window boundaries (no cross-window state). A pattern split "
+    "so that each episode has a single track produces no multi-track record at all, only "
+    "speed edges across the gap; boundary-censored output is not implemented.",
     "Input checks cover shape and consistency only (real source day, one snapshot, one "
     "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
     "to a verified lake.",
