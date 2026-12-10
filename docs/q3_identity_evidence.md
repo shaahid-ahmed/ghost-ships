@@ -46,9 +46,16 @@ Persistence is bounded to an **episode**: a run of one MMSI's valid-position rep
 with no gap longer than `identity_episode_max_gap_minutes` (provisional 10 min). Tracks,
 isolated jumps and multi-track records are built per episode and reset at each longer gap,
 so a report hours later cannot add switches or co-presence to an earlier episode. Each
-multi-track record carries `episode_start`, `episode_end` and `episode_seconds`. A long or
-interrupted pattern may therefore be split and reported as transient; that is the
-conservative direction.
+multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
+
+**Split patterns are not reported as such.** A multi-track record is emitted only for an
+episode that itself contains two or more tracks. If gaps (or a window boundary) split a
+pattern so that each episode has a single track, **no multi-track record is emitted at
+all**: not a transient record, and no censoring flag. The only trace is the positive-dt speed
+path, which still reports an `exceeds_review_threshold` edge for a jump across the gap. This
+under-reports interrupted persistent patterns; boundary-censored multi-track output is not
+implemented (`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record`
+pins the current behaviour).
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
