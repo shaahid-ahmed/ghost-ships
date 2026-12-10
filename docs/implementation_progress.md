@@ -374,7 +374,7 @@ Still open for U1:
   `PILOT_ANCHOR` together with its committed summary.
 - Completion of GS-12 is the product owner's call.
 
-## GS-04 — in progress (T3)
+## GS-04 — completed (T3)
 
 Authenticated v3 access, `:latest` resolving to v5.0, and complete pagination for gaps
 (11,611 events) and encounters (9,394) were measured on 2026-11-28; port visits (1,078,333)
@@ -410,8 +410,16 @@ sample, and checks dataset identity and the running count on every page; these a
 (including end-to-end `main()` tests) and not yet run live. `configs/config.yaml` changes
 `gfw_dataset_version` from `null` to `v5.0` with a comment; as a shared file it needs the config
 owner's review, and the GS-04 status lines in `docs/tasks.json`, `docs/execution_board.md` and
-`docs/data_dictionary.md` need the board owner's sign-off. Closure awaits review. Still open beyond
-acceptance: region-filtered port-visit walk; GS-10 matching.
+`docs/data_dictionary.md` need the board owner's sign-off (both approved and merged in PR #30).
+**Acceptance run** (2026-12-08 03:34 UTC, `--tiny`, from the merged client `c8f88d3`, clean tree,
+recorded in the summary, committed as `docs/gfw_probe_acceptance_summary.json`, SHA-256
+`166953b180a4713d…`, pinned by a test): status `ok`; exact v5.0 dataset identity on every page for gaps,
+encounters and vessel identity; bounded paging held (8,711 gaps, 3,082 encounters, 6 fetched
+each, 0 duplicate or missing IDs); 5 of 5 NOAA MMSIs with dated identity matches, 0 errors or
+inconclusive. GS-04 acceptance is met; it supersedes the 17:38, 16:48 and 15:37 runs. Recorded
+limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA lacks GFW's
+satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
+a full-window re-run with the fixed client before GS-10; GS-10 matching.
 
 ## Other gates
 
@@ -419,7 +427,7 @@ GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
-carried to GS-05 as flags-only. GS-04 in progress; see its section above.
+carried to GS-05 as flags-only. GS-04 completed; see its section above.
 
 ## Next implementation order
 
