@@ -257,6 +257,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
     duplicates, conflicts, edges, jumps, multi, splits = [], [], [], [], [], []
     evaluated = 0
     n_episodes = 0
+    row_provenance = {o.row_key: (o.source_date, o.source_sha256) for o in staged}
     for mmsi in sorted(by_mmsi):
         steps = []  # (t, time, [points]) in time order
         for t in sorted(by_mmsi[mmsi]):
@@ -346,7 +347,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
                               episode_seconds=len(ep))
                 multi.append(record)
         if len(episodes) > 1:
-            record = _split_record(mmsi, episodes, params)
+            record = _split_record(mmsi, episodes, params, row_provenance)
             if record is not None:
                 splits.append(record)
 
@@ -392,13 +393,17 @@ def _assign_tracks(steps, thr, tol):
     return tracks, label
 
 
-def _split_record(mmsi, episodes, params) -> dict | None:
-    """Censored record for a multi-track pattern that episode gaps split apart.
+def _split_record(mmsi, episodes, params, row_provenance) -> dict | None:
+    """Censored record for a multi-track pattern that episode gaps actually split apart.
 
-    Tracks are assigned over the MMSI's whole run, ignoring episode gaps. If at least two
-    tracks reach ``clone_min_track_fixes`` and their fixes span more than one episode, the
-    pattern may continue across a gap, where persistence is not evaluated. The record says
-    so; it is never a candidate and carries no switch or co-presence count.
+    Tracks are assigned over the MMSI's whole run, ignoring episode gaps. A pattern is
+    reported as split only when the gap is load-bearing: at least two of these tracks
+    reach ``clone_min_track_fixes`` and no single episode, taken alone, already supplies
+    ``clone_min_track_fixes`` fixes from two or more of them. If one episode does, the
+    candidate stood on its own inside that episode -- a fix the whole-run assignment
+    happens to attach to one of its tracks from a later episode (a compatible return
+    visit, say) does not mean the gap split anything, so no record is produced. Where the
+    record is produced it is never a candidate and carries no switch or co-presence count.
     """
     thr, tol = params.review_max_knots, params.clock_tolerance_s
     steps = [step for ep in episodes for step in ep]
@@ -408,17 +413,29 @@ def _split_record(mmsi, episodes, params) -> dict | None:
     spanned = sorted({episode_of[p.t] for _, tr in big for p in tr})
     if len(big) < 2 or len(spanned) < 2:
         return None
+    per_episode_fixes = Counter()
+    for i, tr in big:
+        for p in tr:
+            per_episode_fixes[(episode_of[p.t], i)] += 1
+    for e in spanned:
+        sufficient = sum(1 for (ep, _idx), n in per_episode_fixes.items()
+                          if ep == e and n >= params.clone_min_track_fixes)
+        if sufficient >= 2:
+            return None
     jumps = 0
     for prev, nxt in zip(episodes, episodes[1:]):
         (_, _, last), (_, _, first) = prev[-1], nxt[0]
         if any(_lower_knots(_dist(a, b), b.t - a.t, tol) > thr for a in last for b in first):
             jumps += 1
+    days = sorted({row_provenance[k] for _, tr in big for p in tr for k in p.row_keys})
     return {
         "mmsi": mmsi, "status": "censored_by_episode_gap",
-        "reason": "two or more substantial tracks span episode gaps; persistence across "
-                  "gaps is not evaluated, so this is neither a candidate nor a negative",
+        "reason": "two or more substantial tracks reach clone_min_track_fixes only by "
+                  "combining fixes from more than one episode; persistence across the gap "
+                  "is not evaluated, so this is neither a candidate nor a negative",
         "episodes_spanned": len(spanned), "episode_max_gap_s": params.episode_max_gap_s,
         "cross_gap_jumps": jumps,
+        "source_days": [{"source_date": d, "source_sha256": s} for d, s in days],
         "tracks": [{"track": i, "n_fixes": len(tr), "start": tr[0].time, "end": tr[-1].time,
                     "n_episodes": len({episode_of[p.t] for p in tr}),
                     "source_row_keys": [k for p in tr for k in p.row_keys]} for i, tr in big],

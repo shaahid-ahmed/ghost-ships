@@ -48,17 +48,24 @@ isolated jumps and multi-track records are built per episode and reset at each l
 so a report hours later cannot add switches or co-presence to an earlier episode. Each
 multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 
-**Split patterns are reported as censored, never as candidates.** A multi-track record is
-emitted only for an episode that itself contains two or more tracks. To keep a pattern that
-gaps split apart from disappearing, each MMSI with more than one episode is also assigned
-tracks over its whole run, ignoring the gaps. If at least two tracks reach
-`clone_min_track_fixes` and their fixes span more than one episode, a `split_patterns` record
-with status `censored_by_episode_gap` is emitted. It lists the substantial tracks (fixes,
-start, end, number of episodes, row keys), `episodes_spanned` and `cross_gap_jumps` (episode
-boundaries whose jump exceeds the clock-bounded review threshold). It carries no switch or
-co-presence count and never becomes a candidate: persistence across gaps is not evaluated, so
-it is neither evidence for nor against a pattern. A pattern cut by a **window boundary** is
-still not flagged (no cross-window state; GS-09).
+**Split patterns are reported as censored, never as candidates -- but only when the gap
+itself is load-bearing.** A multi-track record is emitted only for an episode that itself
+contains two or more tracks. To keep a pattern that gaps split apart from disappearing, each
+MMSI with more than one episode is also assigned tracks over its whole run, ignoring the
+gaps. A `split_patterns` record with status `censored_by_episode_gap` is emitted only when at
+least two of these whole-run tracks reach `clone_min_track_fixes`, their fixes span more than
+one episode, *and* no single episode, taken alone, already supplies `clone_min_track_fixes`
+fixes from two or more of them. If one episode does, the candidate stood on its own inside
+that episode: a fix the whole-run assignment happens to attach to one of its tracks from a
+later episode (a compatible return visit, say) does not mean the gap split anything, so no
+record is produced for it. Where the record is produced, it lists the substantial tracks
+(fixes, start, end, number of episodes, row keys), `episodes_spanned`, `cross_gap_jumps`
+(episode boundaries whose jump exceeds the clock-bounded review threshold), and `source_days`
+(the `source_date`/`source_sha256` pairs backing those tracks' row keys, since that lineage
+can change while `split_patterns` stays identical). It carries no switch or co-presence count
+and never becomes a candidate: persistence across gaps is not evaluated, so it is neither
+evidence for nor against a pattern. A pattern cut by a **window boundary** is still not
+flagged (no cross-window state; GS-09).
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new

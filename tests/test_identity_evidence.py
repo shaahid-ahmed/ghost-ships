@@ -321,16 +321,40 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(out["counts"]["persistent_candidates"], 0)
         self.assertNotIn("persistent", split["status"])
 
-    def test_the_reviewed_23_hour_return_is_flagged_as_censored(self):
+    def test_the_reviewed_23_hour_return_is_not_misreported_as_split(self):
+        # NY/FAR alternate 3+3 inside episode 0 -- a full pattern on its own -- then one
+        # more, otherwise-compatible NY fix returns 23 h later. The whole-run track
+        # assignment (which ignores gaps) attaches that return fix to the NY track,
+        # so the union of substantial tracks spans both episodes; but the episode-0
+        # fixes alone already give both tracks their clone_min_track_fixes, so nothing
+        # about the real pattern was actually split by the gap. No split record should
+        # claim it was.
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
                 spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
                 spec("23:00:00", NY)]
         out = check(positions(*base))
         self.assertEqual(out["multi_track"][0]["status"], "transient_multi_track")
+        self.assertEqual(out["split_patterns"], [])
+        self.assertEqual(out["counts"]["split_patterns"], 0)
+
+    def test_a_genuine_persistent_candidate_is_not_misreported_as_split_either(self):
+        # Six alternating fixes inside episode 0 reach clone_min_alternations (2) and
+        # form a persistent_multi_track_candidate entirely within that one episode.
+        # One more compatible NY fix 23 h later must not turn that settled candidate
+        # into a spurious "censored_by_episode_gap" split record.
+        times = ["00:00:00", "00:01:00", "00:02:00", "00:03:00", "00:04:00", "00:05:00"]
+        base = [spec(t, NY if i % 2 == 0 else FAR) for i, t in enumerate(times)]
+        out = check(positions(*base, spec("23:00:00", NY)))
+        self.assertEqual(out["multi_track"][0]["status"], "persistent_multi_track_candidate")
+        self.assertEqual(out["split_patterns"], [])
+
+    def test_split_record_carries_source_day_provenance(self):
+        specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
+                 [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")] +
+                 [spec(t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")])
+        out = check(positions(*specs))
         [split] = out["split_patterns"]
-        self.assertEqual(split["episodes_spanned"], 2)
-        # far -> NY over ~23 h is about 7 kn: no jump across this gap, only the pattern
-        self.assertEqual(split["cross_gap_jumps"], 0)
+        self.assertEqual(split["source_days"], [{"source_date": DAY, "source_sha256": SHA}])
 
     def test_no_split_record_without_two_substantial_tracks_across_episodes(self):
         cases = {
