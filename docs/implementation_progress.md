@@ -205,9 +205,19 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
-controls on real traffic. Team decision needed: the baseline needs four
-prior weeks, so the Q1 dev window must be February or later with January loaded.
+Q1 dev month on Spark/YARN (2026-12-10; `scripts/q1_month.py`, two-pass read in `q1_spark_input`):
+February 2024, NY Bight, all 29 days evaluated against a 28-day January baseline (dev window agreed by the
+team). Application `application_1788279331828_15797`, 4 executors: 57 hash-bound days, 425,692,758 rows
+read, 17,010,876 receipts, 953 focal vessels, 15,808 events. In the study region: 4,593 gaps, 3,474
+`supported`, 47 `coverage_drop`, 1,072 `unknown` (23.3%; mostly `long_gap`, then `sparse_peers`).
+1,272 s read/parse and 847 s detection; not a scaling measurement. All 14 report checks pass,
+including the pilot day: all 94 gaps the one-day pilot counted on 2024-02-05 are reproduced
+identically, and the 78 extra ones there all closed on Feb 6, after the pilot's window end (70
+right-censored in the pilot, 8 too close to its end to start a gap). No month-long single-node
+oracle. Record in q1_month_run.json.
+
+Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected-omission
+controls on real traffic.
 
 ## GS-13 — in progress, not approved
 

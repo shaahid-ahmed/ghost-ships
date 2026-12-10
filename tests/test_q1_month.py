@@ -114,6 +114,12 @@ class TestPrepare(unittest.TestCase):
             self.prepare(opener=fake_opener())
 
 
+def tiny_month_receipts():
+    base = q1.epoch("2024-02-05 00:00:00")
+    return [Receipt("367000001", t, 40.5, -73.8)  # one 90-minute gap on Feb 5
+            for t in list(range(base + 36000, base + 39600, 60)) + list(range(base + 45000, base + 48000, 60))]
+
+
 def tiny_month_run(tmp: Path):
     """A consistent spec / events / job summary / runner record for a 2-day 'month' of synthetic data."""
     template = qm.make_template("2024-02", CFG)
@@ -124,10 +130,7 @@ def tiny_month_run(tmp: Path):
                 provenance={"method": "test", "downloaded": [], "reused_local": [],
                             "known_days_matched": ["2024-02-05"]})
     region = q1.Region(**{k: spec["region"][k] for k in ("name", "south", "west", "north", "east", "margin_km")})
-    base = q1.epoch("2024-02-05 00:00:00")
-    receipts = []
-    for t in list(range(base + 36000, base + 39600, 60)) + list(range(base + 45000, base + 48000, 60)):
-        receipts.append(Receipt("367000001", t, 40.5, -73.8))  # one 90-minute gap on Feb 5
+    receipts = tiny_month_receipts()
     events = cg.detect(receipts, CFG, window_start=q1.epoch("2024-01-04 00:00:00"),
                        window_end=q1.epoch("2024-02-29 00:00:00") + 86400,
                        available_days=set(spec["available_days"]), source_snapshot=spec["source_snapshot"])
@@ -199,6 +202,102 @@ class TestReport(unittest.TestCase):
             s = q1.summarize(self.events, self.region, day)
             rows = qm.counted(self.events, self.region, day)
             self.assertEqual(len(rows), sum(s["final_by_coverage"].values()))
+
+
+PILOT_DAYS = ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29", "2024-02-05"]
+
+
+def crossing_traffic():
+    """One gap inside Feb 5, one silence the pilot right-censors, one that starts too late for it."""
+    base = q1.epoch("2024-02-05 00:00:00")
+    out = []
+    for t in list(range(base + 36000, base + 39600, 60)) + list(range(base + 45000, base + 48000, 60)):
+        out.append(Receipt("367000001", t, 40.5, -73.8))       # 10:00-11:00, 12:30-13:20
+    for t in list(range(base + 72000, base + 79200, 60)) + list(range(base + 97200, base + 100800, 60)):
+        out.append(Receipt("367000002", t, 40.51, -73.81))     # until 22:00, back Feb 6 03:00
+    for t in list(range(base + 79200, base + 84540, 60)) + list(range(base + 90000, base + 93600, 60)):
+        out.append(Receipt("367000003", t, 40.49, -73.79))     # until 23:28, back Feb 6 01:00
+    return out
+
+
+def month_and_pilot(receipts, template):
+    month = cg.detect(receipts, CFG, window_start=q1.epoch("2024-01-04 00:00:00"),
+                      window_end=q1.epoch("2024-02-29 00:00:00") + 86400,
+                      available_days=set(template["available_days"]), source_snapshot="m" * 64)
+    end = q1.epoch("2024-02-05 00:00:00") + 86400
+    pilot = cg.detect([r for r in receipts if r.t < end], CFG, window_start=q1.epoch("2024-01-08 00:00:00"),
+                      window_end=end, available_days=set(PILOT_DAYS), source_snapshot="p" * 64)
+    return month, pilot, end
+
+
+class TestPilotDayCheck(unittest.TestCase):
+    def setUp(self):
+        self.template = qm.make_template("2024-02", CFG)
+        reg = self.template["region"]
+        self.region = q1.Region(**{k: reg[k] for k in ("name", "south", "west", "north", "east", "margin_km")})
+        self.month, self.pilot, self.end = month_and_pilot(crossing_traffic(), self.template)
+        self.min_gap = CFG["dark_gap_min_minutes"] * 60
+
+    def check(self, month=None, pilot=None):
+        return qm.pilot_day_check(month or self.month, pilot or self.pilot, self.region, "2024-02-05",
+                                  pilot_window_end=self.end, min_gap_s=self.min_gap)
+
+    def test_pilot_gaps_reproduced_and_day_end_gaps_explained(self):
+        got = self.check()
+        self.assertTrue(got["holds"], got)
+        self.assertEqual((got["pilot_counted"], got["reproduced_identically"], got["month_counted"]), (1, 1, 3))
+        self.assertEqual(got["extra_in_month"], {"pilot_had_no_event_too_close_to_its_end": 1,
+                                                 "pilot_right_censored": 1})
+
+    def test_a_changed_pilot_gap_fails(self):
+        flip = {"supported": "unknown", "unknown": "supported", "coverage_drop": "unknown"}
+        for field in ("coverage_status", "window_end", "evidence"):
+            with self.subTest(field=field):
+                month = copy.deepcopy(self.month)
+                e = next(e for e in month if e["participants"] == ["367000001"] and e["status"] == "final")
+                e[field] = {"coverage_status": flip[e["coverage_status"]], "window_end": "2024-02-05T12:31:00Z",
+                            "evidence": {**e["evidence"], "baseline_windows": 99}}[field]
+                self.assertFalse(self.check(month=month)["holds"])
+
+    def test_a_missing_pilot_gap_fails(self):
+        month = [e for e in self.month if e["participants"] != ["367000001"]]
+        got = self.check(month=month)
+        self.assertFalse(got["holds"])
+        self.assertEqual(got["reproduced_identically"], 0)
+
+    def test_an_extra_gap_inside_the_pilot_day_is_unexplained(self):
+        pilot = [e for e in self.pilot if e["participants"] != ["367000001"]]
+        got = self.check(pilot=pilot)
+        self.assertFalse(got["holds"])
+        self.assertEqual(got["extra_in_month"]["unexplained"], 1)
+
+    def test_report_runs_the_check_and_needs_the_same_source_bytes(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        spec_path, events, yarn, runner, region = tiny_month_run(tmp)
+        spec = json.loads(spec_path.read_text())
+        end = q1.epoch("2024-02-05 00:00:00") + 86400
+        pilot = cg.detect([r for r in tiny_month_receipts() if r.t < end], CFG,
+                          window_start=q1.epoch("2024-01-08 00:00:00"), window_end=end,
+                          available_days=set(PILOT_DAYS), source_snapshot="p" * 64)
+        for e in events:
+            e["source_snapshot"] = spec["source_snapshot"]
+        (tmp / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+        (tmp / "y.json").write_text(json.dumps(yarn))
+        (tmp / "r.json").write_text(json.dumps(runner))
+        run = tmp / "pilot"
+        run.mkdir()
+        (run / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in pilot))
+        good = {d: spec["source_sha256"][d] for d in PILOT_DAYS}
+        for sources, want in ((good, True), ({**good, "2024-02-05": "0" * 64}, False)):
+            with self.subTest(same_bytes=want):
+                (run / "summary.json").write_text(json.dumps({
+                    "scope": {"eval_date": "2024-02-05"}, "input": {"source_sha256": sources},
+                    "detector_version": cg.DETECTOR_VERSION, "config_hash": spec["config_hash"]}))
+                rep = qm.report(spec_path, tmp / "e.jsonl", tmp / "y.json", tmp / "r.json", pilot_run=run)
+                self.assertIs(rep["checks"]["pilot_day_reproduced"], want)
+                self.assertIs(rep["ok"], want)
+                self.assertEqual(rep["pilot_day_check"]["reproduced_identically"], 1)
 
 
 if __name__ == "__main__":

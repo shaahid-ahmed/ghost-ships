@@ -228,6 +228,64 @@ canonical events hash) with Spark's text reader, but its source provenance was o
 pre-submit hashes and it relied on a line-framing preflight; the PR #37 review asked for the bytes
 Spark consumes to be bound to the spec, which the run above does.
 
+## Q1 dev month on Spark/YARN: February 2024
+
+The course minimum for Q1 is a dev-month run (course_alignment.md). Every day of February 2024 is an
+evaluation day (29 days, NY Bight), with the 28 days before it (2024-01-04..01-31) as baseline, the
+same detector (`gs06-oracle-0.2`) and config (`00172a02a29e41bf`) as the pilot.
+
+`scripts/q1_month.py` has three steps. `template` (laptop) freezes the month, region, thresholds and
+detector version. `prepare` (Dataproc master) downloads each of the 57 days from NOAA, records its
+SHA-256, checks its size against Content-Length, runs `zstd -t`, and cross-checks every day that is
+also in an earlier validated spec (`--known`). These days were not fetched through the GS-02
+ingest, so this is their provenance. `run_q1_spark_yarn.sh` then uploads them to a new HDFS root and
+submits the job. The job reads in two passes over the same files. Pass 1 finds the focal vessels
+(a core-box position on any evaluation day) and broadcasts them. Pass 2 keeps focal and margin
+receipts on evaluation days and margin receipts only on baseline days
+(`q1_pilot.load_receipts_window`, the oracle's rule). Every task hashes the bytes it parses, and the
+job requires those hashes to equal the spec before detection and again after output. `report`
+(laptop) passes only if all 14 checks hold: the 13 of the pilot comparator that apply without a
+month-long oracle (same spec, detector, config and snapshot; consumed bytes equal to the spec before
+and after; HDFS inputs; runner record consistent; known days cross-checked; event total and status
+table recomputed from the events; every event bound to this config and snapshot; all 29 days
+evaluated), plus a check against the one-day pilot (below).
+
+Tests: `tests/test_q1_month.py` (14: template, prepare, each report check failing on its own, and the
+pilot-day check, including a changed, missing or unexplained gap); `tests/test_q1_spark_input.py`
+(`TestSeveralEvaluationDays`: Spark equals the oracle over several evaluation days, and a month-style
+job equals `coverage_gaps.detect`).
+
+**Cluster result (2026-12-10 UTC, `application_1788279331828_15797`, Spark 3.5.3 on YARN):** 4
+executors x 1 core x 2 GiB, 57 input partitions, 64 shuffle partitions. 425,692,758 rows read from
+HDFS; every consumed hash equals the spec before and after the run; 17,010,876 receipts kept; 953 focal
+vessels; 15,808 events (3,503 final `supported`, 245 final `coverage_drop`, 11,149 final `unknown`,
+911 censored). Time: 1,272 s to read, hash, parse and select (Python parsing in 57 non-splittable
+tasks), 847 s to detect and write. All 14 report checks pass.
+
+In the study (final gaps with both endpoints in the core box, counted on their evaluation day, as
+in the pilot): **4,593 gaps** on all 29 days (85 to 206 a day): **3,474 `supported`, 47
+`coverage_drop`, 1,072 `unknown` (23.3%)**. Reasons for `unknown` (a gap can have several):
+`long_gap` 789, `sparse_peers` 253, `endpoints_far_apart` 40, `zero_baseline` 1. Distinct vessels:
+285 with a `supported` gap, 11 with a `coverage_drop` gap, 268 with an `unknown` one. Median
+duration: `supported` 466 min, `coverage_drop` 306 min, `unknown` 2,697 min (mostly `long_gap`).
+Also 3,491 final gaps excluded because an endpoint was outside the core box, and 563 censored on
+evaluation days.
+
+**Pilot day reproduced.** 2024-02-05 is both the pilot day and a month day, from the same source
+bytes (all 5 pilot days' hashes equal the month spec's). All 94 gaps the pilot counted there
+reappear in the month run with identical endpoints, class, evidence and geometry. The month run
+counts 78 more on that day (172 in all: 138 `supported`, 34 `unknown`). Every one of them started on
+Feb 5 and closed on Feb 6, after the pilot's window end: 70 were right-censored in the pilot, and 8
+started less than 60 minutes before its end, so the pilot had no event for them. None is unexplained.
+
+Limits: one region and one month. There is no single-node oracle over the whole month, so
+correctness rests on the pilot-day oracle parity, the synthetic multi-day parity tests and the
+reproduced pilot day. Python parsing of non-splittable files dominates the time, and this is one run
+on 4 executors, not a scaling measurement. `supported` means peers were heard around both
+endpoints while the vessel was silent; it does not mean intent. Record (aggregate, no vessel
+identifiers): [q1_month_run.json](q1_month_run.json); events stay on HDFS and in the git-ignored run
+directory.
+
 ## Coverage grid (Hadoop MapReduce and Spark)
 
 A reference primitive, not a coverage verdict: distinct MMSIs heard with a valid position per
@@ -298,5 +356,6 @@ combiner output re-split), and a test shows the default setting gives the wrong 
 
 ## Not done
 
-Spark run on the GS-05 lake (not built yet), more evaluation days and regions on YARN, a scaling
-measurement (executors, splittable input), and the injected-omission control run on real traffic.
+Spark run on the GS-05 lake (not built yet), more regions and months on YARN (February 2024 in NY
+Bight is done), a scaling measurement (executors, splittable input), and the injected-omission
+control run on real traffic.

@@ -8,7 +8,8 @@
     #    then: bash run_q1_spark_yarn.sh --root hdfs://.../run-UNIQUE --spec q1_month_spec.json
     # 3. laptop: check the cluster run and write the aggregate month record
     python3 scripts/q1_month.py report --spec q1_month_spec.json --events q1-yarn-events.jsonl \\
-        --summary q1-yarn-summary.json --runner q1-yarn-runner.json --write-doc
+        --summary q1-yarn-summary.json --runner q1-yarn-runner.json \\
+        --pilot-run data/gold/q1_pilot/<oracle run> --write-doc
 
 Evaluation days are every day of the month; baseline days are the ``coverage_baseline_days`` days
 before it (the detector looks up to four whole weeks back from each evaluation day). Selection is
@@ -20,7 +21,9 @@ SHA-256 of each file as downloaded from NOAA on the cluster (size checked agains
 The Spark job then binds the bytes it parses to these hashes. ``report`` exits 0 only if the run used
 this spec, every consumed hash matches (before and after), inputs were on HDFS, the runner's record is
 consistent, every event carries this config and source snapshot, and the status table recomputed
-from the events matches; only then does --write-doc write docs/q1_month_run.json (no identifiers).
+from the events matches; with --pilot-run, also that every gap an earlier one-day oracle run counted
+on its day is reproduced identically and every extra gap there ran past that run's window end. Only
+then does --write-doc write docs/q1_month_run.json (no identifiers).
 """
 from __future__ import annotations
 
@@ -188,7 +191,53 @@ def month_summary(events: list[dict], region, eval_days: list[str]) -> dict:
             "days_with_counted_gaps": sum(1 for v in per_day.values() if sum(v.values())), "per_day": per_day}
 
 
-def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bool = False) -> dict:
+PILOT_FIELDS = ("participants", "window_start", "window_end", "event_date", "status", "coverage_status",
+                "evidence", "geometry")
+
+
+def pilot_day_check(month_events: list[dict], pilot_events: list[dict], region, day: str, *,
+                    pilot_window_end: int, min_gap_s: float) -> dict:
+    """The month run against an earlier one-day pilot of the same evaluation day.
+
+    Every gap the pilot counted on ``day`` must appear in the month run with identical endpoints,
+    status, coverage class, evidence and geometry. Every gap the month run counts there in addition
+    must be one the pilot could not close: its silence runs past the pilot's window end, and the
+    pilot either right-censored it or had no event because less than the gap minimum of silence
+    remained before its window end. Anything else is unexplained and fails the check.
+    """
+    key = lambda e: (tuple(e["participants"]), e["window_start"])
+    pilot_counted = {key(e): e for e in counted(pilot_events, region, day)}
+    month_counted = {key(e): e for e in counted(month_events, region, day)}
+    pilot_any = {}
+    for e in pilot_events:
+        pilot_any.setdefault(key(e), e)
+    end_iso = cg._iso(pilot_window_end)
+    reproduced = sum(1 for k, e in pilot_counted.items() if k in month_counted
+                     and all(e[f] == month_counted[k][f] for f in PILOT_FIELDS))
+    extra = Counter()
+    for k, e in month_counted.items():
+        if k in pilot_counted:
+            continue
+        p = pilot_any.get(k)
+        start = q1.epoch(e["window_start"].replace("T", " ").rstrip("Z"))
+        if e["window_end"] <= end_iso:
+            extra["unexplained"] += 1
+        elif p is not None and p["status"] == "censored":
+            extra["pilot_right_censored"] += 1
+        elif p is None and pilot_window_end - start <= min_gap_s:
+            extra["pilot_had_no_event_too_close_to_its_end"] += 1
+        else:
+            extra["unexplained"] += 1
+    return {"day": day, "pilot_window_end": end_iso, "pilot_counted": len(pilot_counted),
+            "reproduced_identically": reproduced, "month_counted": len(month_counted),
+            "extra_in_month": dict(sorted(extra.items())),
+            "holds": reproduced == len(pilot_counted) and not extra.get("unexplained"),
+            "month_by_coverage": dict(sorted(Counter(e["coverage_status"] for e in month_counted.values()).items())),
+            "pilot_by_coverage": dict(sorted(Counter(e["coverage_status"] for e in pilot_counted.values()).items()))}
+
+
+def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bool = False,
+           pilot_run=None) -> dict:
     sys.path.insert(0, str(HERE))
     import q1_yarn_parity as qp  # noqa: E402  (same scripts folder)
 
@@ -222,6 +271,21 @@ def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bo
                                    for e in events),
         "all_month_days_evaluated": yarn.get("eval_dates") == spec["eval_dates"],
     }
+    pilot = None
+    if pilot_run is not None:
+        run = pathlib.Path(pilot_run)
+        psum = json.loads((run / "summary.json").read_text())
+        pday = psum["scope"]["eval_date"]
+        psources = psum["input"]["source_sha256"]
+        pilot = pilot_day_check(events, qp._events(run / "events.jsonl"), region, pday,
+                                pilot_window_end=q1.epoch(pday + " 00:00:00") + 86400,
+                                min_gap_s=cg._params(spec["config"])["dark_gap_min_minutes"] * 60)
+        pilot.update(pilot_run=run.name, pilot_detector_version=psum["detector_version"],
+                     same_source_bytes=all(hashes.get(d) == h for d, h in psources.items()),
+                     same_detector_and_config=psum["detector_version"] == spec["detector_version"]
+                     and psum["config_hash"] == spec["config_hash"])
+        checks["pilot_day_reproduced"] = (pday in spec["eval_dates"] and pilot["same_source_bytes"]
+                                          and pilot["same_detector_and_config"] and pilot["holds"])
     return {
         "scope": f"GS-06 Q1 on Spark/YARN for {spec['month']}: every evaluation day of the month, one region",
         "ok": all(checks.values()), "allow_local": allow_local, "checks": checks,
@@ -239,6 +303,7 @@ def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bo
         "events_total": len(events), "events_by_status_coverage": qp.status_table(events),
         "events_sha256": qp._canonical_sha(events),
         "in_study": month_summary(events, region, spec["eval_dates"]),
+        "pilot_day_check": pilot,
     }
 
 
@@ -257,6 +322,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("report")
     for name in ("--spec", "--events", "--summary", "--runner"):
         r.add_argument(name, required=True)
+    r.add_argument("--pilot-run", default=None, metavar="RUN_DIR",
+                   help="earlier one-day oracle run of a day in this month: its counted gaps must be reproduced")
     r.add_argument("--write-doc", action="store_true")
     args = ap.parse_args(argv)
 
@@ -281,13 +348,14 @@ def main(argv=None) -> int:
               f"({len(prov['downloaded'])} downloaded, {len(prov['reused_local'])} reused); "
               f"{len(prov['known_days_matched'])} days matched earlier validated hashes")
         return 0
-    rep = report(args.spec, args.events, args.summary, args.runner)
+    rep = report(args.spec, args.events, args.summary, args.runner, pilot_run=args.pilot_run)
     if args.write_doc:
         if rep["ok"]:
             DOC.write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n")
         else:
             print("not writing the doc: a check failed", file=sys.stderr)
-    print(json.dumps({k: rep[k] for k in ("ok", "checks", "application_id", "events_total", "in_study")},
+    print(json.dumps({k: rep[k] for k in ("ok", "checks", "application_id", "events_total", "in_study",
+                                          "pilot_day_check")},
                      indent=2, sort_keys=True))
     return 0 if rep["ok"] else 1
 

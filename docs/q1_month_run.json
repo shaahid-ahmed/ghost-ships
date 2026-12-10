@@ -1,0 +1,350 @@
+{
+  "allow_local": false,
+  "application_id": "application_1788279331828_15797",
+  "baseline_days": [
+    "2024-01-04",
+    "2024-01-31"
+  ],
+  "checks": {
+    "all_month_days_evaluated": true,
+    "consumed_bytes_match_spec": true,
+    "consumed_bytes_unchanged_during_run": true,
+    "event_count_recorded": true,
+    "events_bound_to_run": true,
+    "inputs_on_hdfs": true,
+    "known_days_cross_checked": true,
+    "pilot_day_reproduced": true,
+    "runner_record_consistent": true,
+    "same_config": true,
+    "same_detector": true,
+    "same_source_snapshot": true,
+    "same_spec": true,
+    "status_table_matches_events": true
+  },
+  "config_hash": "00172a02a29e41bf",
+  "detector_version": "gs06-oracle-0.2",
+  "eval_days": 29,
+  "events_by_status_coverage": {
+    "censored/unknown": 911,
+    "final/coverage_drop": 245,
+    "final/supported": 3503,
+    "final/unknown": 11149
+  },
+  "events_sha256": "9ef2ba5532f70bd30554ce915af94cb595c8116ec6ddcec4ad7de5f5822b8927",
+  "events_total": 15808,
+  "executors": {
+    "dynamicAllocation.enabled": "false",
+    "executor.cores": "1",
+    "executor.instances": "4",
+    "executor.memory": "2048m"
+  },
+  "focal_vessels": 953,
+  "in_study": {
+    "censored_on_eval_days": 563,
+    "counted_gaps": 4593,
+    "days_with_counted_gaps": 29,
+    "distinct_vessels": {
+      "coverage_drop": 11,
+      "supported": 285,
+      "unknown": 268
+    },
+    "duration_by_coverage": {
+      "coverage_drop": {
+        "max_minutes": 1343.0,
+        "median_minutes": 306.0
+      },
+      "supported": {
+        "max_minutes": 1440.0,
+        "median_minutes": 466.4
+      },
+      "unknown": {
+        "max_minutes": 30364.2,
+        "median_minutes": 2697.0
+      }
+    },
+    "excluded": {
+      "endpoint_outside_core": 3491
+    },
+    "final_by_coverage": {
+      "coverage_drop": 47,
+      "supported": 3474,
+      "unknown": 1072
+    },
+    "per_day": {
+      "2024-02-01": {
+        "coverage_drop": 1,
+        "supported": 143,
+        "unknown": 43
+      },
+      "2024-02-02": {
+        "coverage_drop": 0,
+        "supported": 116,
+        "unknown": 55
+      },
+      "2024-02-03": {
+        "coverage_drop": 0,
+        "supported": 90,
+        "unknown": 43
+      },
+      "2024-02-04": {
+        "coverage_drop": 0,
+        "supported": 91,
+        "unknown": 28
+      },
+      "2024-02-05": {
+        "coverage_drop": 0,
+        "supported": 138,
+        "unknown": 34
+      },
+      "2024-02-06": {
+        "coverage_drop": 0,
+        "supported": 144,
+        "unknown": 31
+      },
+      "2024-02-07": {
+        "coverage_drop": 0,
+        "supported": 163,
+        "unknown": 42
+      },
+      "2024-02-08": {
+        "coverage_drop": 1,
+        "supported": 152,
+        "unknown": 53
+      },
+      "2024-02-09": {
+        "coverage_drop": 1,
+        "supported": 111,
+        "unknown": 86
+      },
+      "2024-02-10": {
+        "coverage_drop": 2,
+        "supported": 95,
+        "unknown": 45
+      },
+      "2024-02-11": {
+        "coverage_drop": 2,
+        "supported": 93,
+        "unknown": 31
+      },
+      "2024-02-12": {
+        "coverage_drop": 1,
+        "supported": 104,
+        "unknown": 57
+      },
+      "2024-02-13": {
+        "coverage_drop": 0,
+        "supported": 129,
+        "unknown": 18
+      },
+      "2024-02-14": {
+        "coverage_drop": 2,
+        "supported": 142,
+        "unknown": 21
+      },
+      "2024-02-15": {
+        "coverage_drop": 3,
+        "supported": 135,
+        "unknown": 47
+      },
+      "2024-02-16": {
+        "coverage_drop": 1,
+        "supported": 116,
+        "unknown": 52
+      },
+      "2024-02-17": {
+        "coverage_drop": 3,
+        "supported": 89,
+        "unknown": 33
+      },
+      "2024-02-18": {
+        "coverage_drop": 0,
+        "supported": 85,
+        "unknown": 23
+      },
+      "2024-02-19": {
+        "coverage_drop": 2,
+        "supported": 97,
+        "unknown": 37
+      },
+      "2024-02-20": {
+        "coverage_drop": 9,
+        "supported": 129,
+        "unknown": 32
+      },
+      "2024-02-21": {
+        "coverage_drop": 5,
+        "supported": 142,
+        "unknown": 42
+      },
+      "2024-02-22": {
+        "coverage_drop": 1,
+        "supported": 149,
+        "unknown": 38
+      },
+      "2024-02-23": {
+        "coverage_drop": 1,
+        "supported": 118,
+        "unknown": 52
+      },
+      "2024-02-24": {
+        "coverage_drop": 2,
+        "supported": 107,
+        "unknown": 34
+      },
+      "2024-02-25": {
+        "coverage_drop": 1,
+        "supported": 84,
+        "unknown": 23
+      },
+      "2024-02-26": {
+        "coverage_drop": 4,
+        "supported": 141,
+        "unknown": 28
+      },
+      "2024-02-27": {
+        "coverage_drop": 2,
+        "supported": 149,
+        "unknown": 29
+      },
+      "2024-02-28": {
+        "coverage_drop": 1,
+        "supported": 143,
+        "unknown": 11
+      },
+      "2024-02-29": {
+        "coverage_drop": 2,
+        "supported": 79,
+        "unknown": 4
+      }
+    },
+    "unknown_fraction": 0.2334,
+    "unknown_reasons": {
+      "endpoints_far_apart": 40,
+      "long_gap": 789,
+      "sparse_peers": 253,
+      "zero_baseline": 1
+    }
+  },
+  "input_partitions": 57,
+  "master": "yarn",
+  "month": "2024-02",
+  "ok": true,
+  "pilot_day_check": {
+    "day": "2024-02-05",
+    "extra_in_month": {
+      "pilot_had_no_event_too_close_to_its_end": 8,
+      "pilot_right_censored": 70
+    },
+    "holds": true,
+    "month_by_coverage": {
+      "supported": 138,
+      "unknown": 34
+    },
+    "month_counted": 172,
+    "pilot_by_coverage": {
+      "supported": 89,
+      "unknown": 5
+    },
+    "pilot_counted": 94,
+    "pilot_detector_version": "gs06-oracle-0.2",
+    "pilot_run": "run-20261128T165328Z",
+    "pilot_window_end": "2024-02-06T00:00:00Z",
+    "reproduced_identically": 94,
+    "same_detector_and_config": true,
+    "same_source_bytes": true
+  },
+  "provenance": {
+    "downloaded": [
+      "2024-01-04",
+      "2024-01-05",
+      "2024-01-06",
+      "2024-01-07",
+      "2024-01-09",
+      "2024-01-10",
+      "2024-01-11",
+      "2024-01-12",
+      "2024-01-13",
+      "2024-01-14",
+      "2024-01-16",
+      "2024-01-17",
+      "2024-01-18",
+      "2024-01-19",
+      "2024-01-20",
+      "2024-01-21",
+      "2024-01-23",
+      "2024-01-24",
+      "2024-01-25",
+      "2024-01-26",
+      "2024-01-27",
+      "2024-01-28",
+      "2024-01-30",
+      "2024-01-31",
+      "2024-02-01",
+      "2024-02-02",
+      "2024-02-03",
+      "2024-02-04",
+      "2024-02-06",
+      "2024-02-07",
+      "2024-02-08",
+      "2024-02-09",
+      "2024-02-10",
+      "2024-02-11",
+      "2024-02-12",
+      "2024-02-13",
+      "2024-02-14",
+      "2024-02-15",
+      "2024-02-16",
+      "2024-02-17",
+      "2024-02-18",
+      "2024-02-19",
+      "2024-02-20",
+      "2024-02-21",
+      "2024-02-22",
+      "2024-02-23",
+      "2024-02-24",
+      "2024-02-25",
+      "2024-02-26",
+      "2024-02-27",
+      "2024-02-28",
+      "2024-02-29"
+    ],
+    "known_days_matched": [
+      "2024-01-08",
+      "2024-01-15",
+      "2024-01-22",
+      "2024-01-29",
+      "2024-02-05"
+    ],
+    "method": "SHA-256 of each file as downloaded from NOAA on the cluster; size checked against Content-Length; zstd -t; not fetched through the GS-02 ingest",
+    "reused_local": [
+      "2024-01-08",
+      "2024-01-15",
+      "2024-01-22",
+      "2024-01-29",
+      "2024-02-05"
+    ]
+  },
+  "receipts": 17010876,
+  "region": {
+    "east": -73.3,
+    "margin_km": 10.0,
+    "name": "ny_bight",
+    "north": 40.9,
+    "south": 40.2,
+    "west": -74.3
+  },
+  "rows_invalid": {
+    "rows_invalid_mmsi": 0,
+    "rows_invalid_time": 0,
+    "rows_outside_source_date": 0
+  },
+  "rows_read": 425692758,
+  "scope": "GS-06 Q1 on Spark/YARN for 2024-02: every evaluation day of the month, one region",
+  "seconds": {
+    "detect_and_write": 846.5,
+    "read_parse_select": 1272.1
+  },
+  "shuffle_partitions": 64,
+  "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877",
+  "spark_version": "3.5.3"
+}
