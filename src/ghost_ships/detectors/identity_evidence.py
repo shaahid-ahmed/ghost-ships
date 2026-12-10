@@ -41,9 +41,14 @@ and are reported by ``static_identity_report`` with the provider-correction limi
 NOAA/BOEM correct some identity attributes using AVID, so raw broadcast churn is not
 recoverable from this source.
 
-Not yet done: carrying track state across windows (GS-09 replay state), a Spark
-implementation, reading persisted ``silver/positions`` (GS-05 has not published it),
-class-sensitive thresholds, stable event IDs, and any calibrated threshold.
+This module is the single-machine reference and the decision code. A local-mode Spark
+path (``identity_evidence_spark``) partitions by MMSI and calls this module's
+``check_identity_evidence`` on executors; it is tested for exact parity on fixtures and a
+bounded local probe, and is not a persisted-lake or YARN implementation.
+
+Not yet done: carrying track state across windows (GS-09 replay state), reading persisted
+``silver/positions`` (GS-05 has not published it), a cluster (YARN) run, class-sensitive
+thresholds, stable event IDs, and any calibrated threshold.
 """
 from __future__ import annotations
 

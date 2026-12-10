@@ -76,5 +76,60 @@ class TestPerVesselBatching(unittest.TestCase):
         self.assertLessEqual(source.pulled, 1 + 6)
 
 
+
+class _FakeSpark:
+    """Stands in for SparkSession.createDataFrame; records what reached it."""
+
+    def __init__(self):
+        self.received = None
+
+    def createDataFrame(self, data, schema):
+        self.received = list(data)
+        return self.received
+
+
+class _CountingRows:
+    def __init__(self, rows):
+        self._it = iter(rows)
+        self.pulled = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        row = next(self._it)
+        self.pulled += 1
+        return row
+
+
+class TestDriverInputBound(unittest.TestCase):
+    """Review PR #41: the driver-side loader buffered every input row before any bound."""
+
+    def test_loader_requires_an_explicit_bound(self):
+        from ghost_ships.detectors.identity_evidence_spark import positions_frame
+        rows = base.positions(base.spec("00:00:00", base.NY))
+        with self.assertRaises(TypeError):
+            positions_frame(_FakeSpark(), rows)  # no implicit unbounded default
+        for bad in (0, -1, 2.5, True):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "max_rows"):
+                positions_frame(_FakeSpark(), rows, max_rows=bad)
+
+    def test_loader_stops_at_the_first_row_over_the_bound(self):
+        from ghost_ships.detectors.identity_evidence_spark import positions_frame
+        rows = base.positions(*(base.spec(f"00:0{i}:00", base.NY) for i in range(10)))
+        source, spark = _CountingRows(rows), _FakeSpark()
+        with self.assertRaisesRegex(ValueError, "max_rows=3"):
+            positions_frame(spark, source, max_rows=3)
+        self.assertLessEqual(source.pulled, 4)
+        self.assertIsNone(spark.received)  # nothing handed to Spark
+
+    def test_rows_at_the_bound_are_loaded_unchanged(self):
+        from ghost_ships.detectors.identity_evidence_spark import POSITION_FIELDS, positions_frame
+        rows = base.positions(*(base.spec(f"00:0{i}:00", base.NY) for i in range(3)))
+        spark = _FakeSpark()
+        positions_frame(spark, iter(rows), max_rows=3)
+        self.assertEqual(spark.received, [tuple(r[k] for k in POSITION_FIELDS) for r in rows])
+
+
 if __name__ == "__main__":
     unittest.main()

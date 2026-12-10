@@ -103,7 +103,7 @@ def main(argv=None) -> int:
         try:
             started = time.monotonic()
             spark_result = ies.check_identity_evidence_spark(
-                ies.positions_frame(spark, projected["positions"]), params,
+                ies.positions_frame(spark, projected["positions"], max_rows=args.max_rows), params,
                 max_records_per_mmsi=args.max_rows, num_partitions=args.spark_partitions)
             seconds = round(time.monotonic() - started, 1)
         finally:

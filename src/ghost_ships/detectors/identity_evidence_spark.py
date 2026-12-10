@@ -16,9 +16,20 @@ persistence and the isolated-jump check depend only on one MMSI's rows. Spark th
 ``tests/test_identity_evidence_spark.py`` checks the merged result equals the reference on
 every scenario and a seeded random multi-vessel set, at several partition counts.
 
-Limits: results are collected to the driver (fine for days, not for a year; a persisted
-output table is future work); static-identity reporting needs bronze rows and stays in the
-reference; no cluster run has been made. Requires pyspark; imported lazily by callers.
+Limits, stated as they are:
+
+- Input: ``positions_frame`` builds the DataFrame from rows held on the driver; it is a
+  bounded loader for fixtures and probes (``max_rows`` required), not a lake reader. Reading
+  a persisted ``silver/positions`` table on the executors is not built (GS-05 has not
+  published one).
+- Output: per-vessel results are collected to the driver. No size limit for this has been
+  measured; no full-day or larger run has been made on this path.
+- Run-wide memory/disk use is not bounded by ``max_records_per_mmsi``, which bounds one
+  vessel's buffer on an executor only.
+- Local mode only (``local[2]`` in tests and the probe); no YARN/cluster run.
+- Static-identity reporting needs bronze rows and stays in the reference.
+
+Requires pyspark; imported lazily by callers.
 """
 from __future__ import annotations
 
@@ -36,10 +47,22 @@ POSITION_SCHEMA = (
 _LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track")
 
 
-def positions_frame(spark, rows):
-    """DataFrame of silver/positions rows (docs/silver_positions_contract.md)."""
+def positions_frame(spark, rows, *, max_rows: int):
+    """DataFrame of silver/positions rows (docs/silver_positions_contract.md).
+
+    Driver-side loader for fixtures and bounded probes only: the rows pass through the
+    driver's memory before Spark sees them. ``max_rows`` is required and is enforced as
+    rows are read, so the first row over the bound raises before anything reaches Spark.
+    It is not a lake reader; a persisted ``silver/positions`` table would be read by
+    Spark directly (not built).
+    """
+    if type(max_rows) is not int or max_rows < 1:
+        raise ValueError("max_rows must be a positive integer")
     data = []
     for r in rows:
+        if len(data) >= max_rows:
+            raise ValueError(f"input has more than max_rows={max_rows} rows; "
+                             "no DataFrame built")
         missing = [k for k in POSITION_FIELDS if k not in r]
         if missing:
             raise ValueError(f"silver position row missing {missing}")

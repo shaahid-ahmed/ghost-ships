@@ -94,7 +94,7 @@ class TestIdentitySparkParity(unittest.TestCase):
         cls.spark.stop()
 
     def run_spark(self, rows, partitions, **overrides):
-        df = self.ies.positions_frame(self.spark, rows)
+        df = self.ies.positions_frame(self.spark, rows, max_rows=100_000)
         return self.ies.check_identity_evidence_spark(
             df, base.params(**overrides), max_records_per_mmsi=100_000, num_partitions=partitions)
 
@@ -152,7 +152,7 @@ class TestIdentitySparkParity(unittest.TestCase):
 
     def test_per_vessel_bound_fails_without_partial_result(self):
         rows = base.positions(*(spec(f"00:0{i}:00", NY) for i in range(5)))
-        df = self.ies.positions_frame(self.spark, rows)
+        df = self.ies.positions_frame(self.spark, rows, max_rows=100_000)
         with self.assertRaisesRegex(Exception, "max_records_per_mmsi=3"):
             self.ies.check_identity_evidence_spark(df, base.params(), max_records_per_mmsi=3)
 

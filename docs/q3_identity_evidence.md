@@ -1,8 +1,11 @@
 # Q3 identity/position evidence (GS-08, T3)
 
-**Status: in progress.** A pure-Python reference implementation exists in
-`ghost_ships.detectors.identity_evidence`; it is not a Spark job, does not read a persisted
-lake (GS-05 has not published `silver/positions`), and carries no state across windows.
+**Status: in progress.** The decision code is the pure-Python reference in
+`ghost_ships.detectors.identity_evidence`. A **local-mode Spark path**
+(`identity_evidence_spark`, below) partitions by MMSI and calls that same code on executors;
+it is tested for exact parity on fixtures and one bounded local probe. Neither path reads a
+persisted lake (GS-05 has not published `silver/positions`), neither has run on YARN, and
+neither carries state across windows.
 Everything it emits is a *candidate inconsistency* for review. An identity conflict is a
 conflict: it is not evidence of spoofing, of a second physical transmitter, of a cloned
 hull, or of intent.
@@ -137,8 +140,17 @@ and sorted within partitions, and each vessel's rows go through `check_identity_
 the executors, so validation, thresholds and decisions are the reference's own code. The
 per-vessel bound (`max_records_per_mmsi`) is enforced while rows are buffered, so one huge
 MMSI group fails before it is held in executor memory (`tests/test_identity_spark_batching.py`,
-3 stdlib tests, no Spark needed). The driver merges per-vessel results in MMSI order. Static identity (bronze rows) stays in the
-reference. Results are collected to the driver: fine for days, not a year.
+stdlib tests, no Spark needed). The driver merges per-vessel results in MMSI order. Static
+identity (bronze rows) stays in the reference.
+
+**Input and output limits.** `positions_frame` is a driver-side loader for fixtures and
+bounded probes: rows pass through the driver before Spark sees them, so it requires an
+explicit `max_rows` and raises on the first row over it, before anything reaches Spark
+(stdlib tests in the same file). It is not a lake reader; reading a persisted
+`silver/positions` table on the executors is not built. Per-vessel results are collected
+to the driver; no size limit for that has been measured, and no full-day or larger run has
+been made on this path. `max_records_per_mmsi` bounds one vessel's buffer on an executor,
+not the run's total memory or disk.
 
 `tests/test_identity_evidence_spark.py` (9 tests, run by `make test-spark` and the
 spark-parity CI job; skipped without pyspark/Java) compares complete result dicts with the
@@ -155,8 +167,9 @@ python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000 -
 ```
 
 On the same 200,000-row prefix as above, the Spark result is identical to the reference
-(`spark_parity.identical: true`; Spark stage 16.5 s). Re-run after the buffering fix:
-identical again (22.5 s; timings are not benchmarks). This is local mode on one machine, not a
+(`spark_parity.identical: true`). These are **author-reported local probe figures**
+(Spark stage 16.5 s, and 22.5 s on the re-run after the buffering fix), not benchmarks and
+not evidence that a full day is feasible on this path; the output JSON is not committed. This is local mode on one machine, not a
 cluster run, and not a speed comparison. In this VM log4j prints a host-name warning to
 stdout before the JSON summary; it is environmental, not part of the result.
 
