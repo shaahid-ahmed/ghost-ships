@@ -42,7 +42,7 @@ Early T3 drafts of report sections live in [`docs/report/`](docs/report/):
 [`q5_gfw_and_validation.md`](docs/report/q5_gfw_and_validation.md) (T3 parts of 5.5 GFW access
 and comparability, and of section 7 threats to validity). They follow the skeleton in
 `docs/course_alignment.md` §5, cite only recorded artifacts, and mark every result not yet run.
-They describe GS-08 work under review (PR #39) and the GS-04 record on its close branch. GS-15
+Q3 method, command and figures are **conditional on PR #39** (not merged; not runnable from this revision); GFW figures are rechecked against `docs/gfw_probe.md` and the pinned acceptance summary merged with GS-04 close (#38). The drafts say filtering can move Q3 speed edges in either direction and that a pattern split into single-track episodes yields no multi-track record. GS-15
 (holdout evaluation, demo and report assembly) has **not** started and stays `planned`.
 
 ## Architecture and technology choices

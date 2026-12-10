@@ -3,8 +3,9 @@
 **Draft, not final.** These are T3's parts of sections 5.5 and 7 in the report skeleton
 ([course_alignment.md §5](../course_alignment.md)); T5 owns the scale study and the holdout
 review. Figures come from the GS-04 record `docs/gfw_probe.md` and its pinned acceptance
-summary `docs/gfw_probe_acceptance_summary.json`, which arrive with the GS-04 close PR
-(branch `t3/gs-04-close`, not yet merged). Global Fishing Watch data are used under GFW's
+summary `docs/gfw_probe_acceptance_summary.json` (SHA-256 `166953b1…2071279`, pinned by
+`tests/test_gfw_probe.py`). Both are in this revision since the GS-04 close PR #38 merged;
+every GFW figure below was rechecked against them after that merge. Global Fishing Watch data are used under GFW's
 terms and attributed to Global Fishing Watch wherever they appear; raw responses are not
 redistributed.
 
@@ -19,7 +20,7 @@ It is the only readily available external source for two of our questions. It is
 truth**: absence of an event in GFW is not a negative label, and disagreement with GFW is not a
 false positive. Agreement with GFW is external agreement, not validation of intent.
 
-### Access (GS-04, completed on its branch)
+### Access (GS-04, completed; PR #38 merged)
 
 A stdlib client queries the GFW v3 API with a token from the process environment. Datasets are
 pinned to version v5.0 and every response page must report exactly the requested dataset and
@@ -97,15 +98,22 @@ Each Q3 pattern has ordinary explanations that must be considered before any rev
 
 ### Source and processing limits that bias Q3
 
-- **One-minute filtering.** NOAA publishes a filtered subset, not every broadcast. Same-second
-  duplicates and conflicts that existed in raw reception may have been removed, so Q3 counts
-  are lower bounds on what was broadcast, and absence of a conflict is not evidence of none.
+- **One-minute filtering.** NOAA publishes a filtered subset, not every broadcast. Duplicates
+  and same-time conflicts present in raw reception may have been removed, so absence of a
+  duplicate or conflict in this release is not evidence that none was broadcast. Filtering can
+  also change speed edges **in either direction**, because the detector compares consecutive
+  *retained* reports. Example with the provisional 1 s clock tolerance and 50 kn threshold:
+  reports 70 m apart at t = 0, 1, 2 s give two lower-bound speeds of about 45.4 kn (below the
+  threshold), but if the middle report is removed, 140 m over 2 s gives about 68.0 kn (above
+  it). Q3 counts are therefore neither lower nor upper bounds on broadcast behaviour.
 - **Provider identity corrections.** Static fields are post-correction values, so raw
   broadcast churn is not identifiable from this source.
 - **Thresholds are unvalidated.** All Q3 settings are provisional and uncalibrated; results
   must be read with their sensitivity analysis once it exists.
-- **Episode and window boundaries.** Persistence resets at gaps and window edges, so long or
-  interrupted patterns are reported as transient (conservative, but a source of
-  under-reporting).
+- **Episode and window boundaries.** Persistence resets at gaps longer than the episode gap
+  and at window edges. A long or interrupted pattern split so that each episode has a single
+  track produces **no multi-track record at all** (not a transient record, and no censoring
+  flag); only speed edges across the gap remain. This under-reports persistent patterns, and
+  boundary-censored output is not implemented.
 - **Provenance.** Until GS-05 binds rows to a verified lake, input checks are shape checks
   only.

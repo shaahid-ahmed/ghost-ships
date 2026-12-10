@@ -234,9 +234,11 @@ Full-year execution is **not approved**; no annual download was started.
 `docs/report/q5_gfw_and_validation.md` drafts T3's parts of 5.5 (GFW access and
 comparability) and 7 (GFW eligible subset, Q3 confounds, source limits). Only recorded
 figures are used: the GS-08 2024-01-01 prefix probe from PR #39 and the GS-04 acceptance and
-2026-11-28 runs from `docs/gfw_probe.md` on the GS-04 close branch. Full-day, dev-month and
+2026-11-28 runs from `docs/gfw_probe.md` and the pinned acceptance summary (merged with
+GS-04 close #38, figures rechecked after the merge); Q3 figures are labelled conditional on
+PR #39. Full-day, dev-month and
 year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
-Update these drafts when PR #39 and the GS-04 close PR merge. GS-15 itself remains `planned`.
+Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
 
 ## GS-07 — in progress (T2), synthetic fixtures only
 

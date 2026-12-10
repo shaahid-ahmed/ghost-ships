@@ -2,10 +2,14 @@
 
 **Draft, not final.** Section numbering follows the report skeleton in
 [course_alignment.md §5](../course_alignment.md). Every number here must come from a committed
-artifact or a recorded run; anything not yet run says so. The GS-08 implementation this
-describes is under review in PR #39 (branch `t3/gs-08-identity-checks`); its design record is
-`docs/q3_identity_evidence.md` on that branch. Update this draft when #39 merges and when the
-full-day and dev-month runs exist.
+artifact or a recorded run; anything not yet run says so.
+
+> **Conditional on PR #39 (not merged).** The GS-08 method, code, design record
+> (`docs/q3_identity_evidence.md`), probe script (`scripts/identity_evidence_probe.py`) and
+> every Q3 figure below exist only on PR #39's branch (`t3/gs-08-identity-checks`), not in this
+> revision. Nothing here is runnable or checkable from this checkout until #39 merges. When it
+> does, re-run the command, recheck every count against #39's recorded values, and remove
+> this note. Update again when full-day and dev-month runs exist.
 
 **Question (Q3).** How many vessel identifiers (MMSIs) show position reports that jump
 implausibly fast, appear in two places at once, or keep changing static identity?
@@ -55,7 +59,7 @@ nominally is `clock_sensitive` and is reported separately, never counted as an o
 
 ### Persistence: from single jumps to multi-track candidates
 
-A single fast jump is most often a bad fix, so persistence is required before anything is
+A single fast jump can be consistent with a bad fix, so persistence is required before anything is
 called a multi-track candidate.
 
 1. **Episodes.** Each MMSI's reports are split into episodes wherever the MMSI goes unheard
@@ -106,8 +110,11 @@ run only on calibration slices, and values are frozen before the GS-10 holdout i
 
 - Same-time conflicts never receive a speed or a chosen position.
 - A nominal-only speed excess is `clock_sensitive`, not an outlier.
-- A pattern split by an episode gap or a window boundary is reported as transient, not dropped
-  and not promoted.
+- Persistence is never carried across an episode gap or a window boundary. If a split leaves
+  each episode with a single track, **no multi-track record is emitted at all**: the pattern is
+  neither reported as transient nor flagged as censored. The only remaining trace is the speed
+  path, which still reports an `exceeds_review_threshold` edge for a jump across the gap.
+  Boundary-censored multi-track output is not implemented.
 - A GS-05 conflict flag that disagrees with the recomputed one stops the run.
 - Static-identity churn is not evaluated from provider-corrected fields.
 
@@ -120,10 +127,12 @@ has been produced, and none of the counts below has been reviewed.
 
 ### Prefix probe (2024-01-01, first 200,000 rows)
 
-Command: `python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000`.
+Command (**runs only once PR #39 is merged**; the script is not in this revision):
+`python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000`.
 Input: the first 200,000 data rows of `ais-2024-01-01.csv.zst` (00:00:00–00:47:13 UTC), whose
 SHA-256 matches the latest validated GS-02 manifest entry. The snapshot is the archive digest,
-not a verified input set. Recorded in PR #39 after its second review fix.
+not a verified input set. Author-reported figures recorded in PR #39 after its second
+review fix; they cannot be reproduced from this revision.
 
 | Measure | Value |
 |---|---|
