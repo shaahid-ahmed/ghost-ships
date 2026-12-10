@@ -61,15 +61,20 @@ PYTHONPATH=src .venv/bin/python -c 'from pathlib import Path; from ghost_ships.l
 
 The first full-day local conversion on 2024-01-02 returned 7,292,731 bronze
 rows, 0 quarantine rows, **669,366,909 total Parquet bytes** and **1,251.1 s**
-for source/stage revalidation, conversion and footer/checksum read-back. The
-ready marker and both file hashes matched the output manifest; both Parquet
-footers had 42 typed fields and the declared row counts. The run used the
-initial writer revision **before** the audit changes that added derived-field
-revalidation, integer overflow rejection, reason/receipt counts, private
-permissions and batch bounds. Those fixes pass synthetic tests, but a
-full-day run of the final revision is still outstanding; this measurement is
-not cluster throughput or full-day row-value parity. The original output is
-retained privately for audit, not silently rewritten or called a published lake.
+for source/stage revalidation, conversion and footer/checksum read-back. That
+run used the initial writer revision before the audit fixes. The **current
+audited writer revision** was run again into a separate ignored/private output
+root: 7,292,731 bronze + 0 quarantine, 7,292,731 receipts and valid positions,
+669,366,909 Parquet bytes, in **609.87 s total** including source/stage checks,
+conversion, footer and output checksum checks. The resulting two file hashes
+were read back again against its manifest; the `.ready` marker was present and
+the directory/files had `0700`/`0600` modes. Output SHA-256s: bronze
+`e1e5e23268cccb0b7118c28900975d3e9f5d6e61c88f83ab139bfda713d367de`,
+quarantine `7b6bca8dfd9d4bbe1c6b0ee61b054cf5cf43026a811dbd48e3f27eb053dd7924`.
+The timings are **not** pure conversion or cluster benchmarks, and footer/hash
+checks are **not** full-day decoded Parquet row-value parity. Both local outputs
+are retained privately for audit, not silently rewritten or called a published
+lake.
 
 The batch size and byte cap are **explicit local operational budgets**;
 `batch_rows` is refused above 100,000 to avoid unbounded Python buffers.

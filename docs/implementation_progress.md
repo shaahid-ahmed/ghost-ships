@@ -159,11 +159,12 @@ outside-source-day quarantine and a bad-coordinate heard receipt. This is not
 Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
 The first 2024-01-02 local conversion (before post-audit code changes)
 produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
-bytes**, with ready marker and both output digests/footer counts verified against
-its aggregate manifest. The **1,251.1 s** command included source/stage
-revalidation, conversion and output read-back; it is not a pure conversion
-benchmark or a cluster result. The final revised writer passes synthetic
-fixtures but has **not** repeated this full-day run, and no full-day Parquet
+bytes** in **1,251.1 s**, including source/stage checks and footer/checksum
+read-back. The **current audited writer** then completed a separate full-day
+run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
+valid positions, ready marker, private permissions, and both output file hashes
+verified again by read-back against its aggregate manifest. Neither timing is
+a pure conversion benchmark or a cluster result. No full-day decoded Parquet
 row-value parity was done. This one winter day is not annual capacity evidence.
 
 ## GS-06 — in progress (T1)
