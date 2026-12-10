@@ -150,8 +150,8 @@ The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
 Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
-global grouping, snapshot pointer/recovery, carries and event ID rules. A
-feature-branch local PyArrow writer now converts the verified JSONL stage to
+global grouping, snapshot pointer/recovery, carries and event ID rules. The
+merged optional PyArrow writer now converts the verified JSONL stage to
 private typed bronze/quarantine Parquet with original strings, nullable parsed
 numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
 output byte budgets and no-clobber readiness. Synthetic tests include a real
@@ -166,6 +166,12 @@ valid positions, ready marker, private permissions, and both output file hashes
 verified again by read-back against its aggregate manifest. Neither timing is
 a pure conversion benchmark or a cluster result. No full-day decoded Parquet
 row-value parity was done. This one winter day is not annual capacity evidence.
+A new read-only `verify_typed_day` on the GS-05 parity branch streams both
+Parquet branches against each physical stage row, re-decodes the archive with a
+consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
+Synthetic tests reject resealed typed values, forged stages/aggregates, a
+changed archive and a stage rewrite between passes. Its **complete-day run is
+still pending**; do not conflate green fixtures with a verified day.
 
 ## GS-06 — in progress (T1)
 

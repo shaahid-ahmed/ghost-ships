@@ -76,8 +76,32 @@ checks are **not** full-day decoded Parquet row-value parity. Both local outputs
 are retained privately for audit, not silently rewritten or called a published
 lake.
 
-The batch size and byte cap are **explicit local operational budgets**;
-`batch_rows` is refused above 100,000 to avoid unbounded Python buffers.
+### Read-only row-value parity (next local gate)
+
+`verify_typed_day` independently revalidates the source manifest/archive, the
+existing ready stage and both typed Parquet files. In bounded row batches it
+compares **every decoded Parquet field** to the staged physical row in source
+ordinal order, recomputes receipt, position, disposition and quarantine-reason
+counts, then re-decodes the archive and compares every adapted row to the exact
+canonical JSONL stage line. The decoder hashes the compressed bytes it actually
+consumes; a second stage digest/read-back and final source check refuse a
+stage/file/manifest changed during the audit. No new lake files or directories
+are published. Synthetic regressions reject a changed typed value despite
+resealed file hashes, a forged/resealed stage, plausible but false aggregate
+metadata, an archive mutation after the first check, and a stage rewrite between
+passes. The complete January 2 execution of this **new verifier is pending**;
+prior footer/hash checks are not substitutes for decoded row-value parity.
+
+```bash
+PYTHONPATH=src .venv/bin/python -c 'from pathlib import Path; from ghost_ships.lake.parquet_day import verify_typed_day; print(verify_typed_day(Path("data/raw"), "2024-01-02", Path("data/bronze/gs05-stage"), Path("data/bronze/typed-pilot-final"), batch_rows=10000))'
+```
+
+This is a local read-back audit, **not** a silver table, Spark/HDFS publication,
+provider authenticity proof, or a hard byte-level process-memory bound.
+
+For the writer, the batch size and byte cap are **explicit local operational
+budgets**; writer and verifier refuse `batch_rows` above 100,000 to avoid
+unbounded Python row buffers.
 The final directory is private (`0700`, with files `0600`); successful
 temporary directories are removed only after the ready marker is durable.
 This is not a hard upper bound on Arrow/Python process memory, nor a validated

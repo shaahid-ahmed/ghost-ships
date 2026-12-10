@@ -13,10 +13,12 @@ are NOT complete.** GS-01/02/03/04 are complete; GS-05/13 remain in progress,
 with GS-13 capacity unapproved. GS-05 has a bounded in-memory receipt/position
 projection and a verified input-set reader. The merged one-day private JSONL
 stage hashes the compressed bytes it decodes and reconciles every physical
-row to the validated 2024-01-02 source. A new feature branch adds a **local,
+row to the validated 2024-01-02 source. Merged PR #44 adds a **local,
 private typed bronze/quarantine Parquet pilot** from that stage; neither pilot
-is a published Spark/HDFS lake, persisted silver, or annual proof. Current acceptance gaps,
-progress and ownership: [implementation progress](docs/implementation_progress.md).
+is a published Spark/HDFS lake, persisted silver, or annual proof. A GS-05
+parity branch adds a read-only source-to-typed row audit; its complete-day
+result is pending, so footer/hash checks are not called row-value parity.
+Current acceptance gaps, progress and ownership: [implementation progress](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
 Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).

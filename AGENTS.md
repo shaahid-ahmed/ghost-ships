@@ -82,12 +82,14 @@ Parquet tables: an input-set ID is derived from the latest GS-02 manifest
 and full-file revalidation via `verify_input_set`. The merged `stage_day`
 binds one complete 2024 archive's **consumed compressed bytes** to a private,
 read-back-checked JSONL copy of every physical row (7,292,731 rows on
-2024-01-02). The feature-branch `write_typed_day` adds a local, optional
+2024-01-02). Merged `write_typed_day` adds a local, optional
 hash-locked PyArrow conversion to typed bronze/quarantine Parquet, preserving
-all raw strings and physical-row keys. It is **not** either silver table or a
-published Spark/HDFS lake: there is **no** global grouping, atomic selected
-snapshot, automatic crash recovery or annual capacity approval. GS-13 remains
-unapproved.
+all raw strings and physical-row keys. The branch's read-only
+`verify_typed_day` adds source-to-stage-to-typed row comparison with consumed
+archive bytes and aggregate checks; its full-day result is pending. Neither
+local operation publishes a silver table or Spark/HDFS lake: there is **no**
+global grouping, atomic selected snapshot, automatic crash recovery or annual
+capacity approval. GS-13 remains unapproved.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 
