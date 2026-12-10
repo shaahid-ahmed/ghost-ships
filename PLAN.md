@@ -7,14 +7,15 @@ Every PR also updates README.md content in the same PR. The required `stdlib-tes
 checks this against the PR merge base; reviewers verify accuracy, not just a changed file.
 Merged temporary source branches are automatically deleted by GitHub repository settings.
 
-**Status (2026-12-08): pilot ingestion, packaged cluster runtime and bounded
+**Status (2026-12-10): pilot ingestion, packaged cluster runtime and bounded
 reference context completed; the approved analytical pipeline and full-year lake
-are NOT complete.** GS-01/02/03 are complete; GS-05/13 remain in progress,
+are NOT complete.** GS-01/02/03/04 are complete; GS-05/13 remain in progress,
 with GS-13 capacity unapproved. GS-05 has a bounded in-memory receipt/position
-projection and a verified input-set reader. A feature-branch one-day private
-JSONL stage now hashes the compressed bytes it decodes and reconciles every
-physical row to the validated 2024-01-02 source; **it is not typed Parquet,
-published silver, or an annual lake**. Current acceptance gaps,
+projection and a verified input-set reader. The merged one-day private JSONL
+stage hashes the compressed bytes it decodes and reconciles every physical
+row to the validated 2024-01-02 source. A new feature branch adds a **local,
+private typed bronze/quarantine Parquet pilot** from that stage; neither pilot
+is a published Spark/HDFS lake, persisted silver, or annual proof. Current acceptance gaps,
 progress and ownership: [implementation progress](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
 Decisions and open gates: [execution board](docs/execution_board.md).

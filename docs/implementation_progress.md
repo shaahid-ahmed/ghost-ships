@@ -129,7 +129,7 @@ tests (10 Spark skips). `verify_input_set` derives an input-set identifier from 
 and revalidated full compressed archives; by itself it cannot bind arbitrary
 projected rows to those bytes. **Neither silver table is persisted.**
 
-On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+Merged in PR #40, `lake.stage.stage_day` ties one day of raw evidence to
 the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
 streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
 consumed-byte digest and source-day row count, then reserves a no-clobber
@@ -149,8 +149,23 @@ decoder input and edited existing stage. See [partial contract](gs05_evidence_co
 The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
-Remaining: typed bronze/quarantine and both silver Parquet branches, global
-grouping, published snapshot pointer/recovery, carries and event ID rules.
+Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
+global grouping, snapshot pointer/recovery, carries and event ID rules. A
+feature-branch local PyArrow writer now converts the verified JSONL stage to
+private typed bronze/quarantine Parquet with original strings, nullable parsed
+numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
+output byte budgets and no-clobber readiness. Synthetic tests include a real
+outside-source-day quarantine and a bad-coordinate heard receipt. This is not
+Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
+The first 2024-01-02 local conversion (before post-audit code changes)
+produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
+bytes** in **1,251.1 s**, including source/stage checks and footer/checksum
+read-back. The **current audited writer** then completed a separate full-day
+run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
+valid positions, ready marker, private permissions, and both output file hashes
+verified again by read-back against its aggregate manifest. Neither timing is
+a pure conversion benchmark or a cluster result. No full-day decoded Parquet
+row-value parity was done. This one winter day is not annual capacity evidence.
 
 ## GS-06 — in progress (T1)
 
