@@ -7,9 +7,13 @@ Re-verifies the oracle run's source files (size, SHA-256, full decode), reloads 
 oracle's receipts, then injects omissions into densely reporting vessels and runs the five
 controls of ghost_ships.detectors.q1_controls through the oracle's own functions. Every case
 also classifies its injected gap against a peer index of all loaded receipts (``subset_exact``).
-Exit status 0 only if every control met its expectation for every case and every subset check
-held. Per-case rows (vessel identifiers) go to a git-ignored run directory; --write-doc writes
-the aggregate record docs/q1_injected_controls.json (no identifiers), only for a passing run.
+The verdict is ``passed`` only if the requested --near and --far cases were all selected, every
+control met its expectation for every case (focal_only and local_outage against an independent
+reference prediction), every subset check held, and at least one adequately covered case went
+supported -> coverage_drop. A selection short of the request is ``incomplete`` (exit 3), never a
+pass; any other problem is ``failed`` (exit 1). Per-case rows (vessel identifiers) go to a
+git-ignored run directory; --write-doc writes the aggregate record docs/q1_injected_controls.json
+(no identifiers), only for a passing run.
 These are detector-correctness tests on injected omissions, not recall or precision estimates.
 """
 from __future__ import annotations
@@ -35,8 +39,8 @@ def main(argv=None) -> int:
     ap.add_argument("--run", required=True, metavar="RUN_DIR", help="finished q1_pilot_run.py run directory")
     ap.add_argument("--raw-dir", default=str(ROOT / "data/raw"))
     ap.add_argument("--out", default=str(ROOT / "data/gold/q1_controls"))
-    ap.add_argument("--near", type=int, default=30, help="cases with endpoints within the separation limit")
-    ap.add_argument("--far", type=int, default=10, help="cases with endpoints beyond it")
+    ap.add_argument("--near", type=int, default=30, help="near cases required (endpoints within the separation limit)")
+    ap.add_argument("--far", type=int, default=10, help="far cases required (endpoints beyond it)")
     ap.add_argument("--gap-minutes", type=float, default=90.0)
     ap.add_argument("--seed", type=int, default=6513)
     ap.add_argument("--write-doc", action="store_true", help=f"write {DOC.relative_to(ROOT)} (passing run only)")
@@ -74,27 +78,26 @@ def main(argv=None) -> int:
     window_end = q1.epoch(eval_day + " 00:00:00") + 86400
     load_s = time.time() - started
 
-    print(f"selecting up to {args.near} near and {args.far} far cases (seed {args.seed}) and running "
+    print(f"selecting {args.near} near and {args.far} far cases (seed {args.seed}) and running "
           "controls...", flush=True)
     t0 = time.time()
-    cases, rows = qc.run_controls(receipts, cfg, region, eval_day=eval_day, window_start=window_start,
-                                  window_end=window_end, available_days=set(scope["available_days"]),
-                                  near=args.near, far=args.far, gap_minutes=args.gap_minutes,
-                                  seed=args.seed, source_snapshot=snapshot)
+    cases, rows, selection = qc.run_controls(
+        receipts, cfg, region, eval_day=eval_day, window_start=window_start, window_end=window_end,
+        available_days=set(scope["available_days"]), near=args.near, far=args.far,
+        gap_minutes=args.gap_minutes, seed=args.seed, source_snapshot=snapshot)
     control_s = time.time() - t0
     results = qc.summarize(rows)
     exact = [r["subset_exact"] for r in rows if "subset_exact" in r]
-    kinds = {k: sum(c.kind == k for c in cases) for k in ("near", "far")}
-    ok = (kinds["near"] > 0 and kinds["far"] > 0 and all(exact)
-          and all(results[c]["all_passed"] for c in qc.CONTROLS))
+    decision = qc.verdict(selection, results, exact)
+    ok = decision["ok"]
     report = {
         "scope": "GS-06 injected-omission controls on the real Q1 pilot traffic (detector-correctness "
                  "tests on injected omissions; not recall of deliberate AIS disabling, not precision)",
         "oracle_run": run_dir.name, "eval_date": eval_day, "region": reg["name"],
         "detector_version": cg.DETECTOR_VERSION, "config_hash": chash, "source_snapshot": snapshot,
-        "receipts": len(receipts), "ok": ok,
-        "selection": {"seed": args.seed, "gap_minutes": args.gap_minutes, "requested": {"near": args.near,
-                      "far": args.far}, "selected": kinds, "rule": qc.SELECTION_RULE},
+        "receipts": len(receipts), "ok": ok, "status": decision["status"], "problems": decision["problems"],
+        "selection": {"seed": args.seed, "gap_minutes": args.gap_minutes, "rule": qc.SELECTION_RULE,
+                      **selection},
         "subset_exact": {"checked": len(exact), "identical": sum(exact)},
         "controls": results,
         "seconds": {"verify_and_load": round(load_s, 1), "controls": round(control_s, 1)},
@@ -112,10 +115,11 @@ def main(argv=None) -> int:
         if ok:
             DOC.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         else:
-            print("not writing the doc: a control or subset check failed", file=sys.stderr)
+            print(f"not writing the doc: verdict is {decision['status']}", file=sys.stderr)
     print(json.dumps(report, indent=2, sort_keys=True))
     print(f"per-case rows: {out}")
-    return 0 if ok else 1
+    print(f"verdict: {decision['status']}" + "".join(f"\n  - {x}" for x in decision["problems"]))
+    return {"passed": 0, "failed": 1, "incomplete": 3}[decision["status"]]
 
 
 if __name__ == "__main__":
