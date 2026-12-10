@@ -19,6 +19,7 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
 | Raw-string Parquet *probe* on one full pilot day | **204,129,962 B / 7,292,731 rows in 19.71 s** (Jan 2) | Local macOS Python 3.12.10 / PyArrow 24.0.0; 17 source columns as strings, zstd ParquetWriter batches of 50,000; source SHA `43bf674d...`; output SHA `75d4bbd...`; **not** GS-05 typed bronze, YARN, HDFS or cluster throughput |
+| Local GS-05 typed bronze/quarantine pilot, current audited writer | **669,366,909 B / 7,292,731 bronze + 0 quarantine rows in 609.87 s** (Jan 2) | Source/stage revalidation + local PyArrow write + output checksum/footer read-back; 42 fields including raw strings, nullable typed numeric/QC/provenance. A separate initial pre-audit run had the same row/byte counts in 1,251.1 s; these totals include checks, not a pure conversion or fair speed comparison. **Not** silver, Spark/YARN/HDFS, full row-value parity or annual approval. See `docs/gs05_typed_bronze_pilot.md` |
 
 The raw-string probe stored its Parquet file only under ignored `data/bronze/` and checked
 its row count by reading Parquet metadata. A second, **actual Spark 3.5.3/YARN/HDFS**
@@ -30,8 +31,9 @@ reported FINISHED/SUCCEEDED. See [machine-readable evidence](cluster_capacity_pr
 including input/output HDFS paths, resource caps and artifact hashes. The local Mac
 probe's 19.71 s cannot be used as cluster or download-speed estimate.
 
-Both layouts measure one winter day and **not** the retained cost of QC flags, row keys,
-receipt/quarantine branches, silver, gold, snapshots, spill or the year. The exact Mac
+The raw-string layout omits QC flags and row keys; the local typed pilot measures
+them for **one winter day with zero quarantine rows**, but not separate persisted
+receipt/quarantine volume, silver, gold, snapshots, spill or the year. The exact Mac
 experimental script remains in local scratch (`gs13_raw_parquet_probe.py`, SHA-256
 `8384377ef2f3c44481e404d8d98fd9ed44e60099065fff32c67bac98910251eb`); the
 cluster script is committed at `scripts/capacity_probe.py` and needs no new package
@@ -48,7 +50,7 @@ see [cluster probe evidence](cluster_capacity_probe.json) and
 
 | Quantity | Why it matters | How to get it |
 |---|---|---|
-| Bronze Parquet bytes per day | **Typed bronze still unmeasured**; raw-string-only Spark probe is 170,169,578 B for Jan 2, not a replacement for receipt/QC/quarantine sizing | build typed GS-05 bronze and measure several representative days |
+| Bronze Parquet bytes per day | One local **current-writer** typed bronze/quarantine Jan 2 pilot measured **669,366,909 B** (0 quarantine rows); the raw-string-only Spark probe is 170,169,578 B. Neither is a Spark/HDFS typed layout or a seasonal range | measure typed HDFS/replication and representative days |
 | Silver bytes per day (tracks + `heard_at` + coverage grid) | Adds derived columns and a second layout | build one pilot day (GS-05) |
 | Gold bytes per detector-day | Small, but snapshots are retained | run detectors on the dev month |
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
