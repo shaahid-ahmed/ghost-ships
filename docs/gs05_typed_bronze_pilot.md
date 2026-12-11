@@ -89,8 +89,15 @@ stage/file/manifest changed during the audit. No new lake files or directories
 are published. Synthetic regressions reject a changed typed value despite
 resealed file hashes, a forged/resealed stage, plausible but false aggregate
 metadata, an archive mutation after the first check, and a stage rewrite between
-passes. The complete January 2 execution of this **new verifier is pending**;
-prior footer/hash checks are not substitutes for decoded row-value parity.
+passes. A complete January 2 execution of this verifier at `f934a76`
+returned **7,292,731/7,292,731 decoded row-value matches** (bronze 7,292,731;
+quarantine 0), 7,292,731 receipts and valid positions, the unchanged stage
+SHA-256 and both unchanged Parquet SHA-256s in **1,470.96 s total** including
+source/stage/file checks and fresh archive decoding. The identifier-free
+[machine-readable aggregate](gs05_parity_2024-01-02.json) records the exact
+source snapshot, digests and limitations. Zero quarantine on this one day means
+the quarantine branch's value parity is covered by synthetic tests, not by a
+real quarantined row.
 
 ```bash
 PYTHONPATH=src .venv/bin/python -c 'from pathlib import Path; from ghost_ships.lake.parquet_day import verify_typed_day; print(verify_typed_day(Path("data/raw"), "2024-01-02", Path("data/bronze/gs05-stage"), Path("data/bronze/typed-pilot-final"), batch_rows=10000))'

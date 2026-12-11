@@ -86,10 +86,11 @@ read-back-checked JSONL copy of every physical row (7,292,731 rows on
 hash-locked PyArrow conversion to typed bronze/quarantine Parquet, preserving
 all raw strings and physical-row keys. The branch's read-only
 `verify_typed_day` adds source-to-stage-to-typed row comparison with consumed
-archive bytes and aggregate checks; its full-day result is pending. Neither
-local operation publishes a silver table or Spark/HDFS lake: there is **no**
-global grouping, atomic selected snapshot, automatic crash recovery or annual
-capacity approval. GS-13 remains unapproved.
+archive bytes and aggregate checks; a 2024-01-02 local run matched all
+7,292,731 rows, with zero real quarantine rows (quarantine parity remains
+synthetic-fixture-only). Neither local operation publishes a silver table or
+Spark/HDFS lake: there is **no** global grouping, atomic selected snapshot,
+automatic crash recovery or annual capacity approval. GS-13 remains unapproved.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 

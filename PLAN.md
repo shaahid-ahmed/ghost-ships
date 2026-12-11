@@ -16,9 +16,10 @@ stage hashes the compressed bytes it decodes and reconciles every physical
 row to the validated 2024-01-02 source. Merged PR #44 adds a **local,
 private typed bronze/quarantine Parquet pilot** from that stage; neither pilot
 is a published Spark/HDFS lake, persisted silver, or annual proof. A GS-05
-parity branch adds a read-only source-to-typed row audit; its complete-day
-result is pending, so footer/hash checks are not called row-value parity.
-Current acceptance gaps, progress and ownership: [implementation progress](docs/implementation_progress.md).
+parity branch adds a read-only source-to-typed row audit. Its complete
+2024-01-02 run matched all **7,292,731** physical rows; this local result is
+not Spark/HDFS publication or annual capacity. The identifier-free aggregate
+and limits are in [GS-05 typed pilot](docs/gs05_typed_bronze_pilot.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
 Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).

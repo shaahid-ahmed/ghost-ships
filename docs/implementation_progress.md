@@ -164,14 +164,20 @@ read-back. The **current audited writer** then completed a separate full-day
 run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
 valid positions, ready marker, private permissions, and both output file hashes
 verified again by read-back against its aggregate manifest. Neither timing is
-a pure conversion benchmark or a cluster result. No full-day decoded Parquet
-row-value parity was done. This one winter day is not annual capacity evidence.
+a pure conversion benchmark or a cluster result. Before the new verifier,
+these footer/hash checks alone did not establish decoded row-value parity.
+This one winter day is not annual capacity evidence.
 A new read-only `verify_typed_day` on the GS-05 parity branch streams both
 Parquet branches against each physical stage row, re-decodes the archive with a
 consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
 Synthetic tests reject resealed typed values, forged stages/aggregates, a
-changed archive and a stage rewrite between passes. Its **complete-day run is
-still pending**; do not conflate green fixtures with a verified day.
+changed archive and a stage rewrite between passes. A complete 2024-01-02 run at `f934a76` compared all **7,292,731**
+physical rows and decoded typed fields, recomputed 7,292,731 bronze/0 quarantine,
+7,292,731 receipts and valid positions, and matched the stage/output digests in
+**1,470.96 s** including source, stage, Parquet and archive read-backs. The
+identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-02.json).
+Zero real quarantine rows means that branch's value parity remains synthetic-
+fixture-only. This local result is not silver, HDFS or annual capacity evidence.
 
 ## GS-06 — in progress (T1)
 
