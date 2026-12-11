@@ -64,8 +64,18 @@ record is produced for it. Where the record is produced, it lists the substantia
 (the `source_date`/`source_sha256` pairs backing those tracks' row keys, since that lineage
 can change while `split_patterns` stays identical). It carries no switch or co-presence count
 and never becomes a candidate: persistence across gaps is not evaluated, so it is neither
-evidence for nor against a pattern. A pattern cut by a **window boundary** is still not
-flagged (no cross-window state; GS-09).
+evidence for nor against a pattern.
+
+Separately from any `split_patterns` record, the positive-dt speed path reports a pair of
+reports on either side of an episode gap as an `exceeds_review_threshold` edge only if that
+pair's clock-bounded speed exceeds the review threshold; a slow cross-gap pair leaves no
+reported edge either (`test_slow_cross_gap_jump_leaves_no_output`), and across a **window
+boundary** there is no cross-window edge at all, since no state is carried between windows
+(GS-09; `test_separate_windows_have_no_cross_window_edge`). A pattern cut by a window
+boundary is therefore never flagged either way, by a `split_patterns` record or by a speed
+edge. `test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` pins that a
+fast cross-gap jump does still leave its own speed edge even when no multi-track record is
+possible.
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
@@ -103,8 +113,7 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (43 tests; the first 27 were written and observed failing
-before the module existed, each round of PR #39 review tests before its fix) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (48 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; two pin existing silent speed-edge behaviour for gap-split patterns, and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
@@ -137,7 +146,7 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | `isolated_jump` | 2 |
 | persistence episodes | 13,410 |
 | multi-track records (persistent candidates) | 6 (3) |
-| `censored_by_episode_gap` split patterns | 1 (added after split censoring; other counts unchanged) |
+| `censored_by_episode_gap` split patterns | 1 (recorded before the load-bearing-gap fix; needs a re-run against this condition before being cited again) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 
@@ -146,9 +155,49 @@ record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
+## Full-day path (MMSI-partitioned, single machine)
+
+The in-memory prefix path holds every row; a whole day (about 7.3M rows) does not fit a
+small machine that way. `ghost_ships.detectors.identity_partitioned` runs two passes:
+pass 1 streams the whole day once through the GS-05 row adapter, counts quarantined rows
+by reason and writes each bronze row's ordinal and 17 raw strings to an MMSI bucket (stable
+CRC-32 of the MMSI; gzip CSV in a temporary folder) plus a pass-1 summary; pass 2 re-adapts,
+projects and checks one bucket at a time and merges in MMSI order. Every GS-05 grouping and
+every GS-08 check is per MMSI, so the split cannot change any result. Pass 2 refuses a
+bucket whose row count differs from the pass-1 summary, a summary for another source or
+bucket count, and a bucket over `max_bucket_records` (no partial result). The decoder must
+exit 0 after the whole stream, or nothing is reported.
+
+`tests/test_identity_partitioned.py` (8 tests) checks the merged output equals one in-memory
+pass for 1, 2, 3 and 7 buckets on a fixture with every path (including the 23-hour-return
+episode case and quarantine rows), plus conservation, the bucket bound, foreign provenance,
+stale buckets and a tampered bucket.
+
+Real-data parity, 2026-12-09 on the local Cowork VM (Python 3.10.12, 256 buckets):
+
+```bash
+python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --parity-prefix 200000
+```
+
+On the same 200,000-row prefix, identity, static-identity and projection results are
+identical between the in-memory and partitioned paths (largest bucket 1,365 rows; counts as
+in the prefix table above; 77.1 s for both paths together).
+
+Full day: `python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --out
+data/gold/q3_identity/2024-01-01-full-day.json`. **Not yet run**: the run outlasts the
+session's remote-command limit, so it is to be run locally and its summary recorded here.
+**The full-day acceptance gate is not met by the figures above.** The 200,000-row prefix
+and parity numbers are a bounded sample (author-reported, not an identifier-free committed
+artifact); they establish that the partitioned path matches the in-memory path on that
+prefix, nothing about the complete day. Do not cite this section as a full-day result until
+a real complete-day run is made, its aggregate (no MMSIs, no vessel names, source-bound to
+the archive digest and row count) is committed with its hash, and a test pins that hash the
+way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
+
 ## Remaining for GS-08
 
-- Read persisted `silver/positions` once GS-05 publishes it; full-day and multi-day runs.
+- Read persisted `silver/positions` once GS-05 publishes it; record the full-day run (path
+  built, see above) and multi-day runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
 - Spark implementation with exact parity to this reference.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);

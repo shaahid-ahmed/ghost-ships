@@ -241,7 +241,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 43 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 48 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -251,19 +251,35 @@ Second review: persistence is now bounded to episodes (`identity_episode_max_gap
 provisional 10 min), so a return after a longer gap cannot add switches (the reviewer's
 23-hour case is a regression test); inputs need a real calendar `source_date`, one
 `source_snapshot` per call and one `source_sha256` per day, and the docs state these are
-shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake. Bounded real-data probe on the first 200,000 rows of
+shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake.
+Third review: the docs no longer claim a split pattern always leaves a speed edge. An edge
+across an episode gap is reported only if its clock-bounded speed exceeds the review
+threshold (a slow cross-gap pair is only counted), and there is no cross-window edge without
+carried state; both silent cases are now regression tests. Fourth review (split-censoring
+PR): a `split_patterns`/`censored_by_episode_gap` record is now emitted only when the gap is
+load-bearing -- when no single episode, taken alone, already supplies `clone_min_track_fixes`
+fixes from two or more of the whole-run tracks; a counterexample where the real pattern stood
+on its own inside one episode and an incidental later fix was previously enough to trigger a
+spurious record is now a regression test, the record carries explicit `source_days`
+provenance, and the stale `CHECK_LIMITATIONS` wording ("only speed edges across the gap")
+that the third review's fix did not reach is corrected and pinned by a test on the returned
+text itself. Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
 6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`,
-and 1 `censored_by_episode_gap` split pattern (gap-split patterns are now reported as
-censored, never as candidates)
-(7 records before the episode bound). Prefix only, not
+and 1 `censored_by_episode_gap` split pattern (7 records before the episode bound) --
+**that split-pattern count predates the load-bearing-gap fix and needs a re-run before it is
+cited again**. Prefix only, not
 reviewed, provisional thresholds. Details: `docs/q3_identity_evidence.md`.
 
 Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-existing
 failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
 for `20240102`); the project targets 3.11, where CI runs.
+
+Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 8 parity tests;
+on the real 200,000-row prefix its result is identical to the in-memory path. The full
+2024-01-01 run itself has not been made yet.
 
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
 chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,

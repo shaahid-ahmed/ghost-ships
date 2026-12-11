@@ -74,8 +74,15 @@ CHECK_LIMITATIONS = (
     "are not used by these checks; see static_identity_report.",
     "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer "
     "than the episode gap and at window boundaries (no cross-window state). A multi-track "
-    "pattern split by episode gaps is reported as censored_by_episode_gap, never as a "
-    "candidate; a pattern cut by a window boundary is not flagged.",
+    "pattern whose whole-run tracks genuinely need fixes from more than one episode to "
+    "reach clone_min_track_fixes is reported as a split_patterns record "
+    "(censored_by_episode_gap), never as a candidate; if the pattern was already fully "
+    "observable inside a single episode, no split record is produced for it. A cross-gap "
+    "pair is reported as a speed edge only if its clock-bounded speed exceeds the review "
+    "threshold; a slow cross-gap pair leaves no reported edge either, so a split can be "
+    "entirely silent (no multi-track record, no split_patterns record, no speed edge). "
+    "Across a window boundary no cross-window edge exists at all, and a pattern cut by a "
+    "window boundary is never flagged either way, since no state crosses a window.",
     "Input checks cover shape and consistency only (real source day, one snapshot, one "
     "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
     "to a verified lake.",
