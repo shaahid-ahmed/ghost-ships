@@ -99,6 +99,129 @@ class TypedBronzePilotTests(unittest.TestCase):
         self.assertEqual(pq.read_schema(dest / "bronze.parquet").field("parsed_longitude").type,
                          pa.float64())
 
+    def test_streamed_parity_checks_every_typed_value_in_both_branches(self):
+        from ghost_ships.lake.parquet_day import verify_typed_day
+        created = self.convert()
+        checked = verify_typed_day(self.raw, DAY, self.stage, self.typed,
+                                   batch_rows=2)
+        self.assertEqual(checked["status"], "full_row_value_parity_local_not_silver")
+        self.assertEqual(checked["counts"], created["counts"])
+        self.assertEqual(checked["row_count"], 4)
+        self.assertEqual(checked["source_stage_rows_sha256"],
+                         created["source_stage_rows_sha256"])
+        self.assertEqual(checked["files"], created["files"])
+
+    def test_parity_rejects_resealed_stage_that_differs_from_raw_archive(self):
+        import hashlib
+        from ghost_ships.lake.bronze import adapt_row
+        from ghost_ships.lake.parquet_day import verify_typed_day
+        stage_dir = next(self.stage.rglob("rows.jsonl")).parent
+        rows_path = stage_dir / "rows.jsonl"
+        records = [json.loads(line) for line in rows_path.read_text().splitlines()]
+        changed = [records[0]["raw"][name] for name in HEADER]
+        changed[HEADER.index("longitude")] = "-72"
+        recorded = records[0]
+        records[0] = adapt_row(changed, source_date=DAY,
+                               source_sha256=recorded["source_sha256"], ordinal=1)
+        rows_path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n"
+                                     for row in records))
+        manifest = stage_dir / "manifest.json"
+        forged = json.loads(manifest.read_text())
+        forged["rows_sha256"] = sha256_of(rows_path)
+        manifest.write_text(json.dumps(forged, sort_keys=True) + "\n")
+        (stage_dir / ".ready").write_text(hashlib.sha256(manifest.read_bytes()).hexdigest() + "\n")
+        self.convert()  # Existing source/stage self-hashes permit the forged stage.
+        with self.assertRaisesRegex(ValueError, "source archive.*stage|stage.*source archive"):
+            verify_typed_day(self.raw, DAY, self.stage, self.typed, batch_rows=2)
+
+    def test_parity_rejects_stage_rewrite_between_typed_and_raw_passes(self):
+        import hashlib
+        from ghost_ships.lake.bronze import adapt_row
+        from ghost_ships.lake import parquet_day
+        stage_dir = next(self.stage.rglob("rows.jsonl")).parent
+        rows_path = stage_dir / "rows.jsonl"
+        original_bytes = rows_path.read_bytes()
+        records = [json.loads(line) for line in original_bytes.splitlines()]
+        modified = [records[0]["raw"][name] for name in HEADER]
+        modified[HEADER.index("longitude")] = "-72"
+        records[0] = adapt_row(modified, source_date=DAY,
+                               source_sha256=records[0]["source_sha256"], ordinal=1)
+        rows_path.write_text("".join(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n"
+                                     for row in records))
+        manifest = stage_dir / "manifest.json"
+        forged = json.loads(manifest.read_text())
+        forged["rows_sha256"] = sha256_of(rows_path)
+        manifest.write_text(json.dumps(forged, sort_keys=True) + "\n")
+        (stage_dir / ".ready").write_text(hashlib.sha256(manifest.read_bytes()).hexdigest() + "\n")
+        self.convert()  # Typed rows now reflect the forged stage.
+        raw_decoder = parquet_day._consumed_rows
+        def restore_then_decode(*args):
+            rows_path.write_bytes(original_bytes)
+            yield from raw_decoder(*args)
+        with patch.object(parquet_day, "_consumed_rows", side_effect=restore_then_decode):
+            with self.assertRaisesRegex(ValueError, "stage.*changed|source archive.*stage"):
+                parquet_day.verify_typed_day(self.raw, DAY, self.stage, self.typed,
+                                             batch_rows=2)
+
+    def test_parity_does_not_create_a_missing_source_stage_directory(self):
+        from ghost_ships.lake.parquet_day import verify_typed_day
+        missing = self.root / "not-staged"
+        self.assertFalse(missing.exists())
+        with self.assertRaises(ValueError):
+            verify_typed_day(self.raw, DAY, missing, self.typed, batch_rows=2)
+        self.assertFalse(missing.exists())
+
+    def test_parity_rejects_raw_archive_changed_after_initial_source_check(self):
+        from ghost_ships.lake import parquet_day
+        from ghost_ships.lake.source import verify_input_set
+        self.convert()
+        archive = self.raw / file_name(DAY)
+        original = archive.read_bytes()
+        def swap(*args):
+            checked = verify_input_set(*args)
+            archive.write_bytes(original + b"changed-after-source-check")
+            return checked
+        with patch.object(parquet_day, "verify_input_set", side_effect=swap):
+            with self.assertRaisesRegex(ValueError, "source|decoder|compressed"):
+                parquet_day.verify_typed_day(self.raw, DAY, self.stage, self.typed,
+                                             batch_rows=2)
+
+    def test_parity_rejects_forged_aggregate_counts_with_unchanged_rows(self):
+        import hashlib
+        from ghost_ships.lake.parquet_day import verify_typed_day
+        result = self.convert()
+        dest = Path(result["path"])
+        manifest = dest / "manifest.json"
+        forged = json.loads(manifest.read_text())
+        forged["valid_position_count"] = 0
+        forged["quarantine_by_reason"] = {"unusable_receipt": 1}
+        manifest.write_text(json.dumps(forged, sort_keys=True) + "\n")
+        (dest / ".ready").write_text(hashlib.sha256(manifest.read_bytes()).hexdigest() + "\n")
+        with self.assertRaisesRegex(ValueError, "parity.*aggregate|aggregate.*parity"):
+            verify_typed_day(self.raw, DAY, self.stage, self.typed, batch_rows=2)
+
+    def test_parity_rejects_typed_value_tamper_even_with_forged_output_hashes(self):
+        import hashlib
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        from ghost_ships.lake.parquet_day import verify_typed_day
+        result = self.convert()
+        dest = Path(result["path"])
+        file = dest / "bronze.parquet"
+        schema = pq.read_schema(file)
+        rows = pq.read_table(file).to_pylist()
+        rows[0]["raw_longitude"] = "-75"
+        pq.write_table(pa.Table.from_pylist(rows, schema=schema), file, compression="zstd")
+        manifest = dest / "manifest.json"
+        forged = json.loads(manifest.read_text())
+        forged["files"]["bronze.parquet"] = sha256_of(file)
+        manifest.write_text(json.dumps(forged, sort_keys=True) + "\n")
+        (dest / ".ready").write_text(hashlib.sha256(manifest.read_bytes()).hexdigest() + "\n")
+        # File hashes/footer counts alone do not compare decoded values with the source.
+        self.convert()
+        with self.assertRaisesRegex(ValueError, "typed row value differs"):
+            verify_typed_day(self.raw, DAY, self.stage, self.typed, batch_rows=2)
+
     def test_rerun_verifies_existing_parquet_digest_instead_of_replacing(self):
         first = self.convert()
         from ghost_ships.lake.parquet_day import write_typed_day
