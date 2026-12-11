@@ -36,6 +36,16 @@ November 25 detector gates were missed; the November 29 deployed-demo deadline h
 moved.** No unapproved reduced scope or annual result is claimed. See the
 [execution board](docs/execution_board.md) and [measured progress](docs/implementation_progress.md).
 
+### Report drafts
+
+Early T3 drafts of report sections live in [`docs/report/`](docs/report/):
+[`q3_identities.md`](docs/report/q3_identities.md) (methods 4.3 and results 5.3 for Q3) and
+[`q5_gfw_and_validation.md`](docs/report/q5_gfw_and_validation.md) (T3 parts of 5.5 GFW access
+and comparability, and of section 7 threats to validity). They follow the skeleton in
+`docs/course_alignment.md` §5, cite only recorded artifacts, and mark every result not yet run.
+Q3 method, command and figures are **conditional on PR #39** (not merged; not runnable from this revision); GFW figures are rechecked against `docs/gfw_probe.md` and the pinned acceptance summary merged with GS-04 close (#38). The drafts say filtering can move Q3 speed edges in either direction and that a pattern split into single-track episodes yields no multi-track record. GS-15
+(holdout evaluation, demo and report assembly) has **not** started and stays `planned`.
+
 ## Architecture and technology choices
 
 Target pipeline—not a claim that each stage already runs:
