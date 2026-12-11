@@ -150,6 +150,7 @@ def tiny_month_run(tmp: Path):
                                                  "focal_vessels": 1, "rows_invalid_mmsi": 0,
                                                  "rows_invalid_time": 0, "rows_outside_source_date": 0}}
     runner = {"hdfs_root": root, "spec_sha256": spec_sha, "source_snapshot": spec["source_snapshot"],
+              "applications_in_log": ["application_1_2"],
               "days": {d: {"sha256": h, "checks": list(qp.RUNNER_CHECKS),
                            "uploaded_as": f"{root}/raw/ais-{d}.csv.zst"} for d, h in hashes.items()}}
     return spec_path, events, yarn, runner, region
@@ -188,6 +189,8 @@ class TestReport(unittest.TestCase):
             "all_month_days_evaluated": lambda y, r, e: y.update(eval_dates=y["eval_dates"][:-1]),
             "inputs_on_hdfs": lambda y, r, e: y["input"].update(paths=[p.replace("hdfs://nn", "file://")
                                                                        for p in y["input"]["paths"]]),
+            "ran_on_yarn": lambda y, r, e: y.update(master="local[2]"),
+            "every_event_accounted_once": lambda y, r, e: e.append(dict(e[0], status="provisional")),
         }
         for check, change in cases.items():
             with self.subTest(check=check):
@@ -196,6 +199,58 @@ class TestReport(unittest.TestCase):
                 rep = self.report(events=e, yarn=y, runner=r)
                 self.assertFalse(rep["ok"])
                 self.assertFalse(rep["checks"][check])
+
+    def test_only_a_yarn_application_seen_in_the_runner_log_counts_as_a_yarn_run(self):
+        cases = {
+            "local master": lambda y, r: y.update(master="local[2]"),
+            "malformed id": lambda y, r: y.update(application_id="local-1796932269966"),
+            "id not in runner log": lambda y, r: r.update(applications_in_log=["application_1_3"]),
+            "two applications in log": lambda y, r: r.update(applications_in_log=["application_1_2", "application_1_3"]),
+            "no runner log": lambda y, r: r.pop("applications_in_log"),
+        }
+        self.assertTrue(self.report()["checks"]["ran_on_yarn"])
+        for name, change in cases.items():
+            with self.subTest(name):
+                y, r = copy.deepcopy(self.yarn), copy.deepcopy(self.runner)
+                change(y, r)
+                rep = self.report(yarn=y, runner=r)
+                self.assertFalse(rep["checks"]["ran_on_yarn"])
+                self.assertFalse(rep["ok"])
+
+    def test_every_event_is_in_exactly_one_bucket(self):
+        acc = self.report()["event_accounting"]
+        self.assertEqual(acc["accounted"], acc["total"])
+        self.assertEqual(acc["total"], len(self.events))
+        self.assertEqual(acc["buckets"].get("counted"), 1)
+        moved = copy.deepcopy(self.events)
+        for e in moved:
+            e["event_date"] = "2024-01-10"
+        got = qm.event_accounting(moved, self.region, json.loads(self.spec_path.read_text())["eval_dates"])
+        self.assertNotIn("counted", got["buckets"])
+        self.assertEqual(sum(got["buckets"].values()), len(moved))
+
+    def test_saved_yarn_status_must_name_this_application_and_success(self):
+        status = ("Application Report : \n\tApplication-Id : application_1_2\n\tApplication-Type : SPARK\n"
+                  "\tStart-Time : 1000\n\tFinish-Time : 5000\n\tState : FINISHED\n\tFinal-State : SUCCEEDED\n"
+                  "\tAggregate Resource Allocation : 10 MB-seconds, 2 vcore-seconds\n")
+        path = self.tmp / "status.txt"
+        self.report()  # writes the consistent run files
+        for text, want in ((status, True), (status.replace("SUCCEEDED", "FAILED"), False),
+                           (status.replace("application_1_2", "application_1_9"), False)):
+            with self.subTest(want=want, text=text[40:80]):
+                path.write_text(text)
+                rep = qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json",
+                                application_status=path)
+                self.assertIs(rep["checks"]["yarn_reports_succeeded"], want)
+                self.assertIs(rep["ok"], want)
+        self.assertEqual(rep["yarn_application_report"]["wall_seconds"], 4.0)
+
+    def test_receipt_lists_each_day_and_what_is_runner_reported(self):
+        rec = self.report()["receipt"]
+        spec = json.loads(self.spec_path.read_text())
+        self.assertEqual(sorted(rec["per_day"]), sorted(spec["source_sha256"]))
+        self.assertEqual(rec["spec_sha256"], hashlib.sha256(self.spec_path.read_bytes()).hexdigest())
+        self.assertIn("application_id", rec["runner_reported"])
 
     def test_month_summary_agrees_with_the_pilot_summary_day_by_day(self):
         for day in ("2024-02-05", "2024-02-06"):

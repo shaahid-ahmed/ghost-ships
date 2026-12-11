@@ -34,6 +34,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import pathlib
 import shutil
 import statistics
@@ -53,6 +54,9 @@ from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
 from ghost_ships.ingest import download as dl  # noqa: E402
 
 DOC = ROOT / "docs/q1_month_run.json"
+APPLICATION_ID = re.compile(r"application_\d+_\d+")
+RUNNER_REPORTED = ("application_id", "master", "executors", "seconds", "per_day rows_read/rows_kept",
+                   "yarn_application_report")
 USER_AGENT = "ghost-ships-q1-month/0.1 (CS-GY 6513 coursework)"
 
 
@@ -215,9 +219,11 @@ def pilot_day_check(month_events: list[dict], pilot_events: list[dict], region, 
     reproduced = sum(1 for k, e in pilot_counted.items() if k in month_counted
                      and all(e[f] == month_counted[k][f] for f in PILOT_FIELDS))
     extra = Counter()
+    extra_end_dates = Counter()
     for k, e in month_counted.items():
         if k in pilot_counted:
             continue
+        extra_end_dates[e["window_end"][:10]] += 1
         p = pilot_any.get(k)
         start = q1.epoch(e["window_start"].replace("T", " ").rstrip("Z"))
         if e["window_end"] <= end_iso:
@@ -231,13 +237,60 @@ def pilot_day_check(month_events: list[dict], pilot_events: list[dict], region, 
     return {"day": day, "pilot_window_end": end_iso, "pilot_counted": len(pilot_counted),
             "reproduced_identically": reproduced, "month_counted": len(month_counted),
             "extra_in_month": dict(sorted(extra.items())),
+            "extra_end_dates": dict(sorted(extra_end_dates.items())),
             "holds": reproduced == len(pilot_counted) and not extra.get("unexplained"),
             "month_by_coverage": dict(sorted(Counter(e["coverage_status"] for e in month_counted.values()).items())),
             "pilot_by_coverage": dict(sorted(Counter(e["coverage_status"] for e in pilot_counted.values()).items()))}
 
 
+def event_accounting(events: list[dict], region, eval_days: list[str]) -> dict:
+    """Every event of the run in exactly one bucket, so a fraction is never read against the wrong total.
+
+    ``counted`` is the in-study denominator (final, on an evaluation day, both endpoints in the core
+    box). Events on baseline days come from vessels heard near the region before the month; they
+    are produced by the same window but are not month results.
+    """
+    days = set(eval_days)
+    buckets = Counter()
+    for e in events:
+        on_eval = e["event_date"] in days
+        if e["status"] == "censored":
+            buckets["censored_on_eval_days" if on_eval else "censored_on_baseline_days"] += 1
+        elif e["status"] != "final":
+            buckets["unexpected_status"] += 1
+        elif not on_eval:
+            buckets["final_on_baseline_days"] += 1
+        elif e["geometry"] is None:
+            buckets["final_eval_day_" + ("endpoint_conflict" if "endpoint_conflict" in
+                                         e["evidence"].get("reasons", []) else "no_endpoint_position")] += 1
+        elif not all(region.in_core(lat, lon) for lon, lat in e["geometry"]["coordinates"]):
+            buckets["final_eval_day_endpoint_outside_core"] += 1
+        else:
+            buckets["counted"] += 1
+    return {"total": len(events), "buckets": dict(sorted(buckets.items())),
+            "accounted": sum(buckets.values()),
+            "denominator_note": "unknown_fraction and per-day tables refer to 'counted' only"}
+
+
+def yarn_application_report(text: str) -> dict:
+    """The fields of a saved ``yarn application -status`` output that the report checks or records."""
+    fields = {}
+    for line in text.splitlines():
+        key, sep, value = line.strip().partition(" : ")
+        if sep:
+            fields[key.strip()] = value.strip()
+    out = {k: fields.get(k) for k in ("Application-Id", "Application-Type", "State", "Final-State")}
+    try:
+        start, finish = int(fields["Start-Time"]), int(fields["Finish-Time"])
+        out["wall_seconds"] = round((finish - start) / 1000, 1)
+    except (KeyError, ValueError):
+        out["wall_seconds"] = None
+    out["aggregate_resource_allocation"] = fields.get("Aggregate Resource Allocation")
+    return out
+
+
 def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bool = False,
-           pilot_run=None) -> dict:
+           pilot_run=None, application_status=None) -> dict:
     sys.path.insert(0, str(HERE))
     import q1_yarn_parity as qp  # noqa: E402  (same scripts folder)
 
@@ -271,6 +324,20 @@ def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bo
                                    for e in events),
         "all_month_days_evaluated": yarn.get("eval_dates") == spec["eval_dates"],
     }
+    app = yarn.get("application_id") or ""
+    in_log = runner.get("applications_in_log") or []
+    checks["ran_on_yarn"] = allow_local or (
+        yarn.get("master") == "yarn" and APPLICATION_ID.fullmatch(app) is not None and in_log == [app])
+    accounting = event_accounting(events, region, spec["eval_dates"])
+    checks["every_event_accounted_once"] = (accounting["accounted"] == len(events)
+                                            and "unexpected_status" not in accounting["buckets"])
+    yarn_status = None
+    if application_status is not None:
+        yarn_status = yarn_application_report(pathlib.Path(application_status).read_text())
+        checks["yarn_reports_succeeded"] = (yarn_status["Application-Id"] == app
+                                            and yarn_status["Application-Type"] == "SPARK"
+                                            and yarn_status["State"] == "FINISHED"
+                                            and yarn_status["Final-State"] == "SUCCEEDED")
     pilot = None
     if pilot_run is not None:
         run = pathlib.Path(pilot_run)
@@ -302,8 +369,24 @@ def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bo
                                                      "rows_outside_source_date")},
         "events_total": len(events), "events_by_status_coverage": qp.status_table(events),
         "events_sha256": qp._canonical_sha(events),
-        "in_study": month_summary(events, region, spec["eval_dates"]),
+        "in_study": (month_summary(events, region, spec["eval_dates"])
+                     if checks["every_event_accounted_once"] else None),
         "pilot_day_check": pilot,
+        "event_accounting": accounting,
+        "yarn_application_report": yarn_status,
+        "receipt": {
+            "spec_sha256": spec_sha,
+            "spec_file": f"docs/q1_month_spec_{spec['month']}.json",
+            "per_day": {d: {"sha256": hashes[d], "bytes": consumed[d].get("bytes"),
+                            "rows_read": yarn["stats"]["days"][d]["rows_read"],
+                            "rows_kept": yarn["stats"]["days"][d]["rows_kept"]} for d in sorted(hashes)},
+            "independently_checkable": "re-download each NOAA day in the committed spec and compare its "
+                                       "SHA-256 and size; the spec's own SHA-256 is spec_sha256; the source "
+                                       "snapshot is recomputable from the per-day hashes",
+            "runner_reported": list(RUNNER_REPORTED),
+            "runner_reported_note": "produced on the cluster by the job and runner (and, if present, a saved "
+                                    "yarn application -status); this repository cannot re-execute the run",
+        },
     }
 
 
@@ -324,6 +407,8 @@ def main(argv=None) -> int:
         r.add_argument(name, required=True)
     r.add_argument("--pilot-run", default=None, metavar="RUN_DIR",
                    help="earlier one-day oracle run of a day in this month: its counted gaps must be reproduced")
+    r.add_argument("--application-status", default=None, metavar="FILE",
+                   help="saved output of `yarn application -status <id>` for this run")
     r.add_argument("--write-doc", action="store_true")
     args = ap.parse_args(argv)
 
@@ -348,14 +433,17 @@ def main(argv=None) -> int:
               f"({len(prov['downloaded'])} downloaded, {len(prov['reused_local'])} reused); "
               f"{len(prov['known_days_matched'])} days matched earlier validated hashes")
         return 0
-    rep = report(args.spec, args.events, args.summary, args.runner, pilot_run=args.pilot_run)
+    rep = report(args.spec, args.events, args.summary, args.runner, pilot_run=args.pilot_run,
+                 application_status=args.application_status)
     if args.write_doc:
         if rep["ok"]:
             DOC.write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n")
+            # the exact spec bytes, so spec_sha256 and every per-day source hash can be checked
+            (ROOT / rep["receipt"]["spec_file"]).write_bytes(pathlib.Path(args.spec).read_bytes())
         else:
             print("not writing the doc: a check failed", file=sys.stderr)
     print(json.dumps({k: rep[k] for k in ("ok", "checks", "application_id", "events_total", "in_study",
-                                          "pilot_day_check")},
+                                          "pilot_day_check", "event_accounting", "yarn_application_report")},
                      indent=2, sort_keys=True))
     return 0 if rep["ok"] else 1
 

@@ -91,7 +91,8 @@ def main(argv=None) -> int:
     from ghost_ships.detectors import coverage_gaps_spark as cgs
     from ghost_ships.detectors import q1_spark_input as qsi
 
-    builder = SparkSession.builder.appName("ghost-ships GS-06 Q1 detector (pilot on raw days)")
+    builder = SparkSession.builder.appName(
+        f"ghost-ships GS-06 Q1 detector ({len(evals)} evaluation day{'s' if len(evals) != 1 else ''} on raw days)")
     if args.master:
         builder = builder.master(args.master)
     spark = (builder.config("spark.sql.session.timeZone", "UTC")
