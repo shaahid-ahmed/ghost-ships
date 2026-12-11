@@ -220,19 +220,41 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
+Injected-omission controls on the real pilot traffic (rerun 2026-12-10 after PR #43 review; `q1_controls`,
+`scripts/q1_injected_controls.py`): 30 densely reporting vessels had ~90 minutes of their own reports
+deleted and 10 moving vessels likewise. All 40 injected gaps were recovered with exactly the injected
+endpoints. Focal-only and local outage are judged against an independent reference prediction of
+each gap's class (not only "never supported"): focal-only 28 `supported`, 2 `unknown` (sparse peers),
+30/30 as predicted; simultaneous local outage 30/30 `coverage_drop` as predicted, so all 28 adequately
+covered cases went `supported` -> `coverage_drop`. The verdict needs that positive contrast and the
+full requested selection (30/30 near, 10/10 far, from 332 and 145 eligible vessels); a short selection
+is `incomplete`, never a pass. Missing source day: 30/30 `unknown`
+(`ingestion_hole`). Emptied baseline: 30/30 `unknown` (`zero_baseline`). Far endpoints: 10/10 `unknown`
+(`endpoints_far_apart`). Each injected gap's classification on its exact neighbourhood subset equals
+classification against all receipts (40/40). These are detector-correctness tests on injected
+omissions, not recall or precision. 16 tests, including detectors that always say `unknown` or always
+`supported` (both fail), no adequately covered case (fails) and a short selection (`incomplete`). Record in
+q1_injected_controls.json.
+
 Q1 dev month on Spark/YARN (2026-12-10; `scripts/q1_month.py`, two-pass read in `q1_spark_input`):
 February 2024, NY Bight, all 29 days evaluated against a 28-day January baseline (dev window agreed by the
-team). Application `application_1788279331828_15797`, 4 executors: 57 hash-bound days, 425,692,758 rows
-read, 17,010,876 receipts, 953 focal vessels, 15,808 events. In the study region: 4,593 gaps, 3,474
-`supported`, 47 `coverage_drop`, 1,072 `unknown` (23.3%; mostly `long_gap`, then `sparse_peers`).
-1,272 s read/parse and 847 s detection; not a scaling measurement. All 14 report checks pass,
-including the pilot day: all 94 gaps the one-day pilot counted on 2024-02-05 are reproduced
-identically, and the 78 extra ones there all closed on Feb 6, after the pilot's window end (70
-right-censored in the pilot, 8 too close to its end to start a gap). No month-long single-node
-oracle. Record in q1_month_run.json.
+team). Application `application_1788279331828_15797` (runner-reported; a saved `yarn application -status`
+shows FINISHED / SUCCEEDED, 2,123 s wall), 4 executors: 57 hash-bound days, 425,692,758 rows read,
+17,010,876 receipts, 953 focal vessels, 15,808 events, each in exactly one bucket: 4,593 counted in the
+study (final, February, both endpoints in the core box), 3,491 February finals with an endpoint outside
+the core, 563 censored on February days, 6,813 finals and 348 censored on the January baseline days. Of
+the 4,593: 3,474 `supported`, 47 `coverage_drop`, 1,072 `unknown` (23.3% of the 4,593; mostly `long_gap`,
+then `sparse_peers`). 1,272 s read/parse and 847 s detection; not a scaling measurement. All 17 report
+checks pass, including that the run was a YARN application named in the runner log (a `local[2]` run
+fails, tested) and the pilot day: all 94 gaps the one-day pilot counted on 2024-02-05 are reproduced
+identically, and the 78 extra ones there all ended after the pilot's window end (2024-02-06 00:00 UTC;
+58 on Feb 6, the rest by Feb 22): 70 right-censored in the pilot, 8 too close to its end to start a gap.
+The exact spec is committed (q1_month_spec_2024-02.json) so every source hash can be checked against
+NOAA; the application, timings and per-day counts are runner-reported. No month-long single-node oracle.
+Not GS-13 capacity evidence (see q1_coverage_gaps.md). Record in q1_month_run.json.
 
-Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected-omission
-controls on real traffic.
+Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths.
 
 ## GS-13 — in progress, not approved
 
