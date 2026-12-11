@@ -232,8 +232,24 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
-controls on real traffic. Team decision needed: the baseline needs four
+Injected-omission controls on the real pilot traffic (rerun 2026-12-10 after PR #43 review; `q1_controls`,
+`scripts/q1_injected_controls.py`): 30 densely reporting vessels had ~90 minutes of their own reports
+deleted and 10 moving vessels likewise. All 40 injected gaps were recovered with exactly the injected
+endpoints. Focal-only and local outage are judged against an independent reference prediction of
+each gap's class (not only "never supported"): focal-only 28 `supported`, 2 `unknown` (sparse peers),
+30/30 as predicted; simultaneous local outage 30/30 `coverage_drop` as predicted, so all 28 adequately
+covered cases went `supported` -> `coverage_drop`. The verdict needs that positive contrast and the
+full requested selection (30/30 near, 10/10 far, from 332 and 145 eligible vessels); a short selection
+is `incomplete`, never a pass. Missing source day: 30/30 `unknown`
+(`ingestion_hole`). Emptied baseline: 30/30 `unknown` (`zero_baseline`). Far endpoints: 10/10 `unknown`
+(`endpoints_far_apart`). Each injected gap's classification on its exact neighbourhood subset equals
+classification against all receipts (40/40). These are detector-correctness tests on injected
+omissions, not recall or precision. 16 tests, including detectors that always say `unknown` or always
+`supported` (both fail), no adequately covered case (fails) and a short selection (`incomplete`). Record in
+q1_injected_controls.json.
+
+Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
 ## GS-13 — in progress, not approved
