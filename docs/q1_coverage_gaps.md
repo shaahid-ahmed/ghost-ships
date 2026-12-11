@@ -296,7 +296,80 @@ key fields (4, then 3). The local runner now reproduces this Hadoop behaviour (s
 combiner output re-split), and a test shows the default setting gives the wrong grid. Records:
 [coverage_grid_yarn_runs.json](coverage_grid_yarn_runs.json).
 
+## Injected-omission controls on real traffic
+
+Detector-correctness tests on the real pilot traffic (PLAN.md T1 step 6): take a vessel that was
+reporting densely in the core region on the evaluation day, delete every one of its receipts
+strictly inside a chosen window (its last report before and first report after stay), and check
+what the detector makes of the silence. These measure recovery and classification of *injected*
+omissions only; they are not recall of deliberate AIS disabling and not real-world precision.
+
+Code: `ghost_ships.detectors.q1_controls`; runner `scripts/q1_injected_controls.py`; tests
+`tests/test_q1_controls.py` (stdlib). Selection: one window per vessel, both endpoints positioned,
+unconflicted and inside the core box, first report more than 90 minutes after the start (at most
+10 minutes beyond), every original spacing inside at most 10 minutes (so no gap existed there) and
+at least 5 heard points removed; *near* cases have endpoints within the 10 km separation limit,
+*far* cases beyond it; far cases are drawn first and a vessel is never used twice; seeded (6513).
+`--near 30 --far 10` are required counts, not ceilings: the record keeps the vessels scanned and,
+per kind, the eligible windows and vessels, the selected cases and the excluded ones (vessel already
+used for the other kind, or over the target). Each near case runs four controls, each far case one:
+
+| Control | What is removed or withheld | Expected |
+|---|---|---|
+| `focal_only` | the vessel's receipts inside the window | gap recovered with exactly the injected endpoints; class and reasons equal the reference prediction |
+| `local_outage` | also every other receipt within 10 km of either endpoint inside the window | never `supported`; class and reasons equal the reference prediction |
+| `missing_day` | as `focal_only`, with the evaluation day not an available source | `unknown`, `ingestion_hole` |
+| `no_baseline` | as `focal_only`, plus every nearby receipt on the baseline days | `unknown`, `zero_baseline` |
+| `far_endpoints` | the moving vessel's receipts inside the window | `unknown`, `endpoints_far_apart` |
+
+Each case runs on the vessel's receipts plus the receipts within the coverage radius of the
+injected endpoints, through the oracle's own functions; the injected gap is then classified again
+against a peer index of all loaded receipts and must give the identical status and evidence.
+
+**Reference prediction.** `q1_controls.reference_coverage` restates the coverage rule plainly and
+independently of the detector: it shares only the parsed thresholds and `haversine_m`, not
+`_PeerIndex`, the bin and baseline helpers or `decide_coverage`. Straight from the control's
+receipts it counts, per 15-minute bin of the silence, the distinct other vessels heard inside the
+silence within 10 km of each endpoint (keeping the smaller count), does the same for the silence
+shifted back 1-4 whole weeks, and predicts `supported`, `coverage_drop` or `unknown` with reasons.
+A near case whose `focal_only` prediction is `supported` is *adequately covered*; every other case
+(for example `unknown` with `sparse_peers`) stays in the run and is reported with its predicted
+reasons, which the detector must match too.
+
+**Acceptance** (`q1_controls.verdict`): `passed` needs the full requested selection, every control
+met for every case, every subset check identical, and a positive contrast: at least one adequately
+covered case, and every adequately covered case `supported` under `focal_only` and `coverage_drop`
+under `local_outage`. A selection short of the request is `incomplete` (exit 3), never a pass;
+anything else wrong is `failed` (exit 1); the record is written only for `passed`. Tests show that a
+detector answering `unknown` for everything, or `supported` for everything, fails; that a run with
+no adequately covered case fails even when each control behaves; and that a short selection is
+`incomplete` even when everything that ran was correct.
+
+**Result (2026-12-10, oracle run `run-20261128T165328Z`, 1,211,646 receipts, sources re-verified):**
+verdict `passed`. Selection complete: 30 of 30 near and 10 of 10 far cases (704 vessels scanned;
+332 eligible for a near window and 145 for a far one; 9 near-eligible vessels already used as far
+cases, the rest over the target). 40/40 subset checks identical.
+
+- `focal_only`: 30/30 gaps recovered with exactly the injected endpoints and 30/30 equal to the
+  reference prediction: 28 `supported` (adequately covered), 2 `unknown` with `sparse_peers`
+  (too few bins with 5 distinct peers; predicted so by the reference as well).
+- `local_outage`: 30/30 `coverage_drop`, equal to the reference; none `supported`.
+- Contrast: all 28 adequately covered cases went `supported` -> `coverage_drop` when their
+  neighbourhood went quiet too.
+- `missing_day`: 30/30 `unknown` with `ingestion_hole`.
+- `no_baseline`: 30/30 `unknown` with `zero_baseline`.
+- `far_endpoints`: 10/10 `unknown` with `endpoints_far_apart` (one also `zero_baseline`).
+
+So on this day and region the detector calls an injected focal-only silence `supported` only when
+peers were heard around both endpoints, and never when the neighbourhood was silent, the day was
+unavailable, the baseline was empty or the endpoints were far apart. Limits: one evaluation day and
+one busy region; densely reporting vessels and a fixed 90-minute window only; injected silences
+are clean removals, unlike real outages. Record (aggregate, no vessel identifiers):
+[q1_injected_controls.json](q1_injected_controls.json); per-case rows stay in the git-ignored run
+directory.
+
 ## Not done
 
 Spark run on the GS-05 lake (not built yet), more evaluation days and regions on YARN, a scaling
-measurement (executors, splittable input), and the injected-omission control run on real traffic.
+measurement (executors, splittable input), and injected controls on other days, regions, window
+lengths and sparser vessels.
