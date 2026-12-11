@@ -129,7 +129,7 @@ tests (10 Spark skips). `verify_input_set` derives an input-set identifier from 
 and revalidated full compressed archives; by itself it cannot bind arbitrary
 projected rows to those bytes. **Neither silver table is persisted.**
 
-On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+Merged in PR #40, `lake.stage.stage_day` ties one day of raw evidence to
 the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
 streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
 consumed-byte digest and source-day row count, then reserves a no-clobber
@@ -149,8 +149,35 @@ decoder input and edited existing stage. See [partial contract](gs05_evidence_co
 The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
-Remaining: typed bronze/quarantine and both silver Parquet branches, global
-grouping, published snapshot pointer/recovery, carries and event ID rules.
+Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
+global grouping, snapshot pointer/recovery, carries and event ID rules. The
+merged optional PyArrow writer now converts the verified JSONL stage to
+private typed bronze/quarantine Parquet with original strings, nullable parsed
+numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
+output byte budgets and no-clobber readiness. Synthetic tests include a real
+outside-source-day quarantine and a bad-coordinate heard receipt. This is not
+Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
+The first 2024-01-02 local conversion (before post-audit code changes)
+produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
+bytes** in **1,251.1 s**, including source/stage checks and footer/checksum
+read-back. The **current audited writer** then completed a separate full-day
+run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
+valid positions, ready marker, private permissions, and both output file hashes
+verified again by read-back against its aggregate manifest. Neither timing is
+a pure conversion benchmark or a cluster result. Before the new verifier,
+these footer/hash checks alone did not establish decoded row-value parity.
+This one winter day is not annual capacity evidence.
+A new read-only `verify_typed_day` on the GS-05 parity branch streams both
+Parquet branches against each physical stage row, re-decodes the archive with a
+consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
+Synthetic tests reject resealed typed values, forged stages/aggregates, a
+changed archive and a stage rewrite between passes. A complete 2024-01-02 run at `f934a76` compared all **7,292,731**
+physical rows and decoded typed fields, recomputed 7,292,731 bronze/0 quarantine,
+7,292,731 receipts and valid positions, and matched the stage/output digests in
+**1,470.96 s** including source, stage, Parquet and archive read-backs. The
+identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-02.json).
+Zero real quarantine rows means that branch's value parity remains synthetic-
+fixture-only. This local result is not silver, HDFS or annual capacity evidence.
 
 ## GS-06 — in progress (T1)
 
@@ -205,8 +232,24 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
-controls on real traffic. Team decision needed: the baseline needs four
+Injected-omission controls on the real pilot traffic (rerun 2026-12-10 after PR #43 review; `q1_controls`,
+`scripts/q1_injected_controls.py`): 30 densely reporting vessels had ~90 minutes of their own reports
+deleted and 10 moving vessels likewise. All 40 injected gaps were recovered with exactly the injected
+endpoints. Focal-only and local outage are judged against an independent reference prediction of
+each gap's class (not only "never supported"): focal-only 28 `supported`, 2 `unknown` (sparse peers),
+30/30 as predicted; simultaneous local outage 30/30 `coverage_drop` as predicted, so all 28 adequately
+covered cases went `supported` -> `coverage_drop`. The verdict needs that positive contrast and the
+full requested selection (30/30 near, 10/10 far, from 332 and 145 eligible vessels); a short selection
+is `incomplete`, never a pass. Missing source day: 30/30 `unknown`
+(`ingestion_hole`). Emptied baseline: 30/30 `unknown` (`zero_baseline`). Far endpoints: 10/10 `unknown`
+(`endpoints_far_apart`). Each injected gap's classification on its exact neighbourhood subset equals
+classification against all receipts (40/40). These are detector-correctness tests on injected
+omissions, not recall or precision. 16 tests, including detectors that always say `unknown` or always
+`supported` (both fail), no adequately covered case (fails) and a short selection (`incomplete`). Record in
+q1_injected_controls.json.
+
+Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths. Team decision needed: the baseline needs four
 prior weeks, so the Q1 dev window must be February or later with January loaded.
 
 ## GS-13 — in progress, not approved

@@ -1,4 +1,7 @@
 # Supported core environment: hash-locked; PySpark/Hadoop come from NYU Dataproc.
+# Optional local GS-05 typed-Parquet pilot needs PyArrow 24.0.0 via
+# requirements-parquet.lock (separate, hash-locked; not part of cluster runtime).
+# It writes only a bounded local pilot, not the distributed Spark lake.
 # Unselected design extras are listed in requirements-optional.in, not installed by default.
 --require-hashes
 -r requirements-core.lock

@@ -1,4 +1,4 @@
-# GS-05 row adapter — partial implementation (2026-11-27)
+# GS-05 row adapter and source-bound staging — partial implementation (updated 2026-12-10)
 
 The approved GS-05 → GS-07 **planned** silver position columns, types and
 selection rules are in [silver_positions_contract.md](silver_positions_contract.md).
@@ -83,4 +83,9 @@ capacity proof or automatic crash-stage recovery. Do not extrapolate its
 storage cost to 366 days or commit its raw rows. The verifier cannot prove
 authenticity of the remote publisher or recover a syntactically corrupt source.
 
-Remaining GS-05 acceptance: **persisted, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 is complete via the bounded Principal Ports substitute (WPI not acquired); this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
+A new feature branch adds the **local, private typed bronze/quarantine Parquet
+pilot** described in [gs05_typed_bronze_pilot.md](gs05_typed_bronze_pilot.md).
+It is not the published distributed lake or a silver handoff; GS-05 remains
+`in_progress`.
+
+Remaining GS-05 acceptance: **published, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 is complete via the bounded Principal Ports substitute (WPI not acquired); this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
