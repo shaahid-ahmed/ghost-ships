@@ -282,6 +282,23 @@ measurement, or GS-13 capacity approval. HDFS rename atomicity is real within a
 namespace (demonstrated here); it does **not** hold for object-store filesystems
 that emulate rename by copy. GS-05 remains `in_progress`.
 
+**End-to-end published one-day lake (real silver generation).** Beyond the KB
+fixtures, the *real* one-day silver generation from the merged #49 YARN run
+(`silver-runs/20261212T011353Z/{heard_at,positions}`, 7,292,731 rows each) was
+staged as an immutable copy and **published + atomically selected** through the
+real protocol+backend against the live namenode, then the SELECTED generation
+was read back with Spark (`scripts/gs05_publish_silver_day.py`, evidence in
+`docs/gs05_publish_silver_day_run.json`, status `passed`). Independently
+confirmed on HDFS: `silver-lake/selected.json` → generation `silver-2024-01-02`
+(manifest `a4e4a8a8…`, source snapshot `99d28685…`); both branches read back at
+exactly **7,292,731** rows with the frozen 15-column schema; the content-bound
+manifest digest was **stable across the cross-directory rename**; staging was
+consumed; the original silver-run was left intact. This turns the proven
+components into an actual selected-snapshot HDFS lake for one bounded day — it
+is **not** a full-year lake, GS-13 capacity approval, or an AIS analysis, and
+the manifest digest binds `(relpath, length, HDFS checksum)`, not an
+immutability lease over the bytes a later worker streams.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact

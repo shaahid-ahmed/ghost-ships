@@ -1,0 +1,94 @@
+{
+ "cluster": {
+  "fs_defaultFS": "hdfs://nyu-dataproc-m",
+  "hadoop_version": "3.3.6",
+  "master_host": "nyu-dataproc-m",
+  "spark_submit": "--master local[1] --deploy-mode client"
+ },
+ "digest_stable_through_rename": true,
+ "generation": "silver-2024-01-02",
+ "generation_present": true,
+ "heard_at_rows": 7292731,
+ "heard_at_rows_ok": true,
+ "limits": "One bounded day under the caller home; not a full-year lake, not GS-13 capacity approval, not an AIS analysis. Manifest digest binds (relpath,len,HDFS-checksum); not an immutability lease over bytes a later worker streams.",
+ "positions_rows": 7292731,
+ "positions_rows_ok": true,
+ "positions_schema": [
+  [
+   "date",
+   "string"
+  ],
+  [
+   "source_date",
+   "string"
+  ],
+  [
+   "source_file",
+   "string"
+  ],
+  [
+   "source_sha256",
+   "string"
+  ],
+  [
+   "source_row_key",
+   "string"
+  ],
+  [
+   "source_snapshot",
+   "string"
+  ],
+  [
+   "schema_version",
+   "string"
+  ],
+  [
+   "mmsi",
+   "string"
+  ],
+  [
+   "event_time_utc",
+   "timestamp"
+  ],
+  [
+   "longitude",
+   "double"
+  ],
+  [
+   "latitude",
+   "double"
+  ],
+  [
+   "sog_knots",
+   "double"
+  ],
+  [
+   "qc_flags",
+   "array<string>"
+  ],
+  [
+   "same_time_conflict",
+   "boolean"
+  ],
+  [
+   "duplicate_multiplicity",
+   "bigint"
+  ]
+ ],
+ "positions_schema_ok": true,
+ "published_item": {
+  "generation": "silver-2024-01-02",
+  "manifest_sha256": "a4e4a8a82aae4605495121e931544258b534c66a8b7e07e5f1f7c6d703612e2b",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+ },
+ "root": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/silver-lake",
+ "scope": "real one-day silver generation; end-to-end publish+select+read-back under caller home; not AIS analysis, benchmark, full-year run or capacity approval",
+ "selected_matches": true,
+ "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+ "staged_copy_ok": true,
+ "staged_file_count": 36,
+ "staged_manifest_sha256": "a4e4a8a82aae4605495121e931544258b534c66a8b7e07e5f1f7c6d703612e2b",
+ "staging_consumed": true,
+ "status": "passed",
+ "what": "End-to-end GS-05 publish: the real one-day silver generation (YARN output silver-runs/20261212T011353Z) staged as an immutable copy, published and atomically selected through ghost_ships.lake.hdfs_publication driven by the real HdfsBackend against the live namenode, then the SELECTED generation read back with Spark."
+}
