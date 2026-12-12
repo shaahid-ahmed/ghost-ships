@@ -232,6 +232,87 @@ HDFS read-back for one bounded day. It is **not** a published selected-snapshot
 lake (the atomic pointer/recovery is local POSIX only), not a full-year run, and
 not GS-13 capacity approval.
 
+## GS-05 HDFS selected-generation protocol — draft branch only
+
+A synthetic-only `lake.hdfs_publication` contract now exercises staging →
+immutable generation selection, a selected pointer, read-back, and crash/rerun
+cases. Link-aware path checks reject staged/generation/pointer symlinks and
+ambiguous `?`/`#` URIs; changed or incomplete generations fail closed. This
+contract **requires**, but does not supply or prove, a real HDFS backend with
+atomic overwrite of the pointer, a cross-host lock, and an independent
+source/table verifier. Its `atomic_overwrite=True` backend flag is an assertion,
+not a cluster measurement. No HDFS pointer was published, no cross-user shard
+index was selected, and no quota release follows. Keep GS-05 `in_progress`.
+
+### GS-05 real HDFS backend + bounded on-cluster verification — this branch
+
+`lake.hdfs_backend.HdfsBackend` now supplies a concrete, link-aware backend for
+the above protocol (it does **not** reimplement the protocol's selection logic).
+It reaches a real Hadoop `FileContext` through the PySpark JVM gateway: link-aware
+`lstat` (`getFileLinkStatus`, non-following), exclusive create, same-filesystem
+rename with and without `Options.Rename.OVERWRITE`, and a namenode-arbitrated
+exclusive-create lock (`.publish.lock`). All raw JVM glue is isolated behind a
+small `_Ops` surface so the adapter is testable in process. Targeted tests
+(`tests/test_lake_hdfs_backend.py`, demonstrated RED→GREEN: 8 errors with the
+module absent → 8 OK) run the **actual** `publish_hdfs_snapshot`/`read_hdfs_selected`
+protocol through the adapter against an in-process FileContext emulation backed by
+a temp dir with real OS symlinks.
+
+A bounded on-cluster check (`scripts/gs05_hdfs_backend_cluster_check.py`, run with
+a `local[1]` client driver on `nyu-dataproc-m`, Hadoop 3.3.6, tiny KB fixtures
+under the caller's own HDFS home, all removed after; evidence in
+`docs/gs05_hdfs_backend_cluster_run.json`) **PROVED on real HDFS**: (1) an atomic
+selected-pointer swap via same-directory overwrite rename (old bytes fully
+replaced, source pending file gone, no `.selected.pending` residue); (2)
+crash/recovery — an exception before the pointer move left the prior selection
+intact and non-corrupt with the half-published generation present-but-unselected,
+and a rerun recovered to the new generation; (3) link-aware `lstat` classifying a
+real directory/file; plus the all-or-nothing cross-directory generation rename and
+single-process exclusive-create lock mutual exclusion.
+
+**Honest boundaries (unproven obligations).** This HDFS has symlinks **disabled
+server-side** (`createSymlink` → `UnsupportedOperationException: Symlinks not
+supported`), so end-to-end symlink *rejection* is proven only by the local
+emulation (real OS symlinks), not by a real HDFS symlink; the namespace is
+inherently link-free. True simultaneous **multi-host lock contention was NOT
+executed** — only single-process acquire/block/release — and a crashed holder's
+stale lock is not auto-reclaimed (no lease/TTL). A pre-submit read-back hash does
+not prove the bytes a later worker consumes. No full-year run, replication/spill
+measurement, or GS-13 capacity approval. HDFS rename atomicity is real within a
+namespace (demonstrated here); it does **not** hold for object-store filesystems
+that emulate rename by copy. GS-05 remains `in_progress`.
+
+**One-day HDFS selection, with pre-selection validation.** The first run
+(`docs/gs05_publish_silver_day_run.json`) selected the real Jan-2 silver
+generation and read back 7,292,731 rows per branch, but checked only the
+`positions` schema and did so *after* moving the selected pointer. Its status
+`passed` describes those original gates only. That JSON contains verbatim
+runner fields plus explicitly labelled post-run annotations under `provenance`;
+it must not be used as proof of a pre-selection validation.
+
+A fresh, no-clobber run (`scripts/gs05_publish_silver_day.py`, raw **runner
+printed** JSON `docs/gs05_publish_silver_day_preverified_run.json`) selected a
+separate root `silver-lake-reviewed-2024-01-02` from the same source. **Before**
+any pointer move, the real verifier required `_SUCCESS` in both branches,
+7,292,731 rows in each, both exact frozen 15-column schemas, and every row's
+`source_snapshot=99d28685…`, `source_sha256=43bf674d…`, `source_date` and `date`
+2024-01-02 and matching source filename. The verifier is coded to reject
+null/mismatched labels (negative-tested locally), and it required a non-null
+HDFS checksum for every file in the live run, then repeated verification
+after the rename and pointer selection. `preselection_verified=true`,
+`postselection_verified=true`, `heard_at_schema_ok=true`, and `status=passed`;
+the original YARN output remained intact. An independent `hdfs dfs -cat` of the
+new selected pointer and `hdfs dfs -count` of the new generation confirmed the
+expected generation/snapshot and 36 files / 1,175,409,239 B. The command used
+`--master local[1] --deploy-mode client` on `nyu-dataproc-m` under the PO's own
+HDFS home; those command/host details are explanatory metadata here, **not
+runner fields in the JSON**. This remains one bounded day, not a full-year lake
+or GS-13 approval. The row-label checks prove consistency with the declared
+#49 receipt, not independent raw-archive authentication or a lease on bytes
+later workers consume. The runner refuses an existing root without deletion.
+The pre-selection Spark regressions are wired into the hosted `spark-parity`
+job, so a green stdlib job with optional Spark skips cannot mask this gate.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
@@ -322,6 +403,56 @@ recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json
 
 Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
 controls on other days/regions/window lengths.
+
+## GS-09 — draft in-memory replay fixture (not landed on `main`)
+
+`replay.state` models one event-time-ordered MMSI with separate replay UTC
+and historical source time. It emits provisional alerts after the strict
+threshold, retracts on short returns, and records unresolved closed candidates
+as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
+same-time receipt raises rather than silently discarding evidence. Fixture
+checks cover future-only provisional invariance, duplicate handling and
+missing source-window rejection. No real file replay, source-window proof,
+coverage peer/baseline classification, compatible canonical ID, durable state,
+sink acknowledgement or end-to-end detector parity exists. GS-09 remains
+`planned` on the merged task manifest; this branch is a partial review slice.
+
+### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+
+`ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
+without entering GS-06's lane:
+
+- **File source.** `read_heard_at_day` reads a *persisted* silver `heard_at` day
+  (the frozen 15-column GS-05 contract, schema validated exactly via PyArrow)
+  and returns deterministically ordered receipts. `replay_day` drives one
+  `replay.state` per MMSI in strict source-event-time order.
+- **Source-window verification.** The id scope is bound to the single verified
+  `source_snapshot`; mixed snapshots in one day are rejected and a declared
+  expected snapshot is enforced. `replay_day` additionally rejects any
+  receipt whose snapshot differs from the verified source, and a restored
+  checkpoint refuses a different snapshot, config hash, detector or version.
+  Because every `alert_id` is an `episode_id` under that scope, a changed
+  source cannot silently reuse an id.
+- **Window invariance.** Receipts are grouped into contiguous event-time windows
+  only for batching/checkpoint cadence; each receipt is its own replay tick and
+  the trailing flush tick is global, so ordered alerts and final per-MMSI state
+  do not depend on `window_seconds` (mirrors the GS-06 chunk-parity property).
+- **Durable checkpoint/restore.** `save_checkpoint`/`load_checkpoint` persist
+  per-MMSI state, the window cursor and already-emitted alert fingerprints with
+  an atomic write + fsync. Restore reproduces identical state and resuming never
+  re-emits or mutates a past alert. 15 targeted tests (gated on the optional
+  PyArrow profile only for the file-read cases).
+
+**Still fixture/contract-only or deferred.** No GS-06 coverage peer/baseline
+classification, no canonical gap/final id, and **no `final`/`censored` event** is
+emitted — every transition is `provisional`/`unknown`/`retracted` labelled
+`pending_gs06` with `canonical_event_id = None`. The exact GS-06 interface the
+replay will consume and its invariants are frozen in
+`docs/gs09_gs06_integration_contract.md` (a doc contract, **not** an
+implementation; GS-06/T1 owns it). Replay arrival time is a deterministic offset
+of source event time, not a measured sink acknowledgement; trailing unconfirmed
+closed gaps stay pending under the lateness watermark rather than being emitted.
+No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
 ## GS-13 — in progress, not approved
 

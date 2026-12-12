@@ -16,7 +16,10 @@ publication, deterministic event/carry contracts and one-day YARN/HDFS
 added row-level cleanly-framed quarantine (issue #22 closed). The local POSIX
 atomic snapshot publisher is **not** an HDFS selected-snapshot/recovery
 implementation; 2024-export sentinel authority remains unresolved (see
-[source/field contract](docs/data_dictionary.md)).
+[source/field contract](docs/data_dictionary.md)). A draft
+`lake.hdfs_publication` protocol is synthetic-only: no backend, cross-host
+lock or remote verifier has yet been cluster-tested. It does not complete the
+selected-HDFS-snapshot gate.
 Full-year execution belongs to GS-14 after GS-13 approval; the one-day run
 does not prove annual capacity. [GS-05 evidence](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
@@ -329,6 +332,13 @@ mechanisms are documented. Passing means valid implementation/evaluation, not a 
 precision target. An uninformative detector stays visibly experimental, not silently promoted.
 
 ## 6. T4: replay semantics, state and latency
+
+A draft single-MMSI pure-state fixture on this branch emits provisional,
+retracted and `unknown` transitions, but **not** final/censored GS-06 events:
+there is no verified source window, coverage classification, canonical GS-06
+ID or file/sink/checkpoint integration. Out-of-order and same-time conflicting
+receipts fail visibly rather than silently losing evidence. It does not meet
+the replay MVP, GS-09 acceptance, batch parity or sink-ack latency gate below.
 
 Required replay MVP: positional inconsistencies plus provisional/final gap lifecycle.
 Streaming encounters are optional because pair state and two-hour evidence need a separate
