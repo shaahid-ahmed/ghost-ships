@@ -310,6 +310,8 @@ runner fields in the JSON**. This remains one bounded day, not a full-year lake
 or GS-13 approval. The row-label checks prove consistency with the declared
 #49 receipt, not independent raw-archive authentication or a lease on bytes
 later workers consume. The runner refuses an existing root without deletion.
+The pre-selection Spark regressions are wired into the hosted `spark-parity`
+job, so a green stdlib job with optional Spark skips cannot mask this gate.
 
 ## GS-06 — in progress (T1)
 

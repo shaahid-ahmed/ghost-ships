@@ -19,7 +19,7 @@ It writes only under the caller's OWN HDFS home.
       --silver-run hdfs:///user/<you>/ghost-ships/silver-runs/<ts> \
       --root       hdfs:///user/<you>/ghost-ships/silver-lake \
       --generation silver-2024-01-02 \
-      --source-snapshot <64-hex>
+      --source-snapshot <64-hex> --source-sha256 <64-hex>
 """
 import argparse
 import hashlib
