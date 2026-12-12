@@ -75,10 +75,12 @@ CHECK_LIMITATIONS = (
     "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer "
     "than the episode gap and at window boundaries (no cross-window state). A pattern split "
     "so that each episode has a single track produces no multi-track record at all. A "
-    "cross-gap pair is reported as a speed edge only if its clock-bounded speed exceeds "
-    "the review threshold; a slow cross-gap pair leaves no reported edge either, so the "
-    "split can be entirely silent. Across a window boundary no cross-window edge exists "
-    "at all, since no state crosses a window; boundary-censored output is not implemented.",
+    "cross-gap pair may be reported on the positive-dt speed path as exceeds_review_threshold "
+    "(its clock-bounded lower bound exceeds the review threshold) or as clock_sensitive (only "
+    "its nominal speed does, which a gap just past the clock-tolerance margin can still "
+    "produce); a slow cross-gap pair leaves no reported edge either, so the split can be "
+    "entirely silent. Across a window boundary no cross-window edge exists at all, since no "
+    "state crosses a window; boundary-censored output is not implemented.",
     "Input checks cover shape and consistency only (real source day, one snapshot, one "
     "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
     "to a verified lake.",
