@@ -404,6 +404,56 @@ recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json
 Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
 controls on other days/regions/window lengths.
 
+## GS-09 — draft in-memory replay fixture (not landed on `main`)
+
+`replay.state` models one event-time-ordered MMSI with separate replay UTC
+and historical source time. It emits provisional alerts after the strict
+threshold, retracts on short returns, and records unresolved closed candidates
+as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
+same-time receipt raises rather than silently discarding evidence. Fixture
+checks cover future-only provisional invariance, duplicate handling and
+missing source-window rejection. No real file replay, source-window proof,
+coverage peer/baseline classification, compatible canonical ID, durable state,
+sink acknowledgement or end-to-end detector parity exists. GS-09 remains
+`planned` on the merged task manifest; this branch is a partial review slice.
+
+### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+
+`ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
+without entering GS-06's lane:
+
+- **File source.** `read_heard_at_day` reads a *persisted* silver `heard_at` day
+  (the frozen 15-column GS-05 contract, schema validated exactly via PyArrow)
+  and returns deterministically ordered receipts. `replay_day` drives one
+  `replay.state` per MMSI in strict source-event-time order.
+- **Source-window verification.** The id scope is bound to the single verified
+  `source_snapshot`; mixed snapshots in one day are rejected and a declared
+  expected snapshot is enforced. `replay_day` additionally rejects any
+  receipt whose snapshot differs from the verified source, and a restored
+  checkpoint refuses a different snapshot, config hash, detector or version.
+  Because every `alert_id` is an `episode_id` under that scope, a changed
+  source cannot silently reuse an id.
+- **Window invariance.** Receipts are grouped into contiguous event-time windows
+  only for batching/checkpoint cadence; each receipt is its own replay tick and
+  the trailing flush tick is global, so ordered alerts and final per-MMSI state
+  do not depend on `window_seconds` (mirrors the GS-06 chunk-parity property).
+- **Durable checkpoint/restore.** `save_checkpoint`/`load_checkpoint` persist
+  per-MMSI state, the window cursor and already-emitted alert fingerprints with
+  an atomic write + fsync. Restore reproduces identical state and resuming never
+  re-emits or mutates a past alert. 15 targeted tests (gated on the optional
+  PyArrow profile only for the file-read cases).
+
+**Still fixture/contract-only or deferred.** No GS-06 coverage peer/baseline
+classification, no canonical gap/final id, and **no `final`/`censored` event** is
+emitted — every transition is `provisional`/`unknown`/`retracted` labelled
+`pending_gs06` with `canonical_event_id = None`. The exact GS-06 interface the
+replay will consume and its invariants are frozen in
+`docs/gs09_gs06_integration_contract.md` (a doc contract, **not** an
+implementation; GS-06/T1 owns it). Replay arrival time is a deterministic offset
+of source event time, not a measured sink acknowledgement; trailing unconfirmed
+closed gaps stay pending under the lateness watermark rather than being emitted.
+No Spark, no live feed, no multi-vessel watermark, no deployed replay.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
