@@ -36,6 +36,7 @@
     "PyYAML": "6.0.3"
   },
   "driver_python": "/home/sn4272_nyu_edu/ghost-ships-runtime-gs01/environment/bin/python",
+  "worker_placement_note": "Two partitions ran sequentially in one YARN container (container_e02_1788279331828_8390_01_000001) on nyu-dataproc-w-0; this is not evidence of multiple worker hosts or concurrent executors.",
   "workers": [
     {
       "host": "nyu-dataproc-w-0",

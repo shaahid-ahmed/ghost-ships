@@ -16,6 +16,7 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Pilot days downloaded + checksummed | 3 (2024-01-01..03) | `data/raw/_manifest.jsonl` |
 | Decompression ratio | **3.78x** (198.3 MB -> 749.4 MB) | `ais-2024-01-02` full decode |
 | Rows in one day | **7,292,731** | full decode line count |
+| Re-verify three-day pilot on local Mac (2026-12-12) | **21,873,664 rows / 594,421,628 compressed B in 283.37 s wall** (77,191 rows/s; 2.001 MiB compressed/s; `user 281.84 s`, `sys 4.01 s`) | `/usr/bin/time -p python3 scripts/verify_pilot.py --raw-dir data/raw --output-dir <fresh ignored scratch> --budget-gib 1` on code base `63bfec7`; all three days `validated`, contiguous, `counts_complete: true`. Full private summary sha256 `56b62fce2e62fae7d19d4adc17c64314d57158f0745f031307f252cc4763e5fd`; command output and full private summary are not committed. Local timing includes reading/decoding/validation and report writes; not download, cluster workers, typed conversion, a seasonal rate or annual approval. |
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
 | Raw-string Parquet *probe* on one full pilot day | **204,129,962 B / 7,292,731 rows in 19.71 s** (Jan 2) | Local macOS Python 3.12.10 / PyArrow 24.0.0; 17 source columns as strings, zstd ParquetWriter batches of 50,000; source SHA `43bf674d...`; output SHA `75d4bbd...`; **not** GS-05 typed bronze, YARN, HDFS or cluster throughput |
@@ -38,6 +39,13 @@ experimental script remains in local scratch (`gs13_raw_parquet_probe.py`, SHA-2
 `8384377ef2f3c44481e404d8d98fd9ed44e60099065fff32c67bac98910251eb`); the
 cluster script is committed at `scripts/capacity_probe.py` and needs no new package
 beyond the cluster-provided Spark.
+
+`docs/pilot_validation_timing_2026-12-12.json` contains the identifier-free
+three-day timing aggregate and SHA-256 of the private full summary/log. The
+observed 77,191 rows/s is a **single local January sample**, not a year-rate
+forecast; it does not replace the unknown seasonal throughput, network time,
+or YARN placement. The runtime report's two partition entries are for one
+container on one host, not two workers with measured parallel scaling.
 
 HDFS quota probes: November 19 `/user/sn4272_nyu_edu` had `500 G` space quota,
 `499.6 G` remaining and `300 K` namespace quota; after the November 28 UTC
