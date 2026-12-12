@@ -1,5 +1,4 @@
 {
-  "allow_local": false,
   "application_id": "application_1788279331828_15797",
   "baseline_days": [
     "2024-01-04",
@@ -242,6 +241,8 @@
   },
   "input_partitions": 57,
   "master": "yarn",
+  "missing_evidence": [],
+  "mode": "yarn_month",
   "month": "2024-02",
   "ok": true,
   "pilot_day_check": {
@@ -731,6 +732,7 @@
   "shuffle_partitions": 64,
   "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877",
   "spark_version": "3.5.3",
+  "status": "passed",
   "yarn_application_report": {
     "Application-Id": "application_1788279331828_15797",
     "Application-Type": "SPARK",

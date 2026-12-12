@@ -18,12 +18,15 @@ q1_pilot.load_receipts_window: focal vessels are those with a core position on a
 Provenance: these days were not fetched through the GS-02 ingest, so ``prepare`` records the
 SHA-256 of each file as downloaded from NOAA on the cluster (size checked against Content-Length,
 ``zstd -t``) and cross-checks every day that also appears in an earlier validated spec (``--known``).
-The Spark job then binds the bytes it parses to these hashes. ``report`` exits 0 only if the run used
-this spec, every consumed hash matches (before and after), inputs were on HDFS, the runner's record is
-consistent, every event carries this config and source snapshot, and the status table recomputed
-from the events matches; with --pilot-run, also that every gap an earlier one-day oracle run counted
-on its day is reproduced identically and every extra gap there ran past that run's window end. Only
-then does --write-doc write docs/q1_month_run.json (no identifiers).
+The Spark job then binds the bytes it parses to these hashes. ``report`` needs both
+``--application-status`` (a saved ``yarn application -status``) and ``--pilot-run`` (an earlier
+one-day oracle run); without either it is ``incomplete`` (exit 3), never passed. It passes (exit 0)
+only if the run used this spec, every consumed hash matches (before and after), inputs were on HDFS,
+it was the YARN application in the runner's log and YARN reports it SUCCEEDED, the runner's record is
+consistent, every event carries this config and source snapshot and lands in one accounting bucket,
+the status table recomputed from the events matches, and every gap the pilot counted on its day is
+reproduced identically while every extra gap there ran past the pilot's window end. Only then does
+--write-doc write docs/q1_month_run.json (no identifiers) and the exact spec beside it.
 """
 from __future__ import annotations
 
@@ -55,6 +58,8 @@ from ghost_ships.ingest import download as dl  # noqa: E402
 
 DOC = ROOT / "docs/q1_month_run.json"
 APPLICATION_ID = re.compile(r"application_\d+_\d+")
+MODES = ("yarn_month", "local_synthetic")
+REQUIRED_EVIDENCE = ("application_status", "pilot_run")
 RUNNER_REPORTED = ("application_id", "master", "executors", "seconds", "per_day rows_read/rows_kept",
                    "yarn_application_report")
 USER_AGENT = "ghost-ships-q1-month/0.1 (CS-GY 6513 coursework)"
@@ -289,8 +294,19 @@ def yarn_application_report(text: str) -> dict:
     return out
 
 
-def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bool = False,
+def report(spec_path, events_path, summary_path, runner_path, *, mode: str = "yarn_month",
            pilot_run=None, application_status=None) -> dict:
+    """Check a fetched month run.
+
+    ``yarn_month`` (the default, and the only mode the CLI uses) is a claimed YARN dev-month
+    acceptance: the saved ``yarn application -status`` and an earlier one-day pilot run are both
+    required, and without either the status is ``incomplete``, never ``passed``. ``local_synthetic``
+    is for tests: local paths and masters are allowed, evidence is optional, and the result is
+    labelled ``passed_local_synthetic`` with ``ok`` false, so it can never be written as a doc.
+    """
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    allow_local = mode == "local_synthetic"
     sys.path.insert(0, str(HERE))
     import q1_yarn_parity as qp  # noqa: E402  (same scripts folder)
 
@@ -353,9 +369,18 @@ def report(spec_path, events_path, summary_path, runner_path, *, allow_local: bo
                      and psum["config_hash"] == spec["config_hash"])
         checks["pilot_day_reproduced"] = (pday in spec["eval_dates"] and pilot["same_source_bytes"]
                                           and pilot["same_detector_and_config"] and pilot["holds"])
+    missing = [] if allow_local else [name for name, value in (("application_status", application_status),
+                                                               ("pilot_run", pilot_run)) if value is None]
+    if missing:
+        status = "incomplete"
+    elif not all(checks.values()):
+        status = "failed"
+    else:
+        status = "passed_local_synthetic" if allow_local else "passed"
     return {
         "scope": f"GS-06 Q1 on Spark/YARN for {spec['month']}: every evaluation day of the month, one region",
-        "ok": all(checks.values()), "allow_local": allow_local, "checks": checks,
+        "ok": status == "passed", "status": status, "mode": mode, "missing_evidence": missing,
+        "checks": checks,
         "month": spec["month"], "region": reg, "eval_days": len(spec["eval_dates"]),
         "baseline_days": [spec["baseline_dates"][0], spec["baseline_dates"][-1]],
         "provenance": spec["provenance"], "source_snapshot": snapshot,
@@ -406,9 +431,11 @@ def main(argv=None) -> int:
     for name in ("--spec", "--events", "--summary", "--runner"):
         r.add_argument(name, required=True)
     r.add_argument("--pilot-run", default=None, metavar="RUN_DIR",
-                   help="earlier one-day oracle run of a day in this month: its counted gaps must be reproduced")
+                   help="required: earlier one-day oracle run of a day in this month; its counted gaps must be "
+                        "reproduced (without it the result is incomplete)")
     r.add_argument("--application-status", default=None, metavar="FILE",
-                   help="saved output of `yarn application -status <id>` for this run")
+                   help="required: saved output of `yarn application -status <id>` for this run "
+                        "(without it the result is incomplete)")
     r.add_argument("--write-doc", action="store_true")
     args = ap.parse_args(argv)
 
@@ -441,11 +468,11 @@ def main(argv=None) -> int:
             # the exact spec bytes, so spec_sha256 and every per-day source hash can be checked
             (ROOT / rep["receipt"]["spec_file"]).write_bytes(pathlib.Path(args.spec).read_bytes())
         else:
-            print("not writing the doc: a check failed", file=sys.stderr)
-    print(json.dumps({k: rep[k] for k in ("ok", "checks", "application_id", "events_total", "in_study",
+            print(f"not writing the doc: status {rep['status']}", file=sys.stderr)
+    print(json.dumps({k: rep[k] for k in ("ok", "status", "missing_evidence", "checks", "application_id", "events_total", "in_study",
                                           "pilot_day_check", "event_accounting", "yarn_application_report")},
                      indent=2, sort_keys=True))
-    return 0 if rep["ok"] else 1
+    return {"passed": 0, "incomplete": 3}.get(rep["status"], 1)
 
 
 if __name__ == "__main__":

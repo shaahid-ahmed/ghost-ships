@@ -244,7 +244,10 @@ submits the job. The job reads in two passes over the same files. Pass 1 finds t
 receipts on evaluation days and margin receipts only on baseline days
 (`q1_pilot.load_receipts_window`, the oracle's rule). Every task hashes the bytes it parses, and the
 job requires those hashes to equal the spec before detection and again after output. `report`
-(laptop) passes only if all 17 checks hold. 13 are the pilot comparator's checks that apply without a
+(laptop) needs two pieces of evidence: a saved `yarn application -status` (`--application-status`)
+and the earlier one-day pilot run (`--pilot-run`). Without either, the result is `incomplete` (exit 3)
+and nothing is written, even if every check that did run passed. With both, it passes only if all
+17 checks hold. 13 are the pilot comparator's checks that apply without a
 month-long oracle: same spec, detector, config and snapshot; consumed bytes equal to the spec before
 and after; HDFS inputs; runner record consistent; known days cross-checked; event total and status
 table recomputed from the events; every event bound to this config and snapshot; all 29 days
@@ -268,7 +271,7 @@ of evaluation days.) 425,692,758 rows read from
 HDFS; every consumed hash equals the spec before and after the run; 17,010,876 receipts kept; 953 focal
 vessels; 15,808 events (3,503 final `supported`, 245 final `coverage_drop`, 11,149 final `unknown`,
 911 censored). Time: 1,272 s to read, hash, parse and select (Python parsing in 57 non-splittable
-tasks), 847 s to detect and write. All 14 report checks pass.
+tasks), 847 s to detect and write. All 17 report checks pass and the report status is `passed`.
 
 **Every event accounted for.** The 15,808 events fall into exactly one bucket each: **4,593
 counted** (final, event date in February, both endpoints in the core box, the pilot's rule); 3,491
@@ -298,11 +301,13 @@ The record's `receipt` lists each day's hash, bytes and read/kept row counts. Th
 master, executors, timings, per-day row counts and the YARN status come from the job, the runner and the
 master; this repository cannot re-execute the run, so they are runner-reported.
 
-**Not capacity evidence (GS-13).** GS-13 is not approved, and no month-scale quota, replication or
-headroom budget was approved before this run. Measured on 2026-12-11 05:51 UTC: the month's HDFS root
+**Not capacity evidence (GS-13): an unapproved historical experiment.** GS-13 is not approved, and
+no month-scale quota, replication or headroom budget was approved before this run. Measured on 2026-12-11 05:51 UTC: the month's HDFS root
 holds 11.0 G at replication 1; the user directory holds 13.9 G of a 500 G space quota (486.1 G left);
-the master's working copy is 11 G. This records what one run used; it is not an approved repeat, and
-says nothing about annual feasibility. Repeating it at this scale needs a PO decision.
+the master's working copy is 11 G. These readings were taken by the author on the master and are
+author-reported, not independently inspectable. They record what one run used; they are not an approved
+budget, and say nothing about annual feasibility. No month-scale run will be repeated until a dated
+quota/replication/headroom decision and an explicit PO authorization are recorded.
 
 Limits: one region and one month; not GS-13 capacity evidence. There is no single-node oracle over the whole month, so
 correctness rests on the pilot-day oracle parity, the synthetic multi-day parity tests and the

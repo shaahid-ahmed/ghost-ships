@@ -156,21 +156,56 @@ def tiny_month_run(tmp: Path):
     return spec_path, events, yarn, runner, region
 
 
+STATUS = ("Application Report : \n\tApplication-Id : application_1_2\n\tApplication-Type : SPARK\n"
+          "\tStart-Time : 1000\n\tFinish-Time : 5000\n\tState : FINISHED\n\tFinal-State : SUCCEEDED\n"
+          "\tAggregate Resource Allocation : 10 MB-seconds, 2 vcore-seconds\n")
+PILOT_DAYS = ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29", "2024-02-05"]
+
+
+def month_evidence(tmp: Path, spec: dict, sources=None):
+    """A saved YARN status and a one-day pilot run of 2024-02-05 for the tiny month run."""
+    end = q1.epoch("2024-02-05 00:00:00") + 86400
+    pilot = cg.detect([r for r in tiny_month_receipts() if r.t < end], CFG,
+                      window_start=q1.epoch("2024-01-08 00:00:00"), window_end=end,
+                      available_days=set(PILOT_DAYS), source_snapshot="p" * 64)
+    run = tmp / "pilot"
+    run.mkdir(exist_ok=True)
+    (run / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in pilot))
+    (run / "summary.json").write_text(json.dumps({
+        "scope": {"eval_date": "2024-02-05"},
+        "input": {"source_sha256": sources or {d: spec["source_sha256"][d] for d in PILOT_DAYS}},
+        "detector_version": cg.DETECTOR_VERSION, "config_hash": spec["config_hash"]}))
+    status = tmp / "status.txt"
+    status.write_text(STATUS)
+    return run, status
+
+
+MISSING = object()
+
+
 class TestReport(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.spec_path, self.events, self.yarn, self.runner, self.region = tiny_month_run(self.tmp)
+        self.pilot_run, self.status = month_evidence(self.tmp, json.loads(self.spec_path.read_text()))
 
-    def report(self, events=None, yarn=None, runner=None):
+    def report(self, events=None, yarn=None, runner=None, pilot_run=MISSING, application_status=MISSING,
+               mode="yarn_month"):
         (self.tmp / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in (events or self.events)))
         (self.tmp / "y.json").write_text(json.dumps(yarn or self.yarn))
         (self.tmp / "r.json").write_text(json.dumps(runner or self.runner))
-        return qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json")
+        return qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json",
+                         pilot_run=self.pilot_run if pilot_run is MISSING else pilot_run,
+                         application_status=self.status if application_status is MISSING else application_status,
+                         mode=mode)
 
     def test_consistent_month_run_passes_and_counts_the_gap(self):
         rep = self.report()
         self.assertTrue(rep["ok"], rep["checks"])
+        self.assertEqual((rep["status"], rep["mode"], rep["missing_evidence"]), ("passed", "yarn_month", []))
+        self.assertTrue(rep["checks"]["yarn_reports_succeeded"])
+        self.assertTrue(rep["checks"]["pilot_day_reproduced"])
         study = rep["in_study"]
         self.assertEqual(sum(study["final_by_coverage"].values()), 1)
         self.assertEqual(sum(study["per_day"]["2024-02-05"].values()), 1)
@@ -230,20 +265,51 @@ class TestReport(unittest.TestCase):
         self.assertEqual(sum(got["buckets"].values()), len(moved))
 
     def test_saved_yarn_status_must_name_this_application_and_success(self):
-        status = ("Application Report : \n\tApplication-Id : application_1_2\n\tApplication-Type : SPARK\n"
-                  "\tStart-Time : 1000\n\tFinish-Time : 5000\n\tState : FINISHED\n\tFinal-State : SUCCEEDED\n"
-                  "\tAggregate Resource Allocation : 10 MB-seconds, 2 vcore-seconds\n")
-        path = self.tmp / "status.txt"
-        self.report()  # writes the consistent run files
-        for text, want in ((status, True), (status.replace("SUCCEEDED", "FAILED"), False),
-                           (status.replace("application_1_2", "application_1_9"), False)):
+        path = self.tmp / "other-status.txt"
+        for text, want in ((STATUS, True), (STATUS.replace("SUCCEEDED", "FAILED"), False),
+                           (STATUS.replace("application_1_2", "application_1_9"), False)):
             with self.subTest(want=want, text=text[40:80]):
                 path.write_text(text)
-                rep = qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json",
-                                application_status=path)
+                rep = self.report(application_status=path)
                 self.assertIs(rep["checks"]["yarn_reports_succeeded"], want)
                 self.assertIs(rep["ok"], want)
+                self.assertEqual(rep["status"], "passed" if want else "failed")
         self.assertEqual(rep["yarn_application_report"]["wall_seconds"], 4.0)
+
+    def test_missing_acceptance_evidence_is_incomplete_never_ok(self):
+        cases = {"no application status": ({"application_status": None}, ["application_status"]),
+                 "no pilot run": ({"pilot_run": None}, ["pilot_run"]),
+                 "neither": ({"application_status": None, "pilot_run": None}, ["application_status", "pilot_run"])}
+        for name, (kwargs, missing) in cases.items():
+            with self.subTest(name):
+                rep = self.report(**kwargs)
+                self.assertEqual(rep["status"], "incomplete")
+                self.assertFalse(rep["ok"])
+                self.assertEqual(rep["missing_evidence"], missing)
+                self.assertTrue(all(rep["checks"].values()))  # every check that ran passed, still not ok
+
+    def test_cli_without_evidence_exits_incomplete_and_writes_nothing(self):
+        self.report()  # writes the run files
+        doc = self.tmp / "doc.json"
+        base = ["report", "--spec", str(self.spec_path), "--events", str(self.tmp / "e.jsonl"),
+                "--summary", str(self.tmp / "y.json"), "--runner", str(self.tmp / "r.json"), "--write-doc"]
+        with mock.patch.object(qm, "DOC", doc), mock.patch("sys.stdout", io.StringIO()), \
+                mock.patch("sys.stderr", io.StringIO()):
+            for extra in ([], ["--pilot-run", str(self.pilot_run)], ["--application-status", str(self.status)]):
+                with self.subTest(extra=extra[:1]):
+                    self.assertEqual(qm.main(base + extra), 3)
+                    self.assertFalse(doc.exists())
+
+    def test_local_synthetic_mode_is_labelled_and_never_ok(self):
+        local = copy.deepcopy(self.yarn)
+        local.update(master="local[2]", application_id="local-1")
+        rep = self.report(yarn=local, pilot_run=None, application_status=None, mode="local_synthetic")
+        self.assertEqual((rep["status"], rep["mode"], rep["missing_evidence"]),
+                         ("passed_local_synthetic", "local_synthetic", []))
+        self.assertFalse(rep["ok"])
+        self.assertFalse(self.report(yarn=local)["ok"])  # the same run in the default mode fails
+        with self.assertRaises(ValueError):
+            self.report(mode="yarn")
 
     def test_receipt_lists_each_day_and_what_is_runner_reported(self):
         rec = self.report()["receipt"]
@@ -258,8 +324,6 @@ class TestReport(unittest.TestCase):
             rows = qm.counted(self.events, self.region, day)
             self.assertEqual(len(rows), sum(s["final_by_coverage"].values()))
 
-
-PILOT_DAYS = ["2024-01-08", "2024-01-15", "2024-01-22", "2024-01-29", "2024-02-05"]
 
 
 def crossing_traffic():
@@ -331,25 +395,15 @@ class TestPilotDayCheck(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp)
         spec_path, events, yarn, runner, region = tiny_month_run(tmp)
         spec = json.loads(spec_path.read_text())
-        end = q1.epoch("2024-02-05 00:00:00") + 86400
-        pilot = cg.detect([r for r in tiny_month_receipts() if r.t < end], CFG,
-                          window_start=q1.epoch("2024-01-08 00:00:00"), window_end=end,
-                          available_days=set(PILOT_DAYS), source_snapshot="p" * 64)
-        for e in events:
-            e["source_snapshot"] = spec["source_snapshot"]
         (tmp / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
         (tmp / "y.json").write_text(json.dumps(yarn))
         (tmp / "r.json").write_text(json.dumps(runner))
-        run = tmp / "pilot"
-        run.mkdir()
-        (run / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in pilot))
         good = {d: spec["source_sha256"][d] for d in PILOT_DAYS}
         for sources, want in ((good, True), ({**good, "2024-02-05": "0" * 64}, False)):
             with self.subTest(same_bytes=want):
-                (run / "summary.json").write_text(json.dumps({
-                    "scope": {"eval_date": "2024-02-05"}, "input": {"source_sha256": sources},
-                    "detector_version": cg.DETECTOR_VERSION, "config_hash": spec["config_hash"]}))
-                rep = qm.report(spec_path, tmp / "e.jsonl", tmp / "y.json", tmp / "r.json", pilot_run=run)
+                run, status = month_evidence(tmp, spec, sources)
+                rep = qm.report(spec_path, tmp / "e.jsonl", tmp / "y.json", tmp / "r.json", pilot_run=run,
+                                application_status=status)
                 self.assertIs(rep["checks"]["pilot_day_reproduced"], want)
                 self.assertIs(rep["ok"], want)
                 self.assertEqual(rep["pilot_day_check"]["reproduced_identically"], 1)
