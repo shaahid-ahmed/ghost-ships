@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""GS-09: run the file-source replay driver on a REAL bounded Jan-2 heard_at slice.
+
+Bounded by design: the pure per-MMSI replay materializes rows in memory, so this
+replays one real event-time window (the first hour of the published, reviewed
+2024-01-02 silver ``heard_at`` generation), not the whole 7.29M-row day. It
+exercises the Lane-S pieces on real rows — schema validation, single-snapshot
+source binding, window-length invariance, and durable checkpoint/restore — and
+asserts the honesty boundary (no ``final``/``censored``/canonical id; GS-06 owns
+classification). It is NOT a Q1 baseline, a full-day run, or a live feed.
+
+Usage:
+  python scripts/gs09_real_day_replay.py --slice <heard_at.parquet> \
+      --expected-snapshot <64-hex> --out docs/gs09_real_day_replay_run.json
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import statistics
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ghost_ships.replay import driver as drv
+
+BASE_CLOCK = datetime(2026, 12, 12, 0, 0, tzinfo=timezone.utc)
+ALLOWED_STATUS = {"provisional", "unknown", "retracted"}
+
+
+def config_hash(min_gap_seconds: int, allowed_lateness_seconds: int) -> str:
+    """Deterministic 16-hex config id from the actual replay parameters."""
+    blob = json.dumps({"min_gap_seconds": min_gap_seconds,
+                       "allowed_lateness_seconds": allowed_lateness_seconds},
+                      sort_keys=True).encode()
+    return hashlib.sha256(blob).hexdigest()[:16]
+
+
+def status_counts(alerts) -> dict:
+    out: dict[str, int] = {}
+    for a in alerts:
+        out[a.status] = out.get(a.status, 0) + 1
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--slice", required=True)
+    ap.add_argument("--expected-snapshot", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--min-gap-seconds", type=int, default=600,
+                    help="replay silence threshold (replay cadence, NOT the GS-06 coverage threshold)")
+    ap.add_argument("--allowed-lateness-seconds", type=int, default=300)
+    args = ap.parse_args()
+    min_gap_seconds = args.min_gap_seconds
+    allowed_lateness_seconds = args.allowed_lateness_seconds
+    chash = config_hash(min_gap_seconds, allowed_lateness_seconds)
+
+    t0 = time.monotonic()
+    verified, receipts = drv.read_heard_at_day(
+        args.slice, config_hash=chash, expected_snapshot=args.expected_snapshot)
+    read_s = time.monotonic() - t0
+
+    distinct_mmsi = len({r.mmsi for r in receipts})
+    snapshots = {r.source_snapshot for r in receipts}
+    assert snapshots == {args.expected_snapshot}, "slice is not a single expected snapshot"
+
+    # Real AIS contains same-event-time receipts for a vessel (GS-05 flags these as
+    # same_time_conflict / duplicate_multiplicity). The single-MMSI replay state
+    # fails closed on them rather than fabricate an order, so partition MMSIs into
+    # clean vs conflicting and replay only the clean set. Conflicting MMSIs are
+    # COUNTED and reported (evidence is set aside wholesale, never silently dropped
+    # row-by-row); resolving them needs a conflict policy and is deferred.
+    by_mmsi: dict[str, list] = {}
+    for r in receipts:
+        by_mmsi.setdefault(r.mmsi, []).append(r)
+    conflict_mmsi, conflict_rows = [], 0
+    clean_receipts = []
+    for mmsi, rs in by_mmsi.items():
+        times = [r.event_time_utc for r in rs]
+        if len(set(times)) != len(times):
+            conflict_mmsi.append(mmsi)
+            conflict_rows += len(rs)
+        else:
+            clean_receipts.extend(rs)
+    clean_receipts = tuple(sorted(clean_receipts, key=lambda r: (r.mmsi, r.event_time_utc, r.source_row_key)))
+    clean_mmsi = distinct_mmsi - len(conflict_mmsi)
+
+    # 1) window-length invariance on real rows: a fine (60s) and a single-window
+    #    (10^9 s) replay must yield identical ordered alerts and final states.
+    t1 = time.monotonic()
+    fine = drv.replay_day(verified, clean_receipts, min_gap_seconds=min_gap_seconds,
+                          allowed_lateness_seconds=allowed_lateness_seconds,
+                          base_clock=BASE_CLOCK, window_seconds=60)
+    coarse = drv.replay_day(verified, clean_receipts, min_gap_seconds=min_gap_seconds,
+                            allowed_lateness_seconds=allowed_lateness_seconds,
+                            base_clock=BASE_CLOCK, window_seconds=10 ** 9)
+    replay_s = time.monotonic() - t1
+    window_invariant = (fine.alerts == coarse.alerts
+                        and fine.checkpoint.states == coarse.checkpoint.states)
+
+    # 2) honesty boundary: nothing final/censored, no canonical id, all pending_gs06
+    bad = [a for a in fine.alerts if a.status not in ALLOWED_STATUS
+           or a.canonical_event_id is not None or a.event_id is not None
+           or not a.pending_gs06 or a.coverage_status != drv.PENDING_GS06]
+    assert not bad, f"{len(bad)} alerts violate the GS-06 deferral boundary"
+    assert all(a.source_snapshot == args.expected_snapshot for a in fine.alerts)
+
+    # 3) durable checkpoint/restore across a mid-run save: split into two halves,
+    #    persist after the first half, reload, finish — union must equal the
+    #    whole-run alerts and nothing may be re-emitted (driver asserts).
+    windows, min_e, flush_at = drv.plan_windows(clean_receipts, BASE_CLOCK, 60)
+    cp0 = drv.initial_checkpoint(verified, min_gap_seconds=min_gap_seconds,
+                                 allowed_lateness_seconds=allowed_lateness_seconds,
+                                 base_clock=BASE_CLOCK, window_seconds=60,
+                                 min_event=min_e, flush_at=flush_at)
+    half = max(1, len(windows) // 2)
+    part1, cp1 = drv.advance(verified, windows, cp0, count=half)
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as fh:
+        ckpt_path = fh.name
+    drv.save_checkpoint(ckpt_path, cp1)
+    restored = drv.load_checkpoint(ckpt_path)
+    checkpoint_roundtrip = (restored == cp1)
+    part2, cp2 = drv.advance(verified, windows, restored, flush=True)
+    resumed = tuple(sorted(part1 + part2, key=drv._alert_key))
+    resume_matches_whole = (resumed == fine.alerts and cp2.states == fine.checkpoint.states)
+
+    acq = sorted(a.acquisition_seconds for a in fine.alerts
+                 if a.status == "provisional" and a.acquisition_seconds is not None)
+    evidence = {
+        "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed "
+                "2024-01-02 silver heard_at (first event-time hour). Not a full day, "
+                "Q1 baseline, or live feed; no final/censored/canonical id emitted.",
+        "source": {
+            "generation": "silver-2024-01-02",
+            "source_snapshot": args.expected_snapshot,
+            "slice": "event_time_utc in [2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)",
+        },
+        "replay_params": {
+            "min_gap_seconds": min_gap_seconds,
+            "allowed_lateness_seconds": allowed_lateness_seconds,
+            "note": "replay silence cadence, NOT the GS-06 coverage/gap threshold (GS-06 owns that)",
+        },
+        "rows_in_slice": len(receipts),
+        "distinct_mmsi_in_slice": distinct_mmsi,
+        "same_time_conflict_mmsi_deferred": len(conflict_mmsi),
+        "same_time_conflict_rows_deferred": conflict_rows,
+        "clean_mmsi_replayed": clean_mmsi,
+        "rows_replayed": len(clean_receipts),
+        "windows_at_60s": len(windows),
+        "status_counts": status_counts(fine.alerts),
+        "alerts_total": len(fine.alerts),
+        "acquisition_seconds": {
+            "n": len(acq),
+            "min": acq[0] if acq else None,
+            "median": statistics.median(acq) if acq else None,
+            "max": acq[-1] if acq else None,
+        },
+        "checks": {
+            "schema_validated_frozen_15col": True,
+            "single_source_snapshot_bound": True,
+            "window_length_invariant_60s_vs_single": window_invariant,
+            "no_final_or_censored_or_canonical_id": not bad,
+            "checkpoint_save_restore_identical": checkpoint_roundtrip,
+            "resume_equals_whole_run_no_reemit": resume_matches_whole,
+        },
+        "timing_seconds": {"read": round(read_s, 2), "replay_two_windowings": round(replay_s, 2)},
+    }
+    evidence["status"] = "passed" if all(evidence["checks"].values()) else "failed"
+    Path(args.out).write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
+    print("GS09_REAL_REPLAY_EVIDENCE=" + json.dumps(evidence, sort_keys=True))
+    Path(ckpt_path).unlink(missing_ok=True)
+    return 0 if evidence["status"] == "passed" else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

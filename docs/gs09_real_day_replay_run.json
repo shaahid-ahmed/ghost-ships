@@ -1,0 +1,44 @@
+{
+  "acquisition_seconds": {
+    "max": 3595.0,
+    "median": 1281.0,
+    "min": 601.0,
+    "n": 792
+  },
+  "alerts_total": 2439,
+  "checks": {
+    "checkpoint_save_restore_identical": true,
+    "no_final_or_censored_or_canonical_id": true,
+    "resume_equals_whole_run_no_reemit": true,
+    "schema_validated_frozen_15col": true,
+    "single_source_snapshot_bound": true,
+    "window_length_invariant_60s_vs_single": true
+  },
+  "clean_mmsi_replayed": 11419,
+  "distinct_mmsi_in_slice": 11420,
+  "replay_params": {
+    "allowed_lateness_seconds": 300,
+    "min_gap_seconds": 600,
+    "note": "replay silence cadence, NOT the GS-06 coverage/gap threshold (GS-06 owns that)"
+  },
+  "rows_in_slice": 299993,
+  "rows_replayed": 299940,
+  "same_time_conflict_mmsi_deferred": 1,
+  "same_time_conflict_rows_deferred": 53,
+  "source": {
+    "generation": "silver-2024-01-02",
+    "slice": "event_time_utc in [2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)",
+    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+  },
+  "status": "passed",
+  "status_counts": {
+    "provisional": 792,
+    "unknown": 1647
+  },
+  "timing_seconds": {
+    "read": 4.04,
+    "replay_two_windowings": 22.54
+  },
+  "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed 2024-01-02 silver heard_at (first event-time hour). Not a full day, Q1 baseline, or live feed; no final/censored/canonical id emitted.",
+  "windows_at_60s": 60
+}

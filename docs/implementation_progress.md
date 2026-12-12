@@ -454,6 +454,43 @@ of source event time, not a measured sink acknowledgement; trailing unconfirmed
 closed gaps stay pending under the lateness watermark rather than being emitted.
 No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+
+The driver had only ever run on PyArrow-written fixtures. Running it on the real
+published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
+`source_snapshot 99d28685…`) surfaced and fixed two things fixtures hid:
+
+1. **Timestamp contract mismatch (fixed).** GS-05 writes `event_time_utc` via
+   Spark under a UTC session; by default it lands as `timestamp[ns]`, tz-**naive**
+   (INT96). The driver's `_validate_schema` required `timestamp[us, tz=UTC]`, so
+   it rejected real GS-05 output outright. The validator now accepts any
+   timestamp precision with tz `UTC` or `None` (`read_heard_at_day` stamps UTC);
+   a non-timestamp type is still rejected. Two regression tests pin this
+   (`test_reads_real_gs05_style_naive_nanosecond_timestamps`,
+   `test_non_timestamp_event_time_is_still_rejected`), now wired into the hosted
+   `spark-parity` gate via `make test-spark`.
+2. **Real same-time conflicts (fail-closed, deferred).** Real AIS contains
+   same-event-time receipts for a vessel (GS-05 flags `same_time_conflict` /
+   `duplicate_multiplicity`). The single-MMSI replay state refuses to fabricate
+   an order and raises. The runner partitions MMSIs into clean vs conflicting,
+   replays the clean set, and **counts** the conflicting ones (set aside whole,
+   never dropped row-by-row). Resolving them needs a conflict policy and is
+   deferred.
+
+Evidence: `scripts/gs09_real_day_replay.py`, `docs/gs09_real_day_replay_run.json`,
+status `passed`. On the first event-time hour of the real day — **299,993 rows /
+11,420 MMSIs** — 1 MMSI (53 rows) was deferred for a same-time conflict and
+**11,419 MMSIs / 299,940 rows** replayed. With a replay silence cadence of 600 s
+(a replay parameter, **not** the GS-06 coverage threshold), it emitted **2,439
+transitions: 792 `provisional`, 1,647 `unknown`, zero `final`/`censored`**
+(acquisition 601–3595 s, median 1281 s). All invariants held on real rows: exact
+frozen-schema validation, single `source_snapshot` binding, window-length
+invariance (60 s vs single window: identical ordered alerts and final states),
+and a mid-run checkpoint save→restore that reproduced identical state and
+finished without re-emitting a past alert. Still bounded: one hour of one day,
+no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
+live feed; GS-09 stays `planned`/partial on the manifest.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
