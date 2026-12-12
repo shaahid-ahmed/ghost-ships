@@ -1,0 +1,281 @@
+{
+  "digest_stable_through_rename": true,
+  "generation": "silver-2024-01-02",
+  "generation_present": true,
+  "heard_at_rows": 7292731,
+  "heard_at_rows_ok": true,
+  "heard_at_schema": [
+    [
+      "date",
+      "string"
+    ],
+    [
+      "source_date",
+      "string"
+    ],
+    [
+      "source_file",
+      "string"
+    ],
+    [
+      "source_sha256",
+      "string"
+    ],
+    [
+      "source_row_key",
+      "string"
+    ],
+    [
+      "source_snapshot",
+      "string"
+    ],
+    [
+      "schema_version",
+      "string"
+    ],
+    [
+      "mmsi",
+      "string"
+    ],
+    [
+      "event_time_utc",
+      "timestamp"
+    ],
+    [
+      "longitude",
+      "double"
+    ],
+    [
+      "latitude",
+      "double"
+    ],
+    [
+      "has_valid_position",
+      "boolean"
+    ],
+    [
+      "qc_flags",
+      "array<string>"
+    ],
+    [
+      "same_time_conflict",
+      "boolean"
+    ],
+    [
+      "duplicate_multiplicity",
+      "bigint"
+    ]
+  ],
+  "heard_at_schema_ok": true,
+  "positions_rows": 7292731,
+  "positions_rows_ok": true,
+  "positions_schema": [
+    [
+      "date",
+      "string"
+    ],
+    [
+      "source_date",
+      "string"
+    ],
+    [
+      "source_file",
+      "string"
+    ],
+    [
+      "source_sha256",
+      "string"
+    ],
+    [
+      "source_row_key",
+      "string"
+    ],
+    [
+      "source_snapshot",
+      "string"
+    ],
+    [
+      "schema_version",
+      "string"
+    ],
+    [
+      "mmsi",
+      "string"
+    ],
+    [
+      "event_time_utc",
+      "timestamp"
+    ],
+    [
+      "longitude",
+      "double"
+    ],
+    [
+      "latitude",
+      "double"
+    ],
+    [
+      "sog_knots",
+      "double"
+    ],
+    [
+      "qc_flags",
+      "array<string>"
+    ],
+    [
+      "same_time_conflict",
+      "boolean"
+    ],
+    [
+      "duplicate_multiplicity",
+      "bigint"
+    ]
+  ],
+  "positions_schema_ok": true,
+  "postselection_verified": true,
+  "preselection": {
+    "heard_at_rows": 7292731,
+    "heard_at_schema": [
+      [
+        "date",
+        "string"
+      ],
+      [
+        "source_date",
+        "string"
+      ],
+      [
+        "source_file",
+        "string"
+      ],
+      [
+        "source_sha256",
+        "string"
+      ],
+      [
+        "source_row_key",
+        "string"
+      ],
+      [
+        "source_snapshot",
+        "string"
+      ],
+      [
+        "schema_version",
+        "string"
+      ],
+      [
+        "mmsi",
+        "string"
+      ],
+      [
+        "event_time_utc",
+        "timestamp"
+      ],
+      [
+        "longitude",
+        "double"
+      ],
+      [
+        "latitude",
+        "double"
+      ],
+      [
+        "has_valid_position",
+        "boolean"
+      ],
+      [
+        "qc_flags",
+        "array<string>"
+      ],
+      [
+        "same_time_conflict",
+        "boolean"
+      ],
+      [
+        "duplicate_multiplicity",
+        "bigint"
+      ]
+    ],
+    "heard_at_schema_ok": true,
+    "positions_rows": 7292731,
+    "positions_schema": [
+      [
+        "date",
+        "string"
+      ],
+      [
+        "source_date",
+        "string"
+      ],
+      [
+        "source_file",
+        "string"
+      ],
+      [
+        "source_sha256",
+        "string"
+      ],
+      [
+        "source_row_key",
+        "string"
+      ],
+      [
+        "source_snapshot",
+        "string"
+      ],
+      [
+        "schema_version",
+        "string"
+      ],
+      [
+        "mmsi",
+        "string"
+      ],
+      [
+        "event_time_utc",
+        "timestamp"
+      ],
+      [
+        "longitude",
+        "double"
+      ],
+      [
+        "latitude",
+        "double"
+      ],
+      [
+        "sog_knots",
+        "double"
+      ],
+      [
+        "qc_flags",
+        "array<string>"
+      ],
+      [
+        "same_time_conflict",
+        "boolean"
+      ],
+      [
+        "duplicate_multiplicity",
+        "bigint"
+      ]
+    ],
+    "positions_schema_ok": true
+  },
+  "preselection_verified": true,
+  "published_item": {
+    "generation": "silver-2024-01-02",
+    "manifest_sha256": "a4e4a8a82aae4605495121e931544258b534c66a8b7e07e5f1f7c6d703612e2b",
+    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+  },
+  "root": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/silver-lake-reviewed-2024-01-02",
+  "scope": "real one-day silver generation; end-to-end publish+select+read-back under caller home; not AIS analysis, benchmark, full-year run or capacity approval",
+  "selected_matches": true,
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "staged_copy_ok": true,
+  "staged_file_count": 36,
+  "staged_manifest_sha256": "a4e4a8a82aae4605495121e931544258b534c66a8b7e07e5f1f7c6d703612e2b",
+  "staging_consumed": true,
+  "status": "passed"
+}

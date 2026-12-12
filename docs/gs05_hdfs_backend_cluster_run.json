@@ -1,0 +1,49 @@
+{
+  "what": "Bounded on-cluster verification of the real HDFS backend (ghost_ships.lake.hdfs_backend.HdfsBackend) driving the ghost_ships.lake.hdfs_publication selected-generation protocol against a live Hadoop namenode.",
+  "candidate_framing": "This is an infrastructure/semantics check on synthetic KB-scale fixtures, not an AIS analysis; it makes no claim about any vessel or behaviour.",
+  "cluster": {
+    "master_host": "nyu-dataproc-m",
+    "zone": "us-central1-f",
+    "project": "hpc-dataproc-19b8",
+    "user": "sn4272_nyu_edu",
+    "hadoop_version": "3.3.6",
+    "fs_defaultFS": "hdfs://nyu-dataproc-m",
+    "spark_submit": "spark-submit --master \"local[1]\" --deploy-mode client gs05_hdfs_backend_cluster_check.py --src <src> --authority hdfs://nyu-dataproc-m --base hdfs:///user/sn4272_nyu_edu/ghost-ships/hdfs-backend-test"
+  },
+  "evidence": {
+    "root": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/hdfs-backend-test/run-d6061a12be8b4f3191d2df1c4551fa5e/lake",
+    "gen1_selected": true,
+    "pointer_overwrite_swapped": true,
+    "low_level_overwrite_rename": true,
+    "no_pending_residue": true,
+    "root_children_after_swap": ["generations", "selected.json", "staging"],
+    "cross_dir_generation_moved": true,
+    "crash_raised": true,
+    "crash_kept_old_selection": true,
+    "crash_left_generation_but_not_selected": true,
+    "rerun_recovers_to_new_generation": true,
+    "lock_held_then_blocks_second": true,
+    "lock_released_on_exit": true,
+    "lstat_dir_kind": "dir",
+    "lstat_file_kind": "file",
+    "hdfs_symlink_supported": false,
+    "hdfs_symlink_error": "UnsupportedOperationException: Symlinks not supported",
+    "cleanup_removed": true,
+    "status": "passed",
+    "scope": "tiny KB-scale throwaway files under caller home; not AIS data or a benchmark"
+  },
+  "proven_on_real_hdfs": [
+    "Atomic selected-pointer swap: an overwrite rename within the pointer's own directory replaced the old pointer bytes with new bytes all-at-once; the source pending file disappeared and no .selected.pending residue remained.",
+    "Verified selection + idempotent rerun: gen-1 selected and read back through the protocol's independent verifier.",
+    "Cross-directory generation publish was all-or-nothing on HDFS: staging/gen-2 was consumed and generations/gen-2 appeared whole (single namenode metadata op).",
+    "Crash/recovery: an exception raised before the pointer move left the prior selection (gen-2) intact and non-corrupt with the half-published generation present-but-unselected; a rerun recovered to gen-3.",
+    "Link-aware lstat wiring: getFileLinkStatus classified a real directory and file correctly (link-aware, non-following).",
+    "Exclusive-create lock: a held lock blocked a second acquire (FileExistsError from the namenode's atomic create) and was released on context exit."
+  ],
+  "not_proven_unproven_obligations": [
+    "End-to-end symlink REJECTION on real HDFS: this cluster has symlinks disabled server-side (createSymlink -> UnsupportedOperationException 'Symlinks not supported'), so a real HDFS symlink could not be created to exercise rejection. The namespace is therefore inherently link-free; symlink rejection is proven only by the local emulation test using real OS symlinks (tests/test_lake_hdfs_backend.py).",
+    "True simultaneous multi-host lock contention: only single-process sequential acquire/block/release was executed. The mutex relies on the single namenode arbitrating atomic exclusive-create (cross-host by construction), but a real multi-host race was NOT run.",
+    "Lock liveness: a crashed lock holder leaves a stale .publish.lock that is NOT auto-reclaimed (no lease/TTL).",
+    "Worker-read byte stability: a pre-submit read-back hash proves bytes at read-back time, not the bytes a later Spark worker consumes (no immutability lease)."
+  ]
+}
