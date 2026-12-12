@@ -25,7 +25,6 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
-import io
 import json
 import zlib
 from collections import Counter
@@ -118,32 +117,45 @@ def partition_records(records, workdir, *, n_buckets: int, source_date: str,
     return summary
 
 
+_HASH_CHUNK_BYTES = 1 << 20  # 1 MiB: bounded hashing memory, independent of bucket size
+
+
 def _read_bucket(path: Path, *, source_date: str, source_sha256: str, limit: int,
                  expected_hash: str) -> list:
-    """Re-read one bucket, first checking its exact bytes against pass 1's recorded hash.
+    """Re-read one bucket, first checking its exact bytes against pass 1's recorded hash,
+    then parsing under a record budget that stops before an oversized bucket is held in
+    memory.
 
     A tamper that preserves the bucket's row count (so the later length check would miss
-    it) still changes this hash, because it is computed over the bucket's whole text, not
-    derived from the parsed rows.
+    it) still changes this hash, because it is computed over the bucket's whole content,
+    not derived from the parsed rows. Both passes are bounded independent of the bucket's
+    total size: hashing reads fixed binary chunks, never the whole decompressed bucket as
+    one string, and parsing reads the decompressed text line by line, raising as soon as
+    ``limit`` is exceeded before any further line is pulled from the file -- a bucket many
+    times larger than ``limit`` is never fully decoded or held in memory.
     """
-    with gzip.open(path, "rt", newline="", encoding="utf-8") as fh:
-        text = fh.read()
     digest = _bucket_digest(source_date, source_sha256)
-    digest.update(text.encode("utf-8"))
+    with gzip.open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(_HASH_CHUNK_BYTES)
+            if not chunk:
+                break
+            digest.update(chunk)
     if digest.hexdigest() != expected_hash:
         raise ValueError(f"bucket {path.name} contents differ from pass 1 (hash mismatch)")
     out = []
-    for line in csv.reader(io.StringIO(text)):
-        if len(out) >= limit:
-            raise ValueError(f"bucket {path.name} exceeds max_bucket_records; "
-                             "use more buckets (no partial result)")
-        if len(line) != len(HEADER) + 1:
-            raise ValueError(f"bucket {path.name} row has the wrong width")
-        rec = adapt_row(line[1:], source_date=source_date, source_sha256=source_sha256,
-                        ordinal=int(line[0]))
-        if rec["disposition"] != "bronze":
-            raise ValueError(f"bucket {path.name} holds a non-bronze row")
-        out.append(rec)
+    with gzip.open(path, "rt", newline="", encoding="utf-8") as fh:
+        for line in csv.reader(fh):
+            if len(out) >= limit:
+                raise ValueError(f"bucket {path.name} exceeds max_bucket_records; "
+                                 "use more buckets (no partial result)")
+            if len(line) != len(HEADER) + 1:
+                raise ValueError(f"bucket {path.name} row has the wrong width")
+            rec = adapt_row(line[1:], source_date=source_date, source_sha256=source_sha256,
+                            ordinal=int(line[0]))
+            if rec["disposition"] != "bronze":
+                raise ValueError(f"bucket {path.name} holds a non-bronze row")
+            out.append(rec)
     return out
 
 
