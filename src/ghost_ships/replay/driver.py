@@ -263,6 +263,18 @@ def _flush(states: dict, cp: Checkpoint) -> list[ReplayAlert]:
     return out
 
 
+def _require_source_scope(verified: VerifiedSource, checkpoint: Checkpoint, windows) -> None:
+    scope = verified.scope
+    if verified.source_snapshot != scope.source_snapshot:
+        raise ValueError("verified source snapshot differs from identity scope")
+    if (scope.source_snapshot, scope.config_hash, scope.detector, scope.detector_version) != (
+            checkpoint.source_snapshot, checkpoint.config_hash, checkpoint.detector,
+            checkpoint.detector_version):
+        raise ValueError("checkpoint source/configuration scope differs from verified source")
+    if any(r.source_snapshot != verified.source_snapshot for window in windows for r in window):
+        raise ValueError("receipt source snapshot differs from verified source")
+
+
 def advance(verified: VerifiedSource, windows, checkpoint: Checkpoint, *,
             count: int | None = None, flush: bool = False) -> tuple[tuple[ReplayAlert, ...], Checkpoint]:
     """Process windows ``[next_window : next_window+count)`` from a checkpoint.
@@ -271,8 +283,7 @@ def advance(verified: VerifiedSource, windows, checkpoint: Checkpoint, *,
     ``flush`` is set and every window has been consumed. Already-emitted alerts
     (by fingerprint) are never re-emitted; a repeat is a hard error.
     """
-    if verified.source_snapshot != checkpoint.source_snapshot:
-        raise ValueError("checkpoint snapshot differs from the verified source")
+    _require_source_scope(verified, checkpoint, windows)
     states = dict(checkpoint.states)
     start = checkpoint.next_window
     stop = len(windows) if count is None else min(len(windows), start + count)

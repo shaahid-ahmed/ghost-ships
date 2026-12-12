@@ -181,6 +181,12 @@ class ReplayEngineTests(unittest.TestCase):
         self.assertTrue(base_ids)
         self.assertEqual(base_ids & other_ids, set())
 
+    def test_replay_rejects_receipts_attributed_to_another_snapshot(self):
+        with self.assertRaisesRegex(ValueError, "snapshot"):
+            drv.replay_day(_verified("f" * 64), _receipts(SCENARIO),
+                           min_gap_seconds=3600, allowed_lateness_seconds=900,
+                           base_clock=CLOCK, window_seconds=3600)
+
     def test_same_time_conflicting_receipts_fail_closed(self):
         rows = _receipts([(MMSI_A, 0, 0), (MMSI_A, 0, 1)])  # same instant, distinct keys
         with self.assertRaisesRegex(ValueError, "same-time conflict"):
@@ -215,6 +221,17 @@ class CheckpointTests(unittest.TestCase):
         fp1 = {drv._fingerprint(a) for a in part1}
         fp2 = {drv._fingerprint(a) for a in part2}
         self.assertEqual(fp1 & fp2, set(), "resume must not re-emit a past alert")
+
+    def test_resume_rejects_configuration_scope_change(self):
+        _, windows, cp0 = self._plan_and_cp()
+        _, cp1 = drv.advance(_verified(), windows, cp0, count=1)
+        with tempfile.TemporaryDirectory(dir=".") as d:
+            path = Path(d) / "ckpt.json"
+            drv.save_checkpoint(path, cp1)
+            restored = drv.load_checkpoint(path)
+        changed = drv.VerifiedSource(SNAP, IdentityScope(SNAP, "d" * 16, "gaps", "gs06-oracle-0.2"))
+        with self.assertRaisesRegex(ValueError, "config|scope"):
+            drv.advance(changed, windows, restored, flush=True)
 
     def test_checkpoint_json_roundtrip_is_byte_stable(self):
         _, windows, cp0 = self._plan_and_cp()

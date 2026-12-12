@@ -347,8 +347,11 @@ without entering GS-06's lane:
   `replay.state` per MMSI in strict source-event-time order.
 - **Source-window verification.** The id scope is bound to the single verified
   `source_snapshot`; mixed snapshots in one day are rejected and a declared
-  expected snapshot is enforced. Because every `alert_id` is an `episode_id`
-  under that scope, a changed source cannot silently reuse an id.
+  expected snapshot is enforced. `replay_day` additionally rejects any
+  receipt whose snapshot differs from the verified source, and a restored
+  checkpoint refuses a different snapshot, config hash, detector or version.
+  Because every `alert_id` is an `episode_id` under that scope, a changed
+  source cannot silently reuse an id.
 - **Window invariance.** Receipts are grouped into contiguous event-time windows
   only for batching/checkpoint cadence; each receipt is its own replay tick and
   the trailing flush tick is global, so ordered alerts and final per-MMSI state
@@ -356,7 +359,7 @@ without entering GS-06's lane:
 - **Durable checkpoint/restore.** `save_checkpoint`/`load_checkpoint` persist
   per-MMSI state, the window cursor and already-emitted alert fingerprints with
   an atomic write + fsync. Restore reproduces identical state and resuming never
-  re-emits or mutates a past alert. 13 targeted tests (gated on the optional
+  re-emits or mutates a past alert. 15 targeted tests (gated on the optional
   PyArrow profile only for the file-read cases).
 
 **Still fixture/contract-only or deferred.** No GS-06 coverage peer/baseline
