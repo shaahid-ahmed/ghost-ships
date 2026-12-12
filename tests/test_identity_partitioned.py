@@ -114,6 +114,65 @@ class TestPartitionedParity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "bucket"):
             partitioned(fixture(), Path(tmp), 1, max_bucket_records=3)
 
+    def test_oversized_bucket_parse_stops_before_reading_the_whole_file(self):
+        # Review of c92b9fd: _read_bucket used to gzip-decompress and .read() the whole
+        # bucket into one string before checking max_bucket_records, so an oversized bucket
+        # was fully materialized in memory regardless of the limit. Instrument every
+        # character pulled from the parse pass's text handle (both .read() and iteration,
+        # so a regression back to a single whole-file .read() is caught either way) and
+        # confirm it stops far short of the bucket's full content (1,798 chars / 29 bronze
+        # rows here) -- within a couple of rows' worth of the limit, not the whole bucket.
+        import gzip
+        from unittest import mock
+        from ghost_ships.detectors import identity_partitioned as mod
+        from ghost_ships.detectors.identity_partitioned import (
+            check_partitioned, partition_records)
+
+        chars_read = [0]
+
+        class _CountingText:
+            def __init__(self, fh):
+                self._fh = fh
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                line = next(self._fh)
+                chars_read[0] += len(line)
+                return line
+
+            def read(self, *a, **kw):
+                data = self._fh.read(*a, **kw)
+                chars_read[0] += len(data)
+                return data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return self._fh.__exit__(*exc)
+
+        real_open = gzip.open
+
+        def counting_open(path, mode="rb", **kw):
+            fh = real_open(path, mode, **kw)
+            return _CountingText(fh) if mode == "rt" else fh
+
+        with tempfile.TemporaryDirectory() as tmp:
+            partition_records(iter(fixture()), Path(tmp), n_buckets=1, source_date=DAY,
+                              source_sha256=SHA)
+            with mock.patch.object(mod, "gzip") as mock_gzip:
+                mock_gzip.open.side_effect = counting_open
+                with self.assertRaisesRegex(ValueError, "max_bucket_records"):
+                    check_partitioned(Path(tmp), n_buckets=1, params=PARAMS, source_date=DAY,
+                                      source_sha256=SHA, source_file=FILE,
+                                      source_snapshot=SNAPSHOT, max_bucket_records=2,
+                                      churn_enabled=False, churn_max_identities=5)
+        # 3 rows (the limit of 2 plus the one that overflows it) run about 180 chars; a
+        # whole-file .read() would pull all 1,798. A generous but discriminating bound:
+        self.assertLess(chars_read[0], 500)
+
     def test_foreign_provenance_is_rejected(self):
         from ghost_ships.detectors.identity_partitioned import partition_records
         other = adapt_row(row("368000001", "00:00:00", NY), source_date=DAY,

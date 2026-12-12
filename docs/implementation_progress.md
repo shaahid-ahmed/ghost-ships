@@ -241,7 +241,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 39 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 40 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -263,7 +263,7 @@ Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-e
 failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
 for `20240102`); the project targets 3.11, where CI runs.
 
-Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 8 parity tests;
+Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 10 parity tests;
 on the real 200,000-row prefix its result is identical to the in-memory path. The full
 2024-01-01 run itself has not been made yet.
 

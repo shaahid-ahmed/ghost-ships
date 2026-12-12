@@ -93,7 +93,7 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (39 tests; the first 27 were written and observed failing
+`tests/test_identity_evidence.py` (40 tests; the first 27 were written and observed failing
 before the module existed, each round of PR #39 review tests before its fix) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
