@@ -28,6 +28,7 @@ import sys
 
 
 EXPECTED_ROWS = 7_292_731
+SOURCE_DATE = "2024-01-02"
 POSITIONS_SCHEMA = (
     ("date", "string"), ("source_date", "string"), ("source_file", "string"),
     ("source_sha256", "string"), ("source_row_key", "string"), ("source_snapshot", "string"),
@@ -36,6 +37,82 @@ POSITIONS_SCHEMA = (
     ("qc_flags", "array<string>"), ("same_time_conflict", "boolean"),
     ("duplicate_multiplicity", "bigint"),
 )
+
+
+HEARD_AT_SCHEMA = tuple(("has_valid_position", "boolean") if name == "sog_knots"
+                        else (name, typ) for name, typ in POSITIONS_SCHEMA)
+
+
+def verify_generation_tables(spark, uri, *, source_snapshot, source_sha256,
+                             source_date, expected_rows):
+    """Fail before selection unless both persisted silver branches match the bound source."""
+    from pyspark.sql import functions as F
+
+    result = {}
+    for branch, expected_schema in (("positions", POSITIONS_SCHEMA),
+                                    ("heard_at", HEARD_AT_SCHEMA)):
+        frame = spark.read.parquet(uri + "/" + branch)
+        schema = tuple((f.name, f.dataType.simpleString()) for f in frame.schema)
+        if schema != expected_schema:
+            raise ValueError(f"{branch} schema differs from frozen silver contract")
+        wrong = (F.col("source_snapshot").isNull() | (F.col("source_snapshot") != source_snapshot)
+                 | F.col("source_sha256").isNull() | (F.col("source_sha256") != source_sha256)
+                 | F.col("source_date").isNull() | (F.col("source_date") != source_date)
+                 | F.col("date").isNull() | (F.col("date") != source_date)
+                 | F.col("source_file").isNull()
+                 | (F.col("source_file") != f"ais-{source_date}.csv.zst"))
+        totals = frame.agg(F.count(F.lit(1)).alias("rows"),
+                           F.count(F.when(wrong, 1)).alias("wrong_source")).first()
+        if totals["wrong_source"]:
+            raise ValueError(f"{branch} source snapshot/date/digest differs from declared input")
+        if totals["rows"] != expected_rows:
+            raise ValueError(f"{branch} row count differs from declared complete day")
+        result[branch + "_rows"] = totals["rows"]
+        result[branch + "_schema"] = [list(c) for c in schema]
+        result[branch + "_schema_ok"] = True
+    return result
+
+
+def make_generation_verifier(spark, backend, digest, *, source_snapshot,
+                             source_sha256, source_date, expected_rows,
+                             table_root=str, on_verified=None):
+    """Validate ready tables and source labels before returning a content digest."""
+    def verify(uri, supplied_snapshot):
+        if supplied_snapshot != source_snapshot:
+            raise ValueError("remote source binding differs from declared snapshot")
+        for branch in ("positions", "heard_at"):
+            if not backend.exists(uri + "/" + branch + "/_SUCCESS"):
+                raise ValueError(f"{branch} has no ready marker")
+        checks = verify_generation_tables(
+            spark, table_root(uri), source_snapshot=source_snapshot,
+            source_sha256=source_sha256, source_date=source_date,
+            expected_rows=expected_rows)
+        value, files = digest(uri)
+        if not files:
+            raise ValueError("verified generation has no files")
+        if on_verified is not None:
+            on_verified(checks)
+        return value
+    return verify
+
+
+def manifest_digest(fs, path, uri):
+    """Digest sorted HDFS files, rejecting any missing content checksum."""
+    base = uri.rstrip("/") + "/"
+    entries = []
+    it = fs.listFiles(path(uri), True)
+    while it.hasNext():
+        st = it.next()
+        full = st.getPath().toString()
+        if not full.startswith(base):
+            raise ValueError("manifest file lies outside generation")
+        cks = fs.getFileChecksum(st.getPath())
+        if cks is None:
+            raise ValueError("HDFS file checksum missing")
+        entries.append([full[len(base):], int(st.getLen()), cks.toString()])
+    entries.sort()
+    blob = json.dumps(entries, separators=(",", ":")).encode()
+    return hashlib.sha256(blob).hexdigest(), len(entries)
 
 
 def create_new_root(backend, ops, root):
@@ -54,6 +131,7 @@ def main():
     p.add_argument("--root", required=True, help="publication root under caller home")
     p.add_argument("--generation", required=True)
     p.add_argument("--source-snapshot", required=True)
+    p.add_argument("--source-sha256", required=True, help="source archive SHA-256 from #49 receipt")
     args = p.parse_args()
     sys.path.insert(0, args.src)
 
@@ -69,26 +147,8 @@ def main():
           "generation": args.generation, "source_snapshot": args.source_snapshot}
     expected_snapshot = args.source_snapshot
 
-    def manifest_digest(uri):
-        """Deterministic content-bound digest: sorted (relpath, len, HDFS checksum)."""
-        base = uri if uri.endswith("/") else uri + "/"
-        entries = []
-        it = fs.listFiles(Path(uri), True)
-        while it.hasNext():
-            st = it.next()
-            full = st.getPath().toString()
-            rel = full[full.index(base) + len(base):] if base in full else full
-            cks = fs.getFileChecksum(st.getPath())
-            entries.append([rel, int(st.getLen()), (cks.toString() if cks is not None else "none")])
-        entries.sort()
-        blob = json.dumps(entries, separators=(",", ":")).encode()
-        return hashlib.sha256(blob).hexdigest(), len(entries)
-
-    def verify(uri, source_snapshot):
-        if source_snapshot != expected_snapshot:
-            raise ValueError("remote source binding differs from declared snapshot")
-        digest, _ = manifest_digest(uri)  # re-read every time; never trust a cached path
-        return digest
+    def digest(uri):
+        return manifest_digest(fs, Path, uri)
 
     try:
         from ghost_ships.lake.hdfs_publication import publish_hdfs_snapshot, read_hdfs_selected
@@ -122,11 +182,17 @@ def main():
         copied = FileUtil.copy(fs, Path(src_run), fs, Path(staged), False, True, conf)
         ev["staged_copy_ok"] = bool(copied) and backend.exists(staged + "/positions") and backend.exists(staged + "/heard_at")
 
-        staged_digest, staged_files = manifest_digest(staged)
+        staged_digest, staged_files = digest(staged)
         ev["staged_manifest_sha256"] = staged_digest
         ev["staged_file_count"] = staged_files
+        verify = make_generation_verifier(
+            spark, backend, digest, source_snapshot=expected_snapshot,
+            source_sha256=args.source_sha256, source_date=SOURCE_DATE,
+            expected_rows=EXPECTED_ROWS,
+            on_verified=lambda checks: ev.setdefault("preselection", checks))
 
-        # publish + atomically select through the REAL protocol + backend
+        # publish + atomically select only after BOTH branches have passed
+        # row counts, complete schemas, ready markers and source-label checks.
         item = publish_hdfs_snapshot(backend, staged, root, args.generation,
                                      source_snapshot=expected_snapshot, verify_generation=verify)
         ev["published_item"] = item
@@ -137,20 +203,20 @@ def main():
         # digest stable across the cross-dir rename (bytes unchanged)
         ev["digest_stable_through_rename"] = item["manifest_sha256"] == staged_digest
 
-        # read the SELECTED generation back with Spark; exact counts + frozen schema
-        pos = spark.read.parquet(gen_dir + "/positions")
-        heard = spark.read.parquet(gen_dir + "/heard_at")
-        pos_schema = tuple((f.name, f.dataType.simpleString()) for f in pos.schema)
-        ev["positions_rows"] = pos.count()
-        ev["heard_at_rows"] = heard.count()
-        ev["positions_rows_ok"] = ev["positions_rows"] == EXPECTED_ROWS
-        ev["heard_at_rows_ok"] = ev["heard_at_rows"] == EXPECTED_ROWS
-        ev["positions_schema_ok"] = pos_schema == POSITIONS_SCHEMA
-        ev["positions_schema"] = [list(c) for c in pos_schema]
+        # Recheck the SELECTED generation independently after the pointer swap.
+        post = verify_generation_tables(
+            spark, gen_dir, source_snapshot=expected_snapshot,
+            source_sha256=args.source_sha256, source_date=SOURCE_DATE,
+            expected_rows=EXPECTED_ROWS)
+        ev.update(post)
+        ev["postselection_verified"] = True
+        ev["preselection_verified"] = (ev.get("preselection") == post)
+        ev["positions_rows_ok"] = post["positions_rows"] == EXPECTED_ROWS
+        ev["heard_at_rows_ok"] = post["heard_at_rows"] == EXPECTED_ROWS
 
         checks = ("staged_copy_ok", "selected_matches", "staging_consumed", "generation_present",
-                  "digest_stable_through_rename", "positions_rows_ok", "heard_at_rows_ok",
-                  "positions_schema_ok")
+                  "digest_stable_through_rename", "preselection_verified", "postselection_verified",
+                  "positions_rows_ok", "heard_at_rows_ok", "positions_schema_ok", "heard_at_schema_ok")
         ev["status"] = "passed" if all(ev.get(k) is True for k in checks) else "incomplete"
     finally:
         print("GS05_PUBLISH_SILVER_EVIDENCE=" + json.dumps(ev, sort_keys=True), flush=True)

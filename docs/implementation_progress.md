@@ -282,25 +282,34 @@ measurement, or GS-13 capacity approval. HDFS rename atomicity is real within a
 namespace (demonstrated here); it does **not** hold for object-store filesystems
 that emulate rename by copy. GS-05 remains `in_progress`.
 
-**End-to-end published one-day lake (real silver generation).** Beyond the KB
-fixtures, the *real* one-day silver generation from the merged #49 YARN run
-(`silver-runs/20261212T011353Z/{heard_at,positions}`, 7,292,731 rows each) was
-staged as an immutable copy and **published + atomically selected** through the
-real protocol+backend against the live namenode, then the SELECTED generation
-was read back with Spark (`scripts/gs05_publish_silver_day.py`, evidence in
-`docs/gs05_publish_silver_day_run.json`, status `passed`). Independently
-confirmed on HDFS: `silver-lake/selected.json` → generation `silver-2024-01-02`
-(manifest `a4e4a8a8…`, source snapshot `99d28685…`); both branches read back at
-exactly **7,292,731** rows with the frozen 15-column schema; the content-bound
-manifest digest was **stable across the cross-directory rename**; staging was
-consumed; the original silver-run was left intact. This turns the proven
-components into an actual selected-snapshot HDFS lake for one bounded day — it
-is **not** a full-year lake, GS-13 capacity approval, or an AIS analysis, and
-the manifest digest binds `(relpath, length, HDFS checksum)`, not an
-immutability lease over the bytes a later worker streams. The runner now
-refuses an already-existing publication root without deleting any contents;
-it never caches a verifier result across read-backs. Its earlier first-run
-version cleared the selected root before publishing; do not rerun that version.
+**One-day HDFS selection, with pre-selection validation.** The first run
+(`docs/gs05_publish_silver_day_run.json`) selected the real Jan-2 silver
+generation and read back 7,292,731 rows per branch, but checked only the
+`positions` schema and did so *after* moving the selected pointer. Its status
+`passed` describes those original gates only. That JSON contains verbatim
+runner fields plus explicitly labelled post-run annotations under `provenance`;
+it must not be used as proof of a pre-selection validation.
+
+A fresh, no-clobber run (`scripts/gs05_publish_silver_day.py`, raw **runner
+printed** JSON `docs/gs05_publish_silver_day_preverified_run.json`) selected a
+separate root `silver-lake-reviewed-2024-01-02` from the same source. **Before**
+any pointer move, the real verifier required `_SUCCESS` in both branches,
+7,292,731 rows in each, both exact frozen 15-column schemas, and every row's
+`source_snapshot=99d28685…`, `source_sha256=43bf674d…`, `source_date` and `date`
+2024-01-02 and matching source filename. The verifier is coded to reject
+null/mismatched labels (negative-tested locally), and it required a non-null
+HDFS checksum for every file in the live run, then repeated verification
+after the rename and pointer selection. `preselection_verified=true`,
+`postselection_verified=true`, `heard_at_schema_ok=true`, and `status=passed`;
+the original YARN output remained intact. An independent `hdfs dfs -cat` of the
+new selected pointer and `hdfs dfs -count` of the new generation confirmed the
+expected generation/snapshot and 36 files / 1,175,409,239 B. The command used
+`--master local[1] --deploy-mode client` on `nyu-dataproc-m` under the PO's own
+HDFS home; those command/host details are explanatory metadata here, **not
+runner fields in the JSON**. This remains one bounded day, not a full-year lake
+or GS-13 approval. The row-label checks prove consistency with the declared
+#49 receipt, not independent raw-archive authentication or a lease on bytes
+later workers consume. The runner refuses an existing root without deletion.
 
 ## GS-06 — in progress (T1)
 

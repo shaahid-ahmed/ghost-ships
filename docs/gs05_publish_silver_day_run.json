@@ -5,6 +5,11 @@
   "master_host": "nyu-dataproc-m",
   "spark_submit": "--master local[1] --deploy-mode client"
  },
+ "provenance": {
+  "runner_printed": "All keys except cluster, limits, what and provenance were extracted verbatim from GS05_PUBLISH_SILVER_EVIDENCE in the first run's Spark driver log.",
+  "annotated_after_run": ["cluster", "limits", "what", "provenance"],
+  "validation_limit": "The original runner checked positions schema and both row counts after selection; it did not validate heard_at schema or source labels before selection. This record is historical and not the strengthened preselection run."
+ },
  "digest_stable_through_rename": true,
  "generation": "silver-2024-01-02",
  "generation_present": true,
