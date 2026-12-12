@@ -16,9 +16,11 @@ from pathlib import Path
 import shutil
 import tempfile
 
+from ghost_ships.ingest.download import file_name
 from ghost_ships.ingest.validation import HEADER, INTEGER, NUMERIC, classify
 from ghost_ships.lake.bronze import adapt_row, stable_row_key
-from ghost_ships.lake.stage import stage_day, _fsync_dir
+from ghost_ships.lake.stage import stage_day, _consumed_rows, _existing_stage, _fsync_dir
+from ghost_ships.lake.source import verify_input_set
 
 
 def _schema(pa):
@@ -255,3 +257,113 @@ def write_typed_day(raw_dir: Path, day: str, source_stage_root: Path, output_roo
     ready.unlink()
     staging.rmdir()  # only an empty, successful temporary directory; failures are retained
     return {**result, "path": str(dest)}
+
+
+def verify_typed_day(raw_dir: Path, day: str, source_stage_root: Path, output_root: Path,
+                     *, batch_rows: int) -> dict:
+    """Stream-compare every typed bronze/quarantine value with the verified source stage.
+
+    Read-only local audit; a passing result does not publish silver or certify HDFS.
+    Neither the full source day nor the full Parquet branches are held in memory.
+    """
+    if type(batch_rows) is not int or not 1 <= batch_rows <= 100_000:
+        raise ValueError("batch_rows outside bounded local parity range (1..100000)")
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+    except ImportError as exc:
+        raise RuntimeError("optional hash-locked PyArrow profile required: requirements-parquet.lock") from exc
+    if Path(source_stage_root).is_symlink() or not Path(source_stage_root).is_dir():
+        raise ValueError("read-only parity requires an existing source stage directory")
+    raw_root, source_root, out = (Path(p).resolve() for p in (raw_dir, source_stage_root, output_root))
+    if (out == raw_root or raw_root in out.parents or
+            out == source_root or source_root in out.parents):
+        raise ValueError("typed output cannot enter immutable raw or source-stage tree")
+    verified = verify_input_set(raw_root, [day])
+    source_hash = verified["source_hashes"][day]
+    snapshot = verified["source_snapshot"]
+    expected_stage = {"status": "validated_stage_not_lake", "source_date": day,
+                      "source_file": file_name(day), "source_sha256": source_hash,
+                      "source_snapshot": snapshot, "verified_source_days": verified["source_hashes"],
+                      "row_count": verified["row_counts"][day]}
+    source = _existing_stage(source_root / snapshot / f"date={day}", expected_stage)
+    expected = {"status": "typed_bronze_pilot_not_silver", "source_date": day,
+                "source_file": source["source_file"], "source_sha256": source["source_sha256"],
+                "source_snapshot": source["source_snapshot"], "source_stage_rows_sha256": source["rows_sha256"],
+                "row_count": source["row_count"]}
+    dest = out / source["source_snapshot"] / f"date={day}"
+    recorded = _checked_output(dest, expected, _schema(pa), pq)
+    def rows(branch):
+        parquet = pq.ParquetFile(dest / f"{branch}.parquet")
+        for batch in parquet.iter_batches(batch_size=batch_rows):
+            yield from batch.to_pylist()
+    streams = {branch: iter(rows(branch)) for branch in ("bronze", "quarantine")}
+    counts = Counter()
+    reasons = Counter()
+    receipts = valid_positions = 0
+    stage_digest = hashlib.sha256()
+    with (Path(source["path"]) / "rows.jsonl").open("rb") as stream:
+        for ordinal, line in enumerate(stream, 1):
+            stage_digest.update(line)
+            try:
+                staged = json.loads(line)
+            except (ValueError, UnicodeError) as exc:
+                raise ValueError("source staging JSONL is malformed") from exc
+            wanted = _typed_row(staged, source, ordinal)
+            branch = wanted["disposition"]
+            found = next(streams[branch], None)
+            if found is None or found != wanted:
+                raise ValueError("typed row value differs from source staging; no row disclosed")
+            counts[branch] += 1
+            receipts += wanted["event_time_utc"] is not None
+            valid_positions += wanted["has_valid_position"]
+            if branch == "quarantine":
+                reasons[wanted["reason"]] += 1
+    if (sum(counts.values()) != source["row_count"] or
+            stage_digest.hexdigest() != source["rows_sha256"] or
+            any(next(rows, None) is not None for rows in streams.values()) or
+            any(counts[branch] != recorded["counts"][branch] or
+                counts[branch] != source["counts"][branch] for branch in streams)):
+        raise ValueError("typed row counts or source stage digest differ")
+    if (recorded["receipt_count"] != receipts or
+            recorded["valid_position_count"] != valid_positions or
+            recorded["quarantine_by_reason"] != dict(reasons)):
+        raise ValueError("typed parity aggregate differs from decoded rows")
+    for name, digest in recorded["files"].items():
+        with (dest / name).open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise ValueError("typed file changed during row-value parity audit")
+    # Stage self-hashes are not a source attestation: compare every adapted row
+    # against a fresh decoding of the raw archive, hashing the consumed bytes.
+    source_count = 0
+    source_mismatch = False
+    stage_replayed_digest = hashlib.sha256()
+    with (Path(source["path"]) / "rows.jsonl").open("rb") as staged_stream:
+        for original in _consumed_rows(raw_root / source["source_file"], day,
+                                       source["source_sha256"]):
+            source_count += 1
+            line = staged_stream.readline()
+            stage_replayed_digest.update(line)
+            if not line:
+                source_mismatch = True
+                continue
+            canonical = (json.dumps(original, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+            if line != canonical:
+                source_mismatch = True
+        for extra in iter(lambda: staged_stream.read(1 << 20), b""):
+            stage_replayed_digest.update(extra)
+            source_mismatch = True
+    if (stage_replayed_digest.hexdigest() != stage_digest.hexdigest() or
+            stage_replayed_digest.hexdigest() != source["rows_sha256"]):
+        raise ValueError("source stage changed between typed and raw parity passes")
+    if source_mismatch or source_count != source["row_count"]:
+        raise ValueError("source archive and staged row values differ")
+    if _existing_stage(source_root / snapshot / f"date={day}", expected_stage) != source:
+        raise ValueError("source stage changed before parity completion")
+    refreshed = verify_input_set(raw_root, [day])
+    if (refreshed["source_snapshot"] != source["source_snapshot"] or
+            refreshed["source_hashes"] != source["verified_source_days"] or
+            refreshed["row_counts"][day] != source["row_count"]):
+        raise ValueError("source archive or ingest manifest changed during parity audit")
+    return {**recorded, "status": "full_row_value_parity_local_not_silver",
+            "row_count": sum(counts.values())}

@@ -150,8 +150,8 @@ The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
 Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
-global grouping, snapshot pointer/recovery, carries and event ID rules. A
-feature-branch local PyArrow writer now converts the verified JSONL stage to
+global grouping, snapshot pointer/recovery, carries and event ID rules. The
+merged optional PyArrow writer now converts the verified JSONL stage to
 private typed bronze/quarantine Parquet with original strings, nullable parsed
 numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
 output byte budgets and no-clobber readiness. Synthetic tests include a real
@@ -164,8 +164,20 @@ read-back. The **current audited writer** then completed a separate full-day
 run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
 valid positions, ready marker, private permissions, and both output file hashes
 verified again by read-back against its aggregate manifest. Neither timing is
-a pure conversion benchmark or a cluster result. No full-day decoded Parquet
-row-value parity was done. This one winter day is not annual capacity evidence.
+a pure conversion benchmark or a cluster result. Before the new verifier,
+these footer/hash checks alone did not establish decoded row-value parity.
+This one winter day is not annual capacity evidence.
+A new read-only `verify_typed_day` on the GS-05 parity branch streams both
+Parquet branches against each physical stage row, re-decodes the archive with a
+consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
+Synthetic tests reject resealed typed values, forged stages/aggregates, a
+changed archive and a stage rewrite between passes. A complete 2024-01-02 run at `f934a76` compared all **7,292,731**
+physical rows and decoded typed fields, recomputed 7,292,731 bronze/0 quarantine,
+7,292,731 receipts and valid positions, and matched the stage/output digests in
+**1,470.96 s** including source, stage, Parquet and archive read-backs. The
+identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-02.json).
+Zero real quarantine rows means that branch's value parity remains synthetic-
+fixture-only. This local result is not silver, HDFS or annual capacity evidence.
 
 ## GS-06 — in progress (T1)
 
@@ -276,6 +288,18 @@ GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G
 at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
 Full-year execution is **not approved**; no annual download was started.
+
+## Report drafts (T3 sections; GS-15 not started)
+
+`docs/report/q3_identities.md` drafts the Q3 method (4.3) and results (5.3);
+`docs/report/q5_gfw_and_validation.md` drafts T3's parts of 5.5 (GFW access and
+comparability) and 7 (GFW eligible subset, Q3 confounds, source limits). Only recorded
+figures are used: the GS-08 2024-01-01 prefix probe from PR #39 and the GS-04 acceptance and
+2026-11-28 runs from `docs/gfw_probe.md` and the pinned acceptance summary (merged with
+GS-04 close #38, figures rechecked after the merge); Q3 figures are labelled conditional on
+PR #39. Full-day, dev-month and
+year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
+Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
 
 ## GS-07 — in progress (T2), synthetic fixtures only
 
