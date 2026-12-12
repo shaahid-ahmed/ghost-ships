@@ -241,7 +241,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 42 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 44 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -255,7 +255,10 @@ shape checks, not archive/row authenticity, until GS-05 binds rows to a verified
 Third review: the docs no longer claim a split pattern always leaves a speed edge. An edge
 across an episode gap is reported only if its clock-bounded speed exceeds the review
 threshold (a slow cross-gap pair is only counted), and there is no cross-window edge without
-carried state; both silent cases are now regression tests. Bounded real-data probe on the first 200,000 rows of
+carried state; both silent cases are now regression tests. Fourth review: the returned
+`CHECK_LIMITATIONS` text itself still claimed a cross-gap edge, when reported, is always
+`exceeds_review_threshold`; a 601 s gap can instead have nominal speed just over the review
+threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,

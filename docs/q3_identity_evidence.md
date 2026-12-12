@@ -109,9 +109,11 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (42 tests; the first 27 were written and observed failing
-before the module existed, each round of PR #39 review tests before its fix; the last two pin
-existing silent behaviour for split patterns and passed when first run, as expected) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (44 tests; the first 27 were written and observed failing
+before the module existed, each round of PR #39 review tests before its fix; three pin
+silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all,
+one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of
+staying silent -- and passed when first run, as expected) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the

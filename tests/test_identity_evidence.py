@@ -337,6 +337,24 @@ class TestPersistence(unittest.TestCase):
         self.assertIn("review threshold", text)
         self.assertIn("slow cross-gap pair leaves no reported edge", text)
         self.assertIn("no cross-window edge exists", text)
+        self.assertIn("exceeds_review_threshold", text)
+        self.assertIn("clock_sensitive", text)
+
+    def test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent(self):
+        # Re-review of 1b174b7: a 601 s gap whose nominal speed sits just above the review
+        # threshold but whose clock-bounded lower bound (601 + 2*clock_tolerance_s) sits just
+        # below it is reported as clock_sensitive, not silent and not exceeds_review_threshold.
+        # The returned limitations must say an edge can land in either status, not just one.
+        lat2 = NY[1] + 0.1392675081  # ~15,484.78 m due north of NY: nominal ~50.08 kn @601 s,
+        out = check(positions(spec("00:00:00", NY),                        # lower bound ~49.92
+                              spec("00:10:01", (NY[0], lat2))))
+        [edge] = out["speed_edges"]
+        self.assertEqual(edge["status"], "clock_sensitive")
+        self.assertGreater(edge["implied_knots_nominal"], 50.0)
+        self.assertLessEqual(edge["implied_knots_lower_bound"], 50.0)
+        text = " ".join(out["limitations"])
+        self.assertIn("clock_sensitive", text)
+        self.assertIn("exceeds_review_threshold", text)
 
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
