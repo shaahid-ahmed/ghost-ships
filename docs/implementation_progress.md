@@ -323,6 +323,19 @@ recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json
 Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
 controls on other days/regions/window lengths.
 
+## GS-09 — draft in-memory replay fixture (not landed on `main`)
+
+`replay.state` models one event-time-ordered MMSI with separate replay UTC
+and historical source time. It emits provisional alerts after the strict
+threshold, retracts on short returns, and records unresolved closed candidates
+as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
+same-time receipt raises rather than silently discarding evidence. Fixture
+checks cover future-only provisional invariance, duplicate handling and
+missing source-window rejection. No real file replay, source-window proof,
+coverage peer/baseline classification, compatible canonical ID, durable state,
+sink acknowledgement or end-to-end detector parity exists. GS-09 remains
+`planned` on the merged task manifest; this branch is a partial review slice.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
