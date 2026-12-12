@@ -33,16 +33,24 @@ UTC_PROVENANCE = {
 CATEGORIES = ("valid", "missing", "malformed", "sentinel", "invalid", "format_unavailable")
 
 
-# Candidate AIS patterns, NOT an asserted NOAA 2024 null mapping; frozen policy is flags-only.
-# Authoritative sentinel/code-table verification is carried to GS-05. Never repair raw
-# values. Zero dimensions stay numeric; 2025+ code-table filters are not applied.
+# Legacy AIS in-band "unavailable" sentinels. MEASURED ABSENT in the real 2024
+# csv2/csv2024 export (0 of 33,923,300 rows across four seasonally-spread days;
+# docs/gs05_source_convention_scan.json). That export uses the NOAA Marine Cadastre
+# 2025-present schema, where "unavailable" is a BLANK (null), not an in-band value
+# (docs/data_dictionary.md, "2024-export sentinel/code authority — resolved").
+# These are kept as a defensive flag only: raw values are never repaired, and the
+# NOAA FAQ scopes heading 511 to pre-2015 data. Zero dimensions stay numeric;
+# 2025-present code-table (vessel_type/status/cargo) domains are not applied as
+# rejection filters.
 SENTINELS = {"longitude": 181.0, "latitude": 91.0, "sog": 102.3,
              "cog": 360.0, "heading": 511.0}
 SENTINEL_POLICY = {
     "values": SENTINELS,
-    "interpretation": "candidate AIS patterns; NOAA 2024 source mapping unconfirmed; flags only",
-    "blank": "only the exact empty CSV value is missing; whitespace is not repaired",
-    "code_domains": "2018–2024 mapping unconfirmed; no 2025+ code-table filters applied",
+    "interpretation": "legacy AIS in-band sentinels; measured absent in the 2024 csv2 export "
+                      "(blank=unavailable per the 2025-present dictionary); defensive flag only",
+    "blank": "the exact empty CSV value is 'missing' (the export's null convention); whitespace is not repaired",
+    "code_domains": "2025-present vessel_type/status/cargo lookup domains recorded for interpretation, not applied as filters",
+    "authority": "docs/data_dictionary.md (resolved); evidence docs/gs05_source_convention_scan.json",
 }
 NUMERIC = {"longitude", "latitude", "sog", "cog", "heading", "vessel_type",
            "status", "length", "width", "draft", "cargo"}
