@@ -1,6 +1,6 @@
 """Pure GS-05 identity/carry rules; all identifiers are synthetic."""
 from datetime import date, datetime
-import pytest
+import unittest
 
 from ghost_ships.lake.event_identity import (
     DayCarry, IdentityScope, Observation, PublishedFinal, advance_day, episode_id,
@@ -90,11 +90,11 @@ def test_late_merge_maps_both_published_finals_without_rewriting_either():
 
 
 def test_rejects_malformed_scope_receipts_and_noncontiguous_carry():
-    with pytest.raises(ValueError, match="source_snapshot"):
+    with unittest.TestCase().assertRaisesRegex(ValueError, "source_snapshot"):
         IdentityScope("snapshot", "b" * 64, "gaps", "v1")
-    with pytest.raises(ValueError, match="timezone"):
+    with unittest.TestCase().assertRaisesRegex(ValueError, "timezone"):
         Observation(datetime(2024, 12, 31), "row")
-    with pytest.raises(ValueError, match="contiguous"):
+    with unittest.TestCase().assertRaisesRegex(ValueError, "contiguous"):
         advance_day(DayCarry.empty(date(2024, 12, 31)), date(2025, 1, 1), [])
 
 
@@ -102,7 +102,7 @@ def test_accepts_existing_detector_short_config_hash_but_rejects_duplicate_parti
     short = IdentityScope("a" * 64, "b" * 16, "gaps", "v1")
     point = Observation(utc("2024-12-31T23:59:00Z"), "row")
     assert episode_id(short, ("000000001",), (point,), kind="event")
-    with pytest.raises(ValueError, match="unique"):
+    with unittest.TestCase().assertRaisesRegex(ValueError, "unique"):
         episode_id(SCOPE, ("000000001", "000000001"), (point,), kind="event")
 
 
@@ -114,3 +114,11 @@ def test_late_same_time_conflict_aliases_published_final():
                                utc("2024-12-31T23:59:00Z"), utc("2025-01-01T00:00:00Z"),
                                published=(old,))
     assert resolved.event_aliases == ((old.event_id, resolved.canonical_event_id),)
+
+
+def load_tests(loader, tests, pattern):
+    """Keep pure-function cases in the repository's required unittest gate."""
+    for name, case in sorted(globals().items()):
+        if name.startswith("test_") and callable(case):
+            tests.addTest(unittest.FunctionTestCase(case, description=name))
+    return tests

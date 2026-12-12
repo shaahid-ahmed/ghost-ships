@@ -21,7 +21,7 @@ test:
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -v
 
 test-spark:
-	PYSPARK_PYTHON=$(PYTHON) PYTHONPATH=src $(PYTHON) -m unittest tests.test_coverage_gaps_spark tests.test_coverage_grid_spark tests.test_q1_spark_input -v
+	PYSPARK_PYTHON=$(PYTHON) PYTHONPATH=src $(PYTHON) -m unittest tests.test_coverage_gaps_spark tests.test_coverage_grid_spark tests.test_q1_spark_input tests.test_lake_silver_spark -v
 
 sync-check:
 	$(PYTHON) scripts/sync_issues.py

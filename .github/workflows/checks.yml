@@ -79,5 +79,5 @@ jobs:
             sudo apt-get install -y zstd
           fi
           zstd --version
-      - name: GS-05 typed bronze/quarantine pilot fixtures (no data or secrets)
-        run: PYTHONPATH=src python3 -m unittest tests.test_lake_parquet_day -v
+      - name: GS-05 typed bronze/quarantine and HDFS handoff planning fixtures (no data or secrets)
+        run: PYTHONPATH=src python3 -m unittest tests.test_lake_parquet_day tests.test_lake_distributed_day -v
