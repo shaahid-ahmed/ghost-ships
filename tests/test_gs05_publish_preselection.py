@@ -83,7 +83,7 @@ class VerifiedSilverTests(unittest.TestCase):
                                             source_sha256=SOURCE_SHA, source_date=DAY, expected_rows=1)
 
     def test_valid_tables_are_verified_before_selection(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d))
             result = self.verify(Path(d))
             self.assertEqual(result["positions_rows"], 1)
@@ -91,26 +91,26 @@ class VerifiedSilverTests(unittest.TestCase):
             self.assertTrue(result["heard_at_schema_ok"])
 
     def test_wrong_heard_schema_fails_before_selection(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d), wrong_heard_schema=True)
             with self.assertRaisesRegex(ValueError, "heard_at.*schema"):
                 self.verify(Path(d))
 
     def test_declared_snapshot_must_match_both_tables(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d), bad_snapshot=True)
             with self.assertRaisesRegex(ValueError, "snapshot"):
                 self.verify(Path(d))
 
     def test_declared_source_digest_must_match_both_tables(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d))
             with self.assertRaisesRegex(ValueError, "digest"):
                 pub.verify_generation_tables(self.spark, d, source_snapshot=SNAP,
                     source_sha256="c" * 64, source_date=DAY, expected_rows=1)
 
     def test_declared_source_day_must_match_both_tables(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d))
             with self.assertRaisesRegex(ValueError, "date"):
                 pub.verify_generation_tables(self.spark, d, source_snapshot=SNAP,
@@ -120,7 +120,7 @@ class VerifiedSilverTests(unittest.TestCase):
         from ghost_ships.lake.hdfs_publication import publish_hdfs_snapshot
         from tests.test_lake_hdfs_publication import LocalAtomicNamespace
         root = "hdfs://namenode:8020/user/test/lake"
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             fs = LocalAtomicNamespace(Path(d))
             fs.path(root + "/staging").mkdir(parents=True)
             staged = root + "/staging/day-one"
@@ -137,7 +137,7 @@ class VerifiedSilverTests(unittest.TestCase):
             self.assertTrue(fs.exists(staged))
 
     def test_wrong_count_fails_before_selection(self):
-        with tempfile.TemporaryDirectory(dir=str(Path.home() / ".hermes/cache/scratch")) as d:
+        with tempfile.TemporaryDirectory() as d:
             self.make_generation(Path(d))
             with self.assertRaisesRegex(ValueError, "count"):
                 pub.verify_generation_tables(self.spark, d, source_snapshot=SNAP,
