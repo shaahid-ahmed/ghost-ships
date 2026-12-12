@@ -421,12 +421,33 @@ Each of 28 deliberate mutations made the suite fail. Twelve target the review fi
 
 The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
 
+One-day silver reader and day run (branch `t2/gs-07-silver-day`; code and tests only, **not yet
+run on the cluster**). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
+2024-01-02, 7,292,731 rows, YARN app `_16250`). This adds:
+- `close_pairs_silver.select_fixes` (Spark): requires the frozen 15-column positions schema
+  and a UTC session; fails closed on rows from another day, sub-second times or mixed
+  snapshots; keeps rows inside the study box widened by the contact radius whose speed could
+  still form a contact (missing/NaN SOG kept, as in the reference screen); formats
+  `event_time_utc` on the JVM in UTC (collecting a `TimestampType` into Python goes through
+  the host timezone); fails the whole day over `encounter_silver_max_rows`; then passes every
+  collected row through `fix_from_position`.
+- `close_pairs_day`: `run_day` over contiguous windows with carry (open segments at the end
+  of the day are reported `open`; window length does not change the result), `parity_window`
+  against an all-pairs oracle (fails closed over `encounter_parity_max_fixes` rather than
+  sampling), `busiest_window`, an identifier-free `summarize` and private `segment_record`s.
+- `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
+  region on YARN; an identifier-free receipt plus a private events file (never committed),
+  no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
+- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 15 Spark
+  (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
+  locally on PySpark 3.5.3 with JDK 11. Each of 26 deliberate mutations of the reader, day
+  run and driver made them fail, with an unmutated control passing.
+
 Still open:
-- No real AIS data has been run. The persisted GS-05 `silver/positions` and its
-  global Spark conflict/duplicate grouping do not exist yet; only a bounded
-  in-memory projection is tested.
-- No Spark implementation and no cluster run.
-- No bucket profile of real dense traffic.
+- No real AIS data has been run yet: the cluster run of the reader on the 2024-01-02 positions
+  day, its receipt, real bucket profiles and real-data brute-force parity are pending.
+- One region (NY Bight) and one day only; the close-pair search runs on the Spark driver in
+  pure Python, not distributed.
 - No stable event IDs (GS-05 contract).
 - `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
   which raises the contact count but not the supported span.

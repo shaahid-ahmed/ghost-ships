@@ -1,0 +1,217 @@
+"""GS-07 one-day close-pair run over contiguous windows: pure Python, no Spark.
+
+Synthetic fixes only. The Spark reader that feeds these functions is tested separately in
+tests/test_close_pairs_silver.py (hosted spark-parity job).
+"""
+import json
+import math
+from pathlib import Path
+import random
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ghost_ships.common.geo import EARTH_M, haversine_m  # noqa: E402
+from ghost_ships.detectors import close_pairs as cp  # noqa: E402
+from ghost_ships.detectors import close_pairs_day as cpd  # noqa: E402
+from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
+from ghost_ships.detectors.close_pairs import Fix  # noqa: E402
+
+P = cp.ClosePairParams.from_config(q1.load_thresholds(ROOT / "configs/config.yaml"))
+DAY0 = 1704153600  # 2024-01-02T00:00:00Z
+DAY1 = DAY0 + 86400
+REGION = q1.Region("ny_bight", **q1.REGIONS["ny_bight"], margin_km=0)
+DEG_PER_M = math.degrees(1.0 / EARTH_M)
+
+
+def track(mmsi, lat, lon, t0, t1, step, prefix, sog=0.2, dlat=0.0):
+    return [Fix(mmsi=mmsi, t=float(t), lat=lat + dlat * i, lon=lon, sog=sog,
+                row_id=f"{prefix}{t}", source_snapshot="s" * 64)
+            for i, t in enumerate(range(t0, t1 + 1, step))]
+
+
+def side_by_side(t0, t1, step=60, lat=40.5, lon=-74.0, sep_m=150, a="367000001", b="367000002"):
+    return (track(a, lat, lon, t0, t1, step, f"{a}-") +
+            track(b, lat + sep_m * DEG_PER_M, lon, t0, t1, step, f"{b}-"))
+
+
+def key(s):
+    return (s.mmsi_a, s.mmsi_b, s.start, s.end, s.status, s.evidence, s.n_contacts,
+            s.unknown_reasons, s.contact_rows)
+
+
+class TestSelectionBox(unittest.TestCase):
+    def test_box_contains_the_region_widened_by_the_contact_radius(self):
+        box = cpd.selection_box(REGION, P)
+        for edge_lat, edge_lon, dlat, dlon in (
+                (REGION.north, -73.8, 1, 0), (REGION.south, -73.8, -1, 0),
+                (40.5, REGION.east, 0, 1), (40.5, REGION.west, 0, -1),
+                (REGION.north, REGION.east, 1, 1)):
+            # A point max_meters beyond the edge, along the meridian or the edge's parallel.
+            lat = edge_lat + dlat * P.max_meters * DEG_PER_M
+            lon = edge_lon + dlon * P.max_meters * DEG_PER_M / math.cos(math.radians(edge_lat))
+            self.assertGreaterEqual(haversine_m(edge_lat, edge_lon, lat, lon), P.max_meters * 0.999)
+            self.assertTrue(cpd.in_box(box, lat, lon), (lat, lon))
+        self.assertFalse(cpd.in_box(box, REGION.north + 0.1, -73.8))
+
+    def test_core_is_the_unwidened_region(self):
+        self.assertTrue(cpd.in_box(cpd.core_box(REGION), 40.5, -73.8))
+        self.assertFalse(cpd.in_box(cpd.core_box(REGION), REGION.north + 1e-6, -73.8))
+
+
+class TestSogEligibility(unittest.TestCase):
+    """The Spark filter mirrors this predicate; it must equal screen_fixes eligibility."""
+
+    def test_matches_screen_fixes_for_every_kind_of_value(self):
+        values = [None, float("nan"), float("inf"), -float("inf"), -0.1, 0.0, 0.5,
+                  P.max_knots, P.max_knots + 1e-9, 1.5, 102.3]
+        for sog in values:
+            f = Fix("367000001", 0.0, 40.5, -74.0, sog, "r")
+            eligible, _ = cp.screen_fixes([f], P)
+            with self.subTest(sog=sog):
+                self.assertEqual(cpd.sog_eligible(sog, P.max_knots), bool(eligible))
+
+
+class TestRunDay(unittest.TestCase):
+    def fixes(self):
+        fx = side_by_side(DAY0 + 3600, DAY0 + 4 * 3600)                     # 3 h candidate
+        fx += side_by_side(DAY0 + 10 * 3600, DAY0 + 10 * 3600 + 1800,         # too short
+                           a="367000003", b="367000004")
+        fx += side_by_side(DAY1 - 5400, DAY1 - 60, a="367000005", b="367000006")  # open at day end
+        fx += track("367000007", 40.6, -73.9, DAY0, DAY1 - 1, 900, "lone-")  # no partner
+        return fx
+
+    def test_window_size_does_not_change_the_result(self):
+        fx = self.fixes()
+        whole = cpd.run_day(fx, P, DAY0, window_s=86400)
+        for w in (3600, 7 * 60, 6 * 3600, 5000):
+            with self.subTest(window_s=w):
+                got = cpd.run_day(fx, P, DAY0, window_s=w)
+                self.assertEqual(sorted(map(key, got["segments"])), sorted(map(key, whole["segments"])))
+
+    def test_statuses_including_open_at_day_end(self):
+        segs = cpd.run_day(self.fixes(), P, DAY0, window_s=3600)["segments"]
+        by_pair = {}
+        for s in segs:
+            by_pair.setdefault((s.mmsi_a, s.mmsi_b), []).append(s.status)
+        self.assertIn("candidate", by_pair[("367000001", "367000002")])
+        self.assertEqual(by_pair[("367000003", "367000004")], ["below_min_span"])
+        self.assertEqual(by_pair[("367000005", "367000006")], ["open"])  # right-censored, kept
+        self.assertNotIn("367000007", {m for pair in by_pair for m in pair})
+
+    def test_profiles_cover_every_window_and_are_never_capped(self):
+        run = cpd.run_day(self.fixes(), P, DAY0, window_s=3600)
+        self.assertEqual(len(run["profiles"]), 24)
+        self.assertEqual(run["profiles"][0]["window_start"], DAY0)
+        self.assertEqual(run["profiles"][-1]["window_end"], DAY1)
+        self.assertGreaterEqual(run["max_bucket_size"], 2)
+
+    def test_last_window_is_clipped_to_the_day(self):
+        run = cpd.run_day(self.fixes(), P, DAY0, window_s=5000)
+        self.assertEqual(run["profiles"][-1]["window_end"], DAY1)
+
+    def test_rejects_fixes_outside_the_day_and_bad_windows(self):
+        with self.assertRaisesRegex(ValueError, "outside"):
+            cpd.run_day(track("367000001", 40.5, -74.0, DAY1, DAY1, 60, "x"), P, DAY0, window_s=3600)
+        for w in (0, -60, 1.5, True):
+            with self.subTest(window_s=w), self.assertRaisesRegex(ValueError, "window_s"):
+                cpd.run_day([], P, DAY0, window_s=w)
+
+    def test_prefiltering_on_sog_does_not_change_the_result(self):
+        fx = self.fixes()
+        fx += side_by_side(DAY0 + 15 * 3600, DAY0 + 18 * 3600, a="367000008", b="367000009")
+        fx = [f._replace(sog=5.0) if f.mmsi == "367000008" and int(f.t) % 300 == 0 else f for f in fx]
+        fx = [f._replace(sog=None) if f.mmsi == "367000009" and int(f.t) % 420 == 0 else f for f in fx]
+        kept = [f for f in fx if cpd.sog_eligible(f.sog, P.max_knots)]
+        self.assertLess(len(kept), len(fx))
+        a = cpd.run_day(fx, P, DAY0, window_s=3600)["segments"]
+        b = cpd.run_day(kept, P, DAY0, window_s=3600)["segments"]
+        self.assertEqual(sorted(map(key, a)), sorted(map(key, b)))
+
+
+class TestParity(unittest.TestCase):
+    def dense(self, n=400, seed=7):
+        rng = random.Random(seed)
+        t0 = DAY0 + 3600
+        return [Fix(f"36700{rng.randrange(60):04d}", float(t0 + rng.randrange(900)),
+                    40.5 + rng.uniform(0, 0.01), -74.0 + rng.uniform(0, 0.013),
+                    rng.choice([None, 0.1, 0.5, 3.0]), f"r{i}")
+                for i in range(n)]
+
+    def test_bucketed_contacts_equal_brute_force_on_dense_fixes(self):
+        fx = self.dense()
+        r = cpd.parity_window(fx, P, DAY0 + 3600, DAY0 + 3600 + 900, max_fixes=1000)
+        self.assertTrue(r["equal"], r)
+        self.assertGreater(r["brute_force_contacts"], 50)
+        self.assertEqual(r["missing"], 0)
+        self.assertEqual(r["extra"], 0)
+        self.assertEqual(r["n_fixes"], len(fx))
+
+    def test_reports_a_covering_that_misses_contacts(self):
+        fx = self.dense()
+        real = cpd._bucketed
+        cpd._bucketed = lambda f, p: set(list(real(f, p))[1:])
+        try:
+            r = cpd.parity_window(fx, P, DAY0 + 3600, DAY0 + 3600 + 900, max_fixes=1000)
+        finally:
+            cpd._bucketed = real
+        self.assertFalse(r["equal"])
+        self.assertEqual(r["missing"], 1)
+
+    def test_window_selects_only_its_fixes(self):
+        fx = self.dense() + side_by_side(DAY0 + 7200, DAY0 + 7800)
+        r = cpd.parity_window(fx, P, DAY0 + 7200, DAY0 + 7800, max_fixes=1000)
+        self.assertEqual(r["n_fixes"], 20)  # half-open: the fixes at exactly +7800 s are excluded
+        self.assertTrue(r["equal"])
+
+    def test_oversized_window_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "max_fixes"):
+            cpd.parity_window(self.dense(), P, DAY0, DAY1, max_fixes=100)
+
+    def test_busiest_window_is_deterministic(self):
+        fx = side_by_side(DAY0 + 7200, DAY0 + 7800, step=30) + side_by_side(DAY0 + 3600, DAY0 + 4200)
+        self.assertEqual(cpd.busiest_window(fx, DAY0, 600), DAY0 + 7200)
+        self.assertEqual(cpd.busiest_window([], DAY0, 600), DAY0)
+        tie = side_by_side(DAY0 + 600, DAY0 + 1140) + side_by_side(DAY0 + 3000, DAY0 + 3540)
+        self.assertEqual(cpd.busiest_window(tie, DAY0, 600), DAY0 + 600)  # earliest of equals
+
+
+class TestSummary(unittest.TestCase):
+    def test_counts_reconcile_and_carry_no_identifiers(self):
+        fx = (side_by_side(DAY0 + 3600, DAY0 + 4 * 3600) +
+              side_by_side(DAY0 + 5 * 3600, DAY0 + 8 * 3600, lat=41.5, a="367000003", b="367000004"))
+        fx = [f._replace(sog=None) if f.mmsi == "367000004" else f for f in fx]
+        run = cpd.run_day(fx, P, DAY0, window_s=3600)
+        s = cpd.summarize(run, fx, cpd.core_box(REGION))
+        self.assertEqual(sum(s["segments_by_status"].values()), len(run["segments"]))
+        self.assertEqual(s["segments_by_status"]["candidate"], 1)
+        self.assertEqual(s["segments_by_status"]["unknown"], 1)
+        self.assertEqual(s["unknown_reasons"], {"sog_missing": 1})
+        self.assertEqual(s["segments_touching_core"], 1)  # the 41.5N pair is outside NY Bight
+        text = json.dumps(s)
+        for f in fx:
+            self.assertNotIn(f.mmsi, text)
+            self.assertNotIn(str(f.row_id), text)
+
+    def test_a_pair_touches_the_core_when_either_vessel_is_inside(self):
+        # Lower MMSI (row_a) just north of the core, higher MMSI (row_b) just inside it.
+        north = REGION.north
+        fx = (track("367000001", north + 0.0006, -73.8, DAY0 + 3600, DAY0 + 4 * 3600, 60, "a-") +
+              track("367000002", north - 0.0006, -73.8, DAY0 + 3600, DAY0 + 4 * 3600, 60, "b-"))
+        run = cpd.run_day(fx, P, DAY0, window_s=3600)
+        self.assertEqual(cpd.summarize(run, fx, cpd.core_box(REGION))["segments_touching_core"], 1)
+
+    def test_segment_records_hold_identifiers_for_the_private_file_only(self):
+        run = cpd.run_day(side_by_side(DAY0 + 3600, DAY0 + 4 * 3600), P, DAY0, window_s=3600)
+        recs = [cpd.segment_record(s) for s in run["segments"]]
+        self.assertEqual({r["status"] for r in recs}, {"candidate"})
+        self.assertEqual(recs[0]["participants"], ["367000001", "367000002"])
+        self.assertEqual(recs[0]["port_context"], "unknown")
+        self.assertTrue(recs[0]["window_start"].endswith("Z"))
+        json.dumps(recs)
+
+
+if __name__ == "__main__":
+    unittest.main()
