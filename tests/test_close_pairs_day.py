@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import sys
 import unittest
 
@@ -211,6 +212,69 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(recs[0]["port_context"], "unknown")
         self.assertTrue(recs[0]["window_start"].endswith("Z"))
         json.dumps(recs)
+
+
+class CommittedYarnRunTests(unittest.TestCase):
+    """The committed one-day YARN receipt: paired with its saved status, bound to the GS-05
+    positions day, internally consistent, current with config, and identifier-free."""
+
+    RUN, STATUS = ROOT / "docs/gs07_silver_day_yarn_run.json", ROOT / "docs/gs07_silver_day_yarn_status.txt"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.r = json.loads(cls.RUN.read_text())
+        cls.status = cls.STATUS.read_text()
+        cls.gs05 = json.loads((ROOT / "docs/gs05_silver_day_yarn_run.json").read_text())
+
+    def test_receipt_is_a_succeeded_yarn_application(self):
+        r = self.r
+        self.assertEqual((r["status"], r["master"], r["spark_version"]),
+                         ("gs07_silver_day_ok_pending_yarn_status", "yarn", "3.5.3"))
+        self.assertRegex(r["application_id"], r"^application_\d+_\d+$")
+        self.assertIn(f"Application-Id : {r['application_id']}\n", self.status)
+        self.assertIn("Application-Name : gs07-silver-day\n", self.status)
+        self.assertIn("State : FINISHED\n", self.status)
+        self.assertIn("Final-State : SUCCEEDED\n", self.status)
+
+    def test_input_is_the_gs05_positions_day(self):
+        sel = self.r["selection"]
+        self.assertEqual(self.r["source_date"], "2024-01-02")
+        self.assertEqual(sel["input_rows"], self.gs05["counts"]["positions"])
+        self.assertEqual(sel["source_snapshot"], self.gs05["source_snapshot"])
+
+    def test_parity_and_counts_are_consistent(self):
+        r, sel, s = self.r, self.r["selection"], self.r["summary"]
+        par = r["parity"]
+        self.assertTrue(par["equal"])
+        self.assertEqual((par["missing"], par["extra"]), (0, 0))
+        self.assertEqual(par["bucketed_contacts"], par["brute_force_contacts"])
+        self.assertLessEqual(par["n_fixes"], r["thresholds"]["encounter_parity_max_fixes"])
+        self.assertEqual(sel["in_box"] - sel["selected"], sel["sog_ineligible"])
+        self.assertEqual(sel["selected"], s["fixes"])
+        self.assertLessEqual(sel["selected"], r["thresholds"]["encounter_silver_max_rows"])
+        self.assertEqual(sum(s["segments_by_status"].values()), s["segments"])
+        self.assertEqual(sum(s["segments_by_evidence"].values()), s["segments"])
+        self.assertEqual(r["events"]["count"], s["segments"])
+        self.assertEqual(s["windows"], 24)
+        self.assertEqual(s["port_context"], "unknown")
+        self.assertEqual(r["region"]["core"], cpd.core_box(REGION))
+        self.assertEqual(r["region"]["selection_box"], cpd.selection_box(REGION, P))
+
+    def test_thresholds_match_current_config(self):
+        from ghost_ships.detectors import coverage_gaps as cg
+        cfg = q1.load_thresholds(ROOT / "configs/config.yaml")
+        used = self.r["thresholds"]
+        self.assertEqual(self.r["config_hash"], cg.config_hash(used))
+        for k, v in used.items():
+            if k in cfg:  # without PyYAML the fallback loader reads numeric keys only
+                self.assertEqual(cfg[k], v, k)
+
+    def test_committed_files_carry_no_vessel_identifiers(self):
+        text = self.RUN.read_text()
+        self.assertTrue(self.r["events"]["contains_vessel_identifiers"])  # describes the private file
+        for key in ("participants", "contact_rows", "mmsi", "mmsi_a", "mmsi_b"):
+            self.assertNotIn(f'"{key}"', text)
+        self.assertEqual(re.findall(r"(?<![0-9a-f])\d{9}(?![0-9a-f])", text + self.status), [])
 
 
 if __name__ == "__main__":
