@@ -54,12 +54,37 @@ replication 1. This is shared, changing space, not annual storage approval;
 see [cluster probe evidence](cluster_capacity_probe.json) and
 [historical environment evidence](cluster_verification.json).
 
+## Post-silver one-day storage warning (read-only HDFS check, 2026-12-12 05:55 UTC)
+
+The actual Jan-2 YARN run (`application_1788279331828_16250`) wrote and read
+back 7,292,731 rows in **each** silver table. `hdfs dfs -du -s` now reports
+`heard_at` **586,036,263 B** and `positions` **589,372,976 B** (logical and
+physical equal at the observed replication 1). This is a different schema
+and compression profile from the raw-string probe above. The HDFS home quota
+read-back is **536,870,912,000 B** (500 GiB), with **534,223,543,875 B**
+remaining at this instant; quota is shared and changes. The Jan-2 local
+source-bound typed bronze/quarantine is **669,366,909 B**, but that output
+was measured on the Mac, not independently recomputed from the HDFS copy.
+
+**Stress scenario, not a forecast:** assuming every day were exactly Jan 2,
+366 × (669,366,909 typed + 586,036,263 heard + 589,372,976 positions) bytes
+plus the HEAD-listed **89,861,009,371** raw bytes would total
+**765,049,079,539 B (712.51 GiB)** at replication 1, before gold, coverage,
+spills, checkpoints or retained old/new snapshots. That exceeds the nominal
+500 GiB quota and the worksheet's 350 GiB usable budget after 30% headroom.
+Seasonal distributions and source sizes differ; do not present this synthetic
+repeat-day calculation as a measured annual requirement. **GS-13 remains
+unapproved; GS-14 must not bulk ingest.** Next: a separately authorized,
+resource-capped representative non-January day measuring typed and silver
+bytes, replication, spill and runtime, with an explicit storage/spend decision
+before multi-day or annual work.
+
 ## What is still unmeasured (blocks the gate)
 
 | Quantity | Why it matters | How to get it |
 |---|---|---|
 | Bronze Parquet bytes per day | One local **current-writer** typed bronze/quarantine Jan 2 pilot measured **669,366,909 B** (0 quarantine rows); the raw-string-only Spark probe is 170,169,578 B. Neither is a Spark/HDFS typed layout or a seasonal range | measure typed HDFS/replication and representative days |
-| Silver bytes per day (tracks + `heard_at` + coverage grid) | Adds derived columns and a second layout | build one pilot day (GS-05) |
+| Silver bytes per day (`heard_at` + positions + coverage grid) | Jan-2 measured **586,036,263 + 589,372,976 B** for the two silver tables at replication 1; seasonal range, coverage grid and published snapshot overhead remain unknown | measure representative non-January day with all retained layers |
 | Gold bytes per detector-day | Small, but snapshots are retained | run detectors on the dev month |
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
 | Per-layer HDFS replication policy | Smoke files have replication 1; future layer policies still need confirmation | `hdfs dfs -stat` on actual layer outputs; GS-01/13 |
