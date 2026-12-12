@@ -5,10 +5,11 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PRs #28 and #34 merged the bounded GS-05 row,
-receipt and conflict adapters; #37 merged a bounded GS-06 YARN pilot and #36
-completed GS-03. The GS-05 source-bound day stage described below remains on
-this feature branch until reviewed and merged.
+main_branch_protection.json. PRs #28/#34 merged the bounded GS-05 adapters;
+#40/#44/#47 added source-bound staging and typed row-value parity; #49/#51
+landed the silver contracts, one-day YARN read-back and row-level quarantine.
+GS-05 remains in progress for the unpublished HDFS selection/recovery gate
+and unresolved 2024-export sentinel/code-table authority.
 
 ## README-per-PR policy
 
@@ -127,7 +128,9 @@ fixture tests cover input-set verification, including adversarial path, ETag
 and during-validation manifest-append cases; the full local suite ran 362
 tests (10 Spark skips). `verify_input_set` derives an input-set identifier from the latest GS-02 manifest
 and revalidated full compressed archives; by itself it cannot bind arbitrary
-projected rows to those bytes. **Neither silver table is persisted.**
+projected rows to those bytes. The bounded in-memory projection is historical
+context: persisted silver branches now exist in a one-day local writer and a
+one-day YARN/HDFS run (see below), not as a selected HDFS snapshot.
 
 Merged in PR #40, `lake.stage.stage_day` ties one day of raw evidence to
 the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
@@ -149,14 +152,16 @@ decoder input and edited existing stage. See [partial contract](gs05_evidence_co
 The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
-Remaining: **published** typed bronze/quarantine and both silver Parquet branches,
-global grouping, snapshot pointer/recovery, carries and event ID rules. The
-merged optional PyArrow writer now converts the verified JSONL stage to
+The remaining GS-05 gate is **not** another local typed writer: #49 merged
+the silver projection, durable local silver writer, event IDs/carry and local
+snapshot publisher; #51 merged row-level quarantine (issue #22 closed). A
+one-day YARN/HDFS silver write and read-back also succeeded. The merged
+optional PyArrow writer converts the verified JSONL stage to
 private typed bronze/quarantine Parquet with original strings, nullable parsed
 numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
 output byte budgets and no-clobber readiness. Synthetic tests include a real
-outside-source-day quarantine and a bad-coordinate heard receipt. This is not
-Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
+outside-source-day quarantine and a bad-coordinate heard receipt. At the time of that writer
+run this was not Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
 The first 2024-01-02 local conversion (before post-audit code changes)
 produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
 bytes** in **1,251.1 s**, including source/stage checks and footer/checksum
@@ -167,7 +172,7 @@ verified again by read-back against its aggregate manifest. Neither timing is
 a pure conversion benchmark or a cluster result. Before the new verifier,
 these footer/hash checks alone did not establish decoded row-value parity.
 This one winter day is not annual capacity evidence.
-A new read-only `verify_typed_day` on the GS-05 parity branch streams both
+The read-only `verify_typed_day`, merged in #47, streams both
 Parquet branches against each physical stage row, re-decodes the archive with a
 consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
 Synthetic tests reject resealed typed values, forged stages/aggregates, a
@@ -179,8 +184,8 @@ identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-0
 Zero real quarantine rows means that branch's value parity remains synthetic-
 fixture-only. This local result is not silver, HDFS or annual capacity evidence.
 
-This PR adds the rest of the GS-05 contract code, all under pinned local
-Python 3.11 / PySpark 3.5.3 / PyArrow 24 (34 Spark + 573 total tests pass):
+Merged PR #49 adds the remaining local GS-05 contract code, with 34 Spark
+and 573 total tests recorded at that PR's head (historical, not the current suite):
 - `lake.silver_spark.project_silver_day` — a bounded, read-only **Spark**
   projection of one complete typed bronze day into `heard_at` (every usable
   receipt; invalid coordinates retained as null) and `positions` (valid-only),
@@ -202,11 +207,16 @@ Python 3.11 / PySpark 3.5.3 / PyArrow 24 (34 Spark + 573 total tests pass):
 - `lake.distributed_day` — a fail-closed one-day HDFS handoff planner (source
   digests, typed schema, counts, target URIs) that performs no cluster write.
 
-Still **not** a published HDFS lake: the distributed handoff, both silver tables
-and the selected-snapshot pointer have not been executed or read back on the
-cluster; no full-year run, replication/spill measurement or GS-13 capacity
-approval. Row-level NOAA quarantine (#22) and an authoritative 2024-export
-sentinel/code mapping remain open, so GS-05 stays **in progress**.
+The HDFS planner does not implement atomic selected-snapshot publication.
+PR #51 merged row-level cleanly-framed blank and wrong-width quarantine
+(closed #22), with legacy clean-day compatibility; non-UTF-8, syntax, header
+and decoder errors still fail closed. The real Jan-2 day had zero quarantine,
+so nonzero quarantine remains fixture-tested only.
+
+GS-05 stays **in progress**: no selected HDFS snapshot/recovery, no
+export-specific authoritative 2024 sentinel/code mapping (flags-only), and
+no full-year lake. Full-year execution and GS-13 capacity approval are
+separate, still-unmet delivery gates; do not count the one-day run as either.
 
 **Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
 (7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
