@@ -457,8 +457,54 @@ are clean removals, unlike real outages. Record (aggregate, no vessel identifier
 [q1_injected_controls.json](q1_injected_controls.json); per-case rows stay in the git-ignored run
 directory.
 
+## Reading the GS-05 lake (draft, fixtures only)
+
+`src/ghost_ships/detectors/q1_silver_input.py` reads Q1's input from GS-05 `silver/heard_at` rows
+instead of the raw daily files. Q1 needs only that table: it holds every usable receipt, with a
+position only when both coordinates are valid, so it gives the focal vessels' full heard timelines
+and the peers' positions (`silver/positions` is its positioned subset). The selection rule is the
+raw-file loader's, unchanged: focal = a valid position in the core box on any evaluation day;
+evaluation days keep every focal receipt plus positioned margin receipts; baseline days keep margin
+receipts only. `receipts_from_heard_at` returns `coverage_gaps.Receipt` objects for the oracle;
+`receipts_df_from_heard_at` returns the `mmsi, t, lat, lon` DataFrame `detect_spark` takes. Both
+also return the per-day source SHA-256, so `source_snapshot` and event IDs are those of the
+raw-file path for the same bytes.
+
+Every row is checked before use and the read fails closed: nine-digit MMSI string, whole-second
+UTC time on the row's own date, `source_date`/`source_file` matching that date, coordinates both
+present or both null and agreeing with `has_valid_position`, one source digest per day, and exactly
+the requested days (an empty day is refused). It does not check that a persisted table is published
+or complete; that is GS-05 acceptance.
+
+`tests/test_q1_silver_input.py` builds the silver rows with GS-05's own code (`bronze.iter_evidence`
+then `views.project_evidence`) from the same synthetic daily files the raw-file loader reads, and
+requires the same receipt multiset and identical events from `coverage_gaps.detect`, including
+unusable positions, exact duplicates, same-second conflicts, multi-line quoted fields and
+leading-zero MMSIs. The Spark reader must give the same receipts, source digests and
+`detect_spark` events, ignore unrequested days and refuse the same violations. Of 12 planted bugs
+in the reader, 11 are caught (wrong focal box, focal kept on baseline days, a missing partition,
+digest, empty-day or contract check, wrong Spark margin, core or focal expressions, a looser time
+format); the 12th removes the both-or-neither coordinate check, whose rows a later type check still
+refuses.
+
+Where the two inputs differ, silver is stricter, and the test pins each case:
+
+| Case | Raw-file loader | Silver reader |
+|---|---|---|
+| Coordinate text Python's `float` accepts but GS-02 calls malformed (`" 40.5"`, `"4_0.5"`) | positioned receipt | receipt without a position |
+| Vessel in the core only on a row with an invalid time or a time outside the file's day | focal (its other receipts kept) | not focal |
+
+On the real pilot and February days, invalid and outside-day times were 0, so the second case did
+not occur there; the first has not been measured on real files. Rows of the wrong width (used by
+the raw loader if they reach the latitude column) cannot occur in a validated day, because GS-02
+rejects the whole day.
+
+Not done: no run on a persisted silver table. The one persisted day (2024-01-02, commit 722e4cf) is
+in a private HDFS home and is one day, not a 29+28-day window. A real run needs a readable silver
+window and agreement on its location.
+
 ## Not done
 
-Spark run on the GS-05 lake (not built yet), more regions and months on YARN (February 2024 in NY
+Spark run on the GS-05 lake (reader drafted and fixture-tested above; no persisted window to read yet), more regions and months on YARN (February 2024 in NY
 Bight is done), a scaling measurement (executors, splittable input), and injected controls on other
 days, regions, window lengths and sparser vessels.
