@@ -52,16 +52,44 @@ for GS-07 is in [silver_positions_contract.md](silver_positions_contract.md): va
 rows only, separate `heard_at` receipts, T2-derived H3, and explicit conflict/multiplicity.
 The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins receipt
 provenance, nullable positioned coordinates and same-time conflict behavior;
-`project_evidence` implements only a bounded in-memory projection, not a persisted
-Spark/Parquet lake or verified input snapshot. Gold event schema, provisional
-alert IDs vs canonical final IDs, run
+`project_evidence` is the bounded in-memory reference projection. Merged #49
+adds a persisted local silver writer and a one-day Spark/YARN `heard_at` /
+`positions` read-back (7,292,731 rows each on 2024-01-02); this is not an
+atomic selected HDFS snapshot. The source-bound typed Parquet audit matched
+all 7,292,731 physical Jan-2 rows; that day had no real quarantine rows.
+Gold event schema, provisional alert IDs vs canonical final IDs, run
 manifests and censoring are specified in PLAN section 4.
 
 ## Volume (measured, see `docs/capacity_worksheet.md`)
 
 83.69 GiB compressed across 366 files; 3.78x decompression ratio; 7,292,731 rows in one day;
-~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Bronze Parquet size
-is still **unmeasured** and is the number the capacity gate turns on.
+~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Local typed bronze/quarantine is
+**669,366,909 B** for Jan-2 (zero real quarantine); one YARN day of both silver
+branches totals **1,175,409,239 B**. These are not representative seasonal
+sizes or full-year approval; the stress calculation and quota are in the
+[capacity worksheet](capacity_worksheet.md).
+
+## 2024-export sentinel/code authority — unresolved (GS-05)
+
+The observed `csv2/csv2024` 17-column snake-case `.csv.zst` header above is
+the physical parsing contract. NOAA InPort [2024 item 73064][1] documents
+release processing and UTC conversion, but its process step does not specify
+export-specific field-by-field null/sentinel conversion or complete code
+lookup tables. NOAA's [broadcast-points dictionary][3] p.1 is labelled
+**2018–2024**, but lists `LAT` before `LON` and `TransceiverClass`; p.2
+matches the observed snake-case/longitude-first shape but is labelled
+**2025 to present**. It cannot be silently applied to the 2024 export.
+NOAA's [FAQ][4] describes COG `360.0` and SOG `102.3` as unavailable and
+limits its heading `511` guidance to **pre-2015** data. These are qualified
+publisher statements, not a complete 2024 CSV export mapping. InPort's
+[2025 item][5] describes 2025 sentinel removal, not proof of the 2024
+repackaging policy. Keep all raw strings and source keys; flag blanks,
+malformed/out-of-range values and candidate sentinel patterns separately,
+not as authoritative converted 2024 nulls. No 2025-present code-domain
+filters or blanket 2024 heading `511` conversion. Close this criterion only
+with a NOAA/OCM versioned artifact or response tied explicitly to the exact
+`csv2/csv2024` exported fields, then reconcile its rules with the header and
+negative-test any new normalization. GS-05 stays `in_progress`.
 
 ## Reference layers (GS-03, see [reference_layers.md](reference_layers.md))
 
@@ -80,5 +108,8 @@ API caches out of git.
 
 ## Sources
 
-[1] https://www.fisheries.noaa.gov/inport/item/73064
-[2] https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html
+[1]: https://www.fisheries.noaa.gov/inport/item/73064
+[2]: https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html
+[3]: https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf
+[4]: https://coast.noaa.gov/data/marinecadastre/ais/faq.pdf
+[5]: https://www.fisheries.noaa.gov/inport/item/77594

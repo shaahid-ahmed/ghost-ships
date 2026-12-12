@@ -15,7 +15,8 @@ publication, deterministic event/carry contracts and one-day YARN/HDFS
 `heard_at`/`positions` read-back (7,292,731 rows each, app `_16250`); #51
 added row-level cleanly-framed quarantine (issue #22 closed). The local POSIX
 atomic snapshot publisher is **not** an HDFS selected-snapshot/recovery
-implementation; 2024-export sentinel authority remains unresolved.
+implementation; 2024-export sentinel authority remains unresolved (see
+[source/field contract](docs/data_dictionary.md)).
 Full-year execution belongs to GS-14 after GS-13 approval; the one-day run
 does not prove annual capacity. [GS-05 evidence](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
