@@ -395,7 +395,10 @@ Still open:
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
 
-## GS-12 — still in progress
+## GS-12 — completed (T2)
+
+Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets
+the GS-12 acceptance text as written; multi-day / dev-month views move to GS-17.
 
 U0 synthetic-fixture review page exists. U1 (pilot map) merged via PR #33 and
 is backed by a genuinely produced detector run, not hand-written records:
@@ -455,15 +458,15 @@ as text. Each of 14 builder mutations, 14 mutations of the first review fixes, 1
 second-round fixes and 6 of the digest pinning made the suite fail (two further mutants were equivalent: a redundant
 `isfinite` was removed; escaping inside the "counts match" branch cannot change output).
 
-Still open for U1:
-- One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
-- Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
+Limits of the delivered U1 (carried to GS-17 where they are scope):
+- One evaluation day and one region. Multi-day / dev-month views, and how to display the
+  February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
+- Gap detector only. No GS-07 close-pair events until GS-05 publishes `silver/positions`.
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector
   version or config) builds as `UNVERIFIED_RUN` until its digests are reviewed into
   `PILOT_ANCHOR` together with its committed summary.
-- Completion of GS-12 is the product owner's call.
 
 ## GS-04 — completed (T3)
 
