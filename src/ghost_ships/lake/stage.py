@@ -84,6 +84,14 @@ def _existing_stage(path: Path, expected: dict) -> dict:
     except (OSError, ValueError) as exc:
         raise ValueError("existing stage manifest is invalid") from exc
     for key, value in expected.items():
+        # A stage written before the quarantine policy lacks this identity key.
+        # Accept it only if it is clean (zero quarantine), the only thing the old
+        # whole-day gate could have staged; a stage that recorded quarantine rows
+        # must carry the policy version it was built under.
+        if key == "quarantine_policy_version" and key not in recorded:
+            if recorded.get("counts", {}).get("quarantine", 0) != 0:
+                raise ValueError("existing stage predates the quarantine policy and is not clean")
+            continue
         if recorded.get(key) != value:
             raise ValueError("existing stage source identity differs")
     counts = recorded.get("counts")

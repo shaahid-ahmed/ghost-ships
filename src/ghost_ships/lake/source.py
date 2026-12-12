@@ -25,7 +25,15 @@ def _latest_for(rows: list[dict], days: list[str]) -> dict:
 
 
 def _quarantine_policy_ok(report: dict) -> bool:
-    """The validation carries the versioned structural quarantine policy and conserves rows."""
+    """The validation carries the versioned structural quarantine policy and conserves rows.
+
+    A record validated before this policy existed (only ``format_valid``, no
+    structural fields) is accepted as the v1 baseline with zero quarantine: the
+    old whole-day gate only ever validated clean days, so such a record has no
+    wrong-width/blank rows. It is never re-interpreted as recoverable corruption.
+    """
+    if "quarantine_policy_version" not in report and "structural_disposition" not in report:
+        return report.get("format_valid") is True and type(report.get("row_count")) is int
     if report.get("quarantine_policy_version") != QUARANTINE_POLICY_VERSION:
         return False
     sd = report.get("structural_disposition")
@@ -40,6 +48,20 @@ def _quarantine_policy_ok(report: dict) -> bool:
             sum(reasons.values()) != sd["quarantine"]):
         return False
     return sd["bronze_candidate"] + sd["quarantine"] == report.get("row_count")
+
+
+def _structural_consistent(now: dict, prior: dict) -> bool:
+    """Re-validation agrees with the stored disposition, allowing a legacy prior.
+
+    A legacy prior has no ``structural_disposition``; the current re-validation
+    must then be clean (zero quarantine), which is the only thing that could
+    have validated before the policy. A versioned prior must match exactly.
+    """
+    now_sd = now.get("structural_disposition")
+    prior_sd = prior.get("structural_disposition")
+    if prior_sd is None:
+        return isinstance(now_sd, dict) and now_sd.get("quarantine") == 0
+    return now_sd == prior_sd
 
 
 def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
@@ -104,7 +126,7 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
                         now.get("schema_version") != SCHEMA_VERSION or
                         now.get("parser_version") != PARSER_VERSION or
                         not _quarantine_policy_ok(now) or
-                        now.get("structural_disposition") != prior.get("structural_disposition") or
+                        not _structural_consistent(now, prior) or
                         now.get("decoder_returncode") != 0):
                     raise ValueError(f"current full-day validation differs from ingest for {day}")
                 hashes[day] = now["sha256"]
