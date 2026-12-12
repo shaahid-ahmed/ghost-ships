@@ -79,6 +79,56 @@ resource-capped representative non-January day measuring typed and silver
 bytes, replication, spill and runtime, with an explicit storage/spend decision
 before multi-day or annual work.
 
+## PO decision: use the team's per-person quotas, not a scope cut (2026-12-12)
+
+The product owner directed the team to work **within the quota**, reporting
+500 GiB **per person** across five team members, while preserving the approved
+366-day 2024 scope. Only the PO's HDFS home quota has been read back live;
+other members' quotas, free bytes, identities and willingness to host data
+are **not verified**. Most HDFS homes are owner-private (`drwx------`),
+including the PO's; a separate teammate cannot read or write there just
+because a five-person quota sum exists. Do not borrow credentials, grant broad
+world ACLs or infer a shared writable namespace. The HDFS filesystem itself
+reported **1.3 TiB available** at the read time (shared and time-varying):
+adding five nominal 500 GiB quotas does not create 2.5 TiB of physical free
+space or an allocation reservation.
+
+**Proposed five-shard design (not approved for bulk execution):** each consenting
+team member authenticates as themselves and owns an immutable subset of source
+days under their own HDFS home, with raw evidence, typed bronze/quarantine,
+`heard_at` and valid-only `positions` in that **same quota**. Compute the
+partition from actual per-day HEAD sizes plus representative typed/silver
+measurements, not equal day counts; rebalance before writing. Give only
+named team principals scoped read/traverse ACLs for published generations,
+never broad access or write access to other owners' immutable data. A central
+PO-owned **metadata-only** index lists day→owner/root, source digest, schema,
+policy and committed generation; it is selected atomically only after every
+shard's readiness, per-file digests, read-back and cross-user read permissions
+have been checked. If the HDFS pointer/backend semantics cannot be verified,
+keep the selected index unpublished. Writers enforce no-clobber, per-owner
+physical byte budgets and retain old/unready generations for recovery.
+
+Planning ceilings: **at most 350 GiB committed+staging+old snapshots per owner**
+(30% reserved from each 500 GiB quota), *also* subject to a freshly observed
+cluster-wide shared-free-space reserve. The 712.51 GiB Jan-2 repeat-day
+stress case, evenly split, is **142.50 GiB per owner before** replication,
+spill, gold, checkpoints or overlap; it is not an annual forecast or proof of
+fit. Five × 350 GiB = 1,750 GiB theoretical per-owner headroom, but the
+shared filesystem's observed 1.3 TiB free is a stricter instantaneous upper
+bound and not reserved for this team. No single owner may take the annual lake
+by default. Keep source raw until independently archived and approved; do
+not reduce detector scope, drop days or delete earlier evidence to fit.
+
+**Stop gates before any multi-day job:** (1) read each participant's own quota,
+current usage and institutional terms under their login; (2) prove cross-user
+read/traverse access with a tiny non-sensitive fixture and review ACLs; (3)
+verify selected-index atomicity/recovery on actual HDFS; (4) measure multiple
+seasonal typed/silver/gold/coverage layouts, replication, spill and checkpoints
+with explicit per-run byte/time limits; (5) recompute worst-case per-owner and
+cluster-wide peaks **including previous snapshots** and keep 30% reserves;
+(6) obtain each participant's consent and record a PO release decision. GS-13
+remains `in_progress`/unapproved and GS-14 cannot bulk ingest yet.
+
 ## What is still unmeasured (blocks the gate)
 
 | Quantity | Why it matters | How to get it |

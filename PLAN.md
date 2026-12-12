@@ -432,7 +432,7 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-06, M1/M2 missed their exit gates and M3 is not verified; these dates are missed targets, not completed milestones.** GS-05 has bounded receipt/conflict and source-set verification only; GS-13 capacity is not approved. Do not silently claim all 366 days or reduce scope. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
+The deadline was **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-12, these delivery dates are missed targets, not completed milestones.** GS-05 has merged one-day typed/silver evidence and a YARN read-back, but no selected HDFS snapshot/recovery; GS-13 capacity is not approved. The PO directed a five-person, per-owner-quota sharding plan rather than a silent cut of the approved 366-day year; see [capacity worksheet](docs/capacity_worksheet.md). Other owners' live quota and cross-user access are unverified, and the shared filesystem has only 1.3 TiB available at the last read. Do not bulk ingest until those gates, seasonal measurements and explicit per-owner consent are recorded. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|

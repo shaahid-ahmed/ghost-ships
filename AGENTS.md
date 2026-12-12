@@ -61,6 +61,14 @@ Lane assignments were **activated 2026-11-19** after all handles joined and GS-0
 7. **Report honestly.** "Blocked", "unknown" and "not implemented" are acceptable results.
    Inventing numbers, labels, or output you did not actually produce is the one unforgivable
    failure here (see `AGENT_RULES.md`).
+8. **Quota is per owner, not an account to borrow.** The PO chose a five-person,
+   per-owner-shard plan for the approved 366 days; it is a plan, not GS-13 approval.
+   Each member must authenticate as themselves, confirm their own live quota,
+   authorize narrowly scoped cross-user read ACLs, and own only their immutable
+   day partitions. Respect the shared filesystem's live free space as well as
+   each 30%-reserved owner budget. Never use teammates' credentials or broad
+   world ACLs; never start a bulk run or delete raw/old evidence to fit.
+   Details and stop gates: `docs/capacity_worksheet.md`.
 
 ## Commands
 
