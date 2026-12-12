@@ -179,6 +179,49 @@ identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-0
 Zero real quarantine rows means that branch's value parity remains synthetic-
 fixture-only. This local result is not silver, HDFS or annual capacity evidence.
 
+This PR adds the rest of the GS-05 contract code, all under pinned local
+Python 3.11 / PySpark 3.5.3 / PyArrow 24 (34 Spark + 573 total tests pass):
+- `lake.silver_spark.project_silver_day` — a bounded, read-only **Spark**
+  projection of one complete typed bronze day into `heard_at` (every usable
+  receipt; invalid coordinates retained as null) and `positions` (valid-only),
+  with global exact-raw-tuple `duplicate_multiplicity` and same-MMSI/time
+  `same_time_conflict`; it rejects forged provenance, duplicate physical keys
+  and any typed/raw mismatch before returning a branch.
+- `lake.silver_day.write_silver_day` — persists both branches for one day as
+  private Parquet after re-running the full source-bound typed parity audit:
+  per-file checksums, a manifest, Spark read-back of exact counts/schema, a
+  no-clobber destination, and a ready marker written only after an fsync of
+  durable contents. A crash before the marker leaves an unready day for manual
+  recovery (tested); reruns are no-clobber and reject tampered Parquet.
+- `lake.event_identity` — pure deterministic scope-bound alert/final event IDs,
+  provisional→final late-merge mapping without rewriting published IDs, and
+  contiguous UTC day carry (incl. Dec 31→Jan 1; missing days marked unknown).
+- `lake.publication` — a local POSIX atomic selected-snapshot publisher and
+  recovery primitive (immutable generations, verified manifest, no-clobber,
+  interrupted-rerun safe). **Not** HDFS atomicity.
+- `lake.distributed_day` — a fail-closed one-day HDFS handoff planner (source
+  digests, typed schema, counts, target URIs) that performs no cluster write.
+
+Still **not** a published HDFS lake: the distributed handoff, both silver tables
+and the selected-snapshot pointer have not been executed or read back on the
+cluster; no full-year run, replication/spill measurement or GS-13 capacity
+approval. Row-level NOAA quarantine (#22) and an authoritative 2024-export
+sentinel/code mapping remain open, so GS-05 stays **in progress**.
+
+**Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
+(7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
+to HDFS and `scripts/gs05_silver_day_yarn.py` ran `project_silver_day` on
+**YARN** (`application_1788279331828_16250`, `master=yarn`, 4 executors, Spark
+3.5.3). It wrote both silver branches to `hdfs:///user/sn4272_nyu_edu/ghost-ships/silver-runs/20261212T011353Z`
+and read each back at exactly **7,292,731 `heard_at` / 7,292,731 `positions`**
+with the frozen 15-column schema (1.1 GiB output; home quota 497.5 G free after).
+`yarn application -status` independently reports FINISHED / SUCCEEDED
+(`docs/gs05_silver_day_yarn_status.txt`); the receipt is
+`docs/gs05_silver_day_yarn_run.json`. This proves the distributed projection and
+HDFS read-back for one bounded day. It is **not** a published selected-snapshot
+lake (the atomic pointer/recovery is local POSIX only), not a full-year run, and
+not GS-13 capacity approval.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
