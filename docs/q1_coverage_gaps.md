@@ -457,7 +457,7 @@ are clean removals, unlike real outages. Record (aggregate, no vessel identifier
 [q1_injected_controls.json](q1_injected_controls.json); per-case rows stay in the git-ignored run
 directory.
 
-## Reading the GS-05 lake (draft, fixtures only)
+## Reading the GS-05 lake (fixtures and one real published day)
 
 `src/ghost_ships/detectors/q1_silver_input.py` reads Q1's input from GS-05 `silver/heard_at` rows
 instead of the raw daily files. Q1 needs only that table: it holds every usable receipt, with a
@@ -508,9 +508,33 @@ not occur there; the first has not been measured on real files. Rows of the wron
 the raw loader if they reach the latitude column) cannot occur in a validated day, because GS-02
 rejects the whole day.
 
-Not done: no run on a persisted silver table. The one persisted day (2024-01-02) is in a private
-HDFS home and is one day, not a 29+28-day window; it can test the reader's checks on real rows, not
-a Q1 baseline. A real run needs a readable silver window and agreement on its location.
+**One real published day (2024-01-02).** `scripts/q1_silver_real_check.py` ran on YARN
+(`application_1788279331828_16489`, 4 executors, Spark 3.5.3; `yarn application -status`:
+FINISHED / SUCCEEDED, saved in `docs/q1_silver_real_check_2024-01-02_yarn_status.txt`). It read a
+read-only copy of the reviewed GS-05 generation (`silver-lake-reviewed-2024-01-02`, snapshot
+`99d28685…`, shared by its owner; checksums equal to the selected generation) with the Spark reader,
+and the same day's NOAA file (SHA-256 `43bf674d…`, 198,321,651 bytes consumed) with the raw-file
+Spark loader the pilot and February runs used, as one New York Bight evaluation day with no baseline:
+
+| Check | Result |
+|---|---|
+| heard_at rows through the reader's contract checks | 7,292,731 of 7,292,731, no violation |
+| Raw rows read (invalid MMSI / time / outside day) | 7,292,731 (0 / 0 / 0) |
+| Receipts kept: silver / raw | 281,634 / 281,634 |
+| Receipts only in silver / only in raw | 0 / 0 |
+| Focal vessels: silver / raw | 416 / 416 |
+| Source digest and snapshot equal the declared values | yes |
+
+So on real published rows the reader hands the detector exactly the raw path's input, and neither
+documented difference occurred on this day. Time: 47.7 s to read, check and select silver, 78.5 s
+for the raw path, 3.7 s to compare. Record: `docs/q1_silver_real_check_2024-01-02.json` (aggregate
+only, no vessel identifiers); `tests/test_q1_silver_real_check.py` covers the script on fixtures
+(pass, documented-difference and receipt-difference reports, wrong declared digest or snapshot,
+contract violation).
+
+Not done: one day and one region, with no detection run (one day with no baseline gives only
+`unknown`). A Q1 run from the lake needs a published silver window of 29 evaluation plus 28
+baseline days, which does not exist yet.
 
 ## Not done
 
