@@ -43,10 +43,11 @@ and available-space check are required. The output manifest records branch
 counts, receipt/valid-position counts, quarantine reason counts, source and
 stage digests, schema digest and Parquet file checksums; the writer **checks**
 the footer row counts and schema rather than storing separate footer fields.
-Synthetic fixtures read actual Parquet values, but the full-day path does not
-yet compare every decoded Parquet value to the staged JSONL values. Reruns
-verify the file digests rather than overwriting. Readiness uses a no-clobber
-directory and `.ready` marker.
+Synthetic fixtures read actual Parquet values; the writer's own rerun only
+checks file digests and footers. The separate read-only `verify_typed_day`
+compares **all** decoded typed values to the source-bound stage and raw archive
+for the complete January 2 day, as measured below. Readiness still uses a
+no-clobber directory and `.ready` marker.
 An interrupted or unready directory is preserved for manual inspection, never
 automatically promoted. No raw source or staging evidence is deleted.
 
