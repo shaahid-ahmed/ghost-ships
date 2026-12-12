@@ -367,5 +367,84 @@ class TestYarnJobEndToEnd(unittest.TestCase):
         self.assertFalse(out.exists())
 
 
+EVAL2 = "2024-02-06"
+LATE = "367000050"  # in the core only on the second evaluation day, far away on the first
+
+
+@unittest.skipUnless(HAVE_SPARK and HAVE_ZSTD, "pyspark/java or zstd not installed")
+class TestSeveralEvaluationDays(unittest.TestCase):
+    """A month run: focal on ANY evaluation day keeps that vessel's receipts on EVERY evaluation day."""
+
+    def setUp(self):
+        os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
+        os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        for i, d in enumerate(DAYS):
+            rows = day_rows(d, i)
+            if d == EVAL:
+                rows.append(row(LATE, f"{d} 12:00:00", 42.0, -70.0))
+            write_day(self.tmp, d, rows)
+        write_day(self.tmp, EVAL2, day_rows(EVAL2, 9) + [row(LATE, f"{EVAL2} 12:00:00", LAT, LON)])
+        self.evals = [EVAL, EVAL2]
+        self.all_days = sorted([*BASELINE, *self.evals])
+
+    def oracle(self, stats):
+        return q1.load_receipts_window([self.tmp / f"ais-{d}.csv.zst" for d in self.evals],
+                                       [self.tmp / f"ais-{d}.csv.zst" for d in BASELINE], REGION, stats)
+
+    def test_pilot_wrapper_is_the_one_day_window(self):
+        make_days(self.tmp)
+        a, b = {}, {}
+        one = q1.load_receipts(self.tmp / f"ais-{EVAL}.csv.zst", [self.tmp / f"ais-{d}.csv.zst" for d in BASELINE],
+                               REGION, a)
+        window = q1.load_receipts_window([self.tmp / f"ais-{EVAL}.csv.zst"],
+                                         [self.tmp / f"ais-{d}.csv.zst" for d in BASELINE], REGION, b)
+        self.assertEqual((one, a), (window, b))
+
+    def test_spark_matches_the_oracle_over_several_evaluation_days(self):
+        from ghost_ships.detectors import q1_spark_input as qsi
+        spark = spark_session()
+        self.addCleanup(spark.stop)
+        stats = {}
+        want = self.oracle(stats)
+        df, got_stats, sources, parsed = qsi.load_receipts_spark(
+            spark, [str(self.tmp / f"ais-{d}.csv.zst") for d in self.all_days], REGION, self.evals, BASELINE)
+        got = Counter(receipt_key(*r) for r in df.collect())
+        parsed.unpersist()
+        self.assertEqual(got, Counter(receipt_key(r.mmsi, r.t, r.lat, r.lon) for r in want))
+        self.assertEqual(got_stats, q1_yarn_parity.oracle_counts({"input": stats}))
+        self.assertIn(receipt_key(LATE, q1.epoch(f"{EVAL} 12:00:00"), 42.0, -70.0), got)  # kept via EVAL2
+        self.assertEqual({d: s["sha256"] for d, s in sources.items()},
+                         {d: sha(self.tmp / f"ais-{d}.csv.zst") for d in self.all_days})
+
+    def test_month_style_job_equals_the_oracle_detector(self):
+        hashes = {d: sha(self.tmp / f"ais-{d}.csv.zst") for d in self.all_days}
+        params = cg._params(CFG)
+        snapshot = q1.source_snapshot_id(hashes)
+        spec = {"eval_dates": self.evals, "baseline_dates": BASELINE, "available_days": self.all_days,
+                "region": {"name": REGION.name, "south": REGION.south, "west": REGION.west,
+                           "north": REGION.north, "east": REGION.east, "margin_km": REGION.margin_km},
+                "source_sha256": hashes, "source_snapshot": snapshot,
+                "files": {d: {"name": f"ais-{d}.csv.zst", "sha256": h} for d, h in hashes.items()},
+                "detector_version": cg.DETECTOR_VERSION, "config": params, "config_hash": cg.config_hash(params)}
+        spec_path = self.tmp / "spec.json"
+        spec_path.write_text(json.dumps(spec))
+        out = self.tmp / "out"
+        rc = q1_spark_yarn.main(["--spec", str(spec_path), "--input", str(self.tmp), "--output", out.as_uri(),
+                                 "--summary", str(self.tmp / "s.json"), "--master", "local[2]", "--partitions", "4"])
+        self.assertEqual(rc, 0)
+        got = sorted((json.loads(l) for p in sorted((out / "events").glob("part-*"))
+                      for l in p.read_text().splitlines() if l.strip()), key=cg.event_sort_key)
+        start, end = q1_spark_yarn.window(spec)
+        self.assertEqual((start, end), (q1.epoch(f"{BASELINE[0]} 00:00:00"), q1.epoch(f"{EVAL2} 00:00:00") + 86400))
+        want = cg.detect(self.oracle({}), CFG, window_start=start, window_end=end,
+                         available_days=set(self.all_days), source_snapshot=snapshot)
+        self.assertEqual(got, sorted(want, key=cg.event_sort_key))
+        self.assertTrue(any(e["event_date"] == EVAL2 for e in got))
+        summary = json.loads((self.tmp / "s.json").read_text())
+        self.assertEqual(summary["eval_dates"], self.evals)
+
+
 if __name__ == "__main__":
     unittest.main()
