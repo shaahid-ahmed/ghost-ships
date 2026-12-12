@@ -10,7 +10,7 @@ heuristic", NOT a proof that no feasible assignment exists; callers and docs
 must not read a refusal as evidence that capacity is insufficient.
 """
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import re
 from typing import Mapping, Optional
 
@@ -26,21 +26,30 @@ def _nonnegative_bytes(value, label):
 
 
 def _measured_at(value, label):
-    """Require a well-formed measurement date; stamp alone cannot prove measurement."""
+    """Require a well-formed, non-future measurement; a stamp alone is not proof.
+
+    Timestamps must carry a UTC offset (a naive wall-clock time cannot be
+    compared across hosts), and no stamp may lie in the future relative to now.
+    """
     if not isinstance(value, str):
         raise ValueError(f"{label} must be a canonical ISO date or timestamp")
     date_only = re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
     timestamp = re.fullmatch(
-        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?",
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",
         value)
     if not date_only and not timestamp:
-        raise ValueError(f"{label} must be a canonical ISO date or timestamp")
+        raise ValueError(f"{label} must be a canonical ISO date or UTC-offset timestamp")
     try:
         if date_only:
-            date.fromisoformat(value)
+            if date.fromisoformat(value) > datetime.now(timezone.utc).date():
+                raise ValueError(f"{label} cannot be a future date")
         else:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed > datetime.now(timezone.utc):
+                raise ValueError(f"{label} cannot be a future timestamp")
+    except ValueError as exc:
+        if "future" in str(exc):
+            raise
         raise ValueError(f"{label} must be a valid ISO date or timestamp") from None
     return value
 
@@ -58,6 +67,7 @@ class OwnerCapacity:
     free_bytes: int
     reserved_headroom_bytes: int
     measured_at: Optional[str] = None
+    used_bytes: int = 0
 
 
 @dataclass(frozen=True)
@@ -110,19 +120,25 @@ def plan_owner_shards(days, owners, *, shared_free_bytes, shared_headroom_bytes,
     if pilot_day_limit is None and len(owners) != 5:
         raise ValueError("full-year planning requires five individually measured owners")
     for owner in owners:
-        for field in ("quota_bytes", "free_bytes", "reserved_headroom_bytes"):
+        for field in ("quota_bytes", "free_bytes", "reserved_headroom_bytes", "used_bytes"):
             _nonnegative_bytes(getattr(owner, field), f"owner {owner.owner} {field}")
         _measured_at(owner.measured_at, f"owner {owner.owner} measured_at")
-        if owner.reserved_headroom_bytes > min(owner.quota_bytes, owner.free_bytes):
+        if owner.used_bytes > owner.quota_bytes:
+            raise ValueError(f"owner {owner.owner} used_bytes already exceeds quota")
+        available = min(owner.quota_bytes - owner.used_bytes, owner.free_bytes)
+        if owner.reserved_headroom_bytes > available:
             raise ValueError(f"owner {owner.owner} headroom exceeds capacity")
     _nonnegative_bytes(shared_free_bytes, "shared free bytes")
     _nonnegative_bytes(shared_headroom_bytes, "shared headroom bytes")
     if shared_headroom_bytes > shared_free_bytes:
         raise ValueError("shared headroom exceeds capacity")
-    # The binding per-owner ceiling is the tighter of quota and free space, less
-    # reserved headroom. For the PO's design (500 GiB quota on a ~1.3 TiB
-    # filesystem) the quota, not free space, is normally the binding limit.
-    remaining = {owner.owner: min(owner.quota_bytes, owner.free_bytes) - owner.reserved_headroom_bytes
+    # The binding per-owner ceiling is the tighter of remaining quota (quota
+    # minus bytes the home already holds) and free space, less reserved
+    # headroom. Existing home usage is a measured input: a 500 GiB-quota home
+    # that already holds 14 GiB can only accept ~486 GiB more, so planning to
+    # the full quota would raise DSQuotaExceededException mid-run.
+    remaining = {owner.owner: min(owner.quota_bytes - owner.used_bytes, owner.free_bytes)
+                 - owner.reserved_headroom_bytes
                  for owner in owners}
     totals = {name: 0 for name in sorted(remaining)}
     assignments = {}

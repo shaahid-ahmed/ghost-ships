@@ -20,6 +20,12 @@ def cap(owner, quota, free, reserved, measured_at="2026-12-12"):
     return OwnerCapacity(owner, quota, free, reserved, measured_at)
 
 
+def exact(day, size):
+    """A day whose total physical peak is exactly ``size`` bytes."""
+    return DayPeak(day, dict(raw=size, typed_bronze=0, silver=0, replication_overhead=0,
+                             old_new_snapshots=0, quarantine=0, gold=0, checkpoints=0))
+
+
 def year():
     start = date(2024, 1, 1)
     return [peak((start + timedelta(days=n)).isoformat()) for n in range(366)]
@@ -128,6 +134,52 @@ class ShardPlanTests(unittest.TestCase):
                                   [OwnerCapacity("a", 20, 20, 0, bad)],
                                   shared_free_bytes=20, shared_headroom_bytes=0,
                                   pilot_day_limit=1)
+
+    def test_existing_home_usage_reduces_available_quota(self):
+        # A 20-byte quota home already holding 15 bytes can accept only 5 more,
+        # even though free space is ample; a 10-byte day must not be planned.
+        day = exact("2024-01-01", 10)
+        tight = OwnerCapacity("a", 20, 1000, 0, "2026-12-12", used_bytes=15)
+        with self.assertRaisesRegex(ValueError, "no owner fit|largest-first"):
+            plan_owner_shards([day], [tight], shared_free_bytes=1000,
+                              shared_headroom_bytes=0, pilot_day_limit=1)
+        # Draining usage to 5 leaves a 15-byte ceiling, so the same day fits —
+        # proving used_bytes, not free space, was the binding constraint.
+        loose = OwnerCapacity("a", 20, 1000, 0, "2026-12-12", used_bytes=5)
+        ok = plan_owner_shards([day], [loose], shared_free_bytes=1000,
+                               shared_headroom_bytes=0, pilot_day_limit=1)
+        self.assertEqual(ok.owner_totals, {"a": 10})
+        with self.assertRaisesRegex(ValueError, "used_bytes.*exceeds quota"):
+            plan_owner_shards([day], [OwnerCapacity("a", 20, 1000, 0, "2026-12-12", used_bytes=21)],
+                              shared_free_bytes=1000, shared_headroom_bytes=0, pilot_day_limit=1)
+
+    def test_best_fit_packing_places_the_largest_day_tightly(self):
+        # Owner a holds 6, b holds 4. Days sized 4, 3, 3 (total 10 == capacity).
+        # Best-fit puts the 4 in b (leftover 0) and both 3s in a; worst-fit would
+        # put the 4 in a and then strand a 3. Success with this exact assignment
+        # therefore distinguishes documented best-fit from worst-fit.
+        days = [exact("2024-01-01", 4), exact("2024-01-02", 3), exact("2024-01-03", 3)]
+        owners = [cap("a", 6, 6, 0), cap("b", 4, 4, 0)]
+        plan = plan_owner_shards(days, owners, shared_free_bytes=100,
+                                 shared_headroom_bytes=0, pilot_day_limit=3)
+        self.assertEqual(plan.assignments,
+                         {"2024-01-01": "b", "2024-01-02": "a", "2024-01-03": "a"})
+        self.assertEqual(plan.owner_totals, {"a": 6, "b": 4})
+
+    def test_measured_at_rejects_impossible_future_and_naive_timestamps(self):
+        for bad in ("2026-02-30", "2099-01-01",
+                    "2026-12-12T10:00:00", "2099-01-01T00:00:00+00:00"):
+            with self.subTest(measured_at=bad), self.assertRaisesRegex(ValueError, "measured_at"):
+                plan_owner_shards([peak("2024-01-01")],
+                                  [OwnerCapacity("a", 20, 20, 0, bad)],
+                                  shared_free_bytes=20, shared_headroom_bytes=0,
+                                  pilot_day_limit=1)
+        # A past UTC-offset timestamp is accepted.
+        ok = plan_owner_shards([peak("2024-01-01")],
+                               [OwnerCapacity("a", 20, 20, 0, "2024-06-01T00:00:00Z")],
+                               shared_free_bytes=20, shared_headroom_bytes=0,
+                               pilot_day_limit=1)
+        self.assertEqual(ok.owner_totals, {"a": 5})
 
     def test_shared_free_and_reserved_headroom_are_hard_caps(self):
         with self.assertRaisesRegex(ValueError, "shared.*capacity"):
