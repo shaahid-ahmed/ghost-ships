@@ -297,7 +297,10 @@ consumed; the original silver-run was left intact. This turns the proven
 components into an actual selected-snapshot HDFS lake for one bounded day — it
 is **not** a full-year lake, GS-13 capacity approval, or an AIS analysis, and
 the manifest digest binds `(relpath, length, HDFS checksum)`, not an
-immutability lease over the bytes a later worker streams.
+immutability lease over the bytes a later worker streams. The runner now
+refuses an already-existing publication root without deleting any contents;
+it never caches a verifier result across read-backs. Its earlier first-run
+version cleared the selected root before publishing; do not rerun that version.
 
 ## GS-06 — in progress (T1)
 

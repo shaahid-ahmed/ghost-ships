@@ -38,6 +38,14 @@ POSITIONS_SCHEMA = (
 )
 
 
+def create_new_root(backend, ops, root):
+    """No-clobber publication namespace; never delete a selected lake on retry."""
+    if backend.exists(root):
+        raise FileExistsError(f"publication root already exists: {root}")
+    ops.mkdir(ops.path(root))
+    ops.mkdir(ops.path(root + "/staging"))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--src", required=True)
@@ -79,12 +87,8 @@ def main():
     def verify(uri, source_snapshot):
         if source_snapshot != expected_snapshot:
             raise ValueError("remote source binding differs from declared snapshot")
-        digest, n = verify._cache.get(uri, (None, None))
-        if digest is None:
-            digest, n = manifest_digest(uri)
-            verify._cache[uri] = (digest, n)
+        digest, _ = manifest_digest(uri)  # re-read every time; never trust a cached path
         return digest
-    verify._cache = {}
 
     try:
         from ghost_ships.lake.hdfs_publication import publish_hdfs_snapshot, read_hdfs_selected
@@ -108,13 +112,9 @@ def main():
         staged = root + "/staging/" + args.generation
         ev["root"] = root
 
-        # fresh publication namespace (caller home only)
-        try:
-            ops.delete(ops.path(root), recursive=True)
-        except Exception:
-            pass
-        ops.mkdir(ops.path(root))
-        ops.mkdir(ops.path(root + "/staging"))
+        # Never remove or reuse an existing selected lake. A rerun must fail
+        # before touching data; choose a new root after inspecting any old one.
+        create_new_root(backend, ops, root)
 
         # stage an immutable COPY of the real silver run (original run left intact)
         src_run = qualify(args.silver_run)
