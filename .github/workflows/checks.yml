@@ -64,7 +64,7 @@ jobs:
             sudo apt-get install -y zstd
           fi
           zstd --version
-      - name: GS-06 global-sort oracle vs partitioned Spark parity; GS-05 silver projection and local silver day
+      - name: GS-06 Spark parity and GS-05 silver/pre-selection publication regressions
         run: make test-spark
   parquet-pilot:
     runs-on: ubuntu-latest
