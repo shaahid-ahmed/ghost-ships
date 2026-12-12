@@ -10,7 +10,8 @@ heuristic", NOT a proof that no feasible assignment exists; callers and docs
 must not read a refusal as evidence that capacity is insufficient.
 """
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+import re
 from typing import Mapping, Optional
 
 
@@ -25,17 +26,22 @@ def _nonnegative_bytes(value, label):
 
 
 def _measured_at(value, label):
-    """A measurement provenance stamp: a nonempty ISO date/datetime string.
-
-    This distinguishes a measured owner input from a guessed one, so the
-    "five individually measured owners" rule is checked, not assumed.
-    """
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{label} must be a nonempty ISO measurement timestamp")
+    """Require a well-formed measurement date; stamp alone cannot prove measurement."""
+    if not isinstance(value, str):
+        raise ValueError(f"{label} must be a canonical ISO date or timestamp")
+    date_only = re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+    timestamp = re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?",
+        value)
+    if not date_only and not timestamp:
+        raise ValueError(f"{label} must be a canonical ISO date or timestamp")
     try:
-        date.fromisoformat(value[:10])
+        if date_only:
+            date.fromisoformat(value)
+        else:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        raise ValueError(f"{label} must start with a canonical ISO date") from None
+        raise ValueError(f"{label} must be a valid ISO date or timestamp") from None
     return value
 
 

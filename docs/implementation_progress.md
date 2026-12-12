@@ -348,7 +348,8 @@ within the team's five separate 500 GiB quotas (not a scope cut),
 planner. It consumes explicit *measured physical HDFS peak* bytes per day
 (raw, typed bronze, quarantine, silver, gold, checkpoints, replication
 overhead and old/new snapshot coexistence), five individually measured owner
-quotas/free/reserved-headroom each with a measurement-provenance stamp, and
+quotas/free/reserved-headroom each with a syntactically validated,
+self-declared measurement date (not independent proof), and
 a shared-filesystem free + reserve cap; it packs largest-day-first (best-fit)
 and returns date→owner assignments and per-owner totals. It refuses
 missing/duplicate 2024 dates, fewer than five measured owners for a full year,

@@ -121,7 +121,8 @@ class ShardPlanTests(unittest.TestCase):
                                   pilot_day_limit=1)
 
     def test_unmeasured_owner_capacity_cannot_be_assumed(self):
-        for bad in (None, "", "   ", "guess", "2026/12/12"):
+        for bad in (None, "", "   ", "guess", "2026/12/12",
+                    "2026-12-12garbage", "2026-12-12Tnotatime"):
             with self.subTest(measured_at=bad), self.assertRaisesRegex(ValueError, "measured_at"):
                 plan_owner_shards([peak("2024-01-01")],
                                   [OwnerCapacity("a", 20, 20, 0, bad)],
