@@ -95,6 +95,11 @@ GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
 including bad-coordinate positions. T2 derives H3.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
+The draft GS-09 `replay.state` is an in-memory single-MMSI fixture only:
+provisional/retracted/unknown transitions are not verified final or censored
+GS-06 events, and its clocks are not measured sink acknowledgement latency.
+Keep GS-09 planned until a reviewed, source-bound file replay and parity path
+land; reject same-time/late unsupported evidence visibly.
 
 ## Verified cluster environment
 
