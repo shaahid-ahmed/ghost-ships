@@ -457,8 +457,87 @@ are clean removals, unlike real outages. Record (aggregate, no vessel identifier
 [q1_injected_controls.json](q1_injected_controls.json); per-case rows stay in the git-ignored run
 directory.
 
+## Reading the GS-05 lake (fixtures and one real published day)
+
+`src/ghost_ships/detectors/q1_silver_input.py` reads Q1's input from GS-05 `silver/heard_at` rows
+instead of the raw daily files. Q1 needs only that table: it holds every usable receipt, with a
+position only when both coordinates are valid, so it gives the focal vessels' full heard timelines
+and the peers' positions (`silver/positions` is its positioned subset). The selection rule is the
+raw-file loader's, unchanged: focal = a valid position in the core box on any evaluation day;
+evaluation days keep every focal receipt plus positioned margin receipts; baseline days keep margin
+receipts only. `receipts_from_heard_at` returns `coverage_gaps.Receipt` objects for the oracle;
+`receipts_df_from_heard_at` returns the `mmsi, t, lat, lon` DataFrame `detect_spark` takes. Both
+also return the per-day source SHA-256, so `source_snapshot` and event IDs are those of the
+raw-file path for the same bytes.
+
+Every row of every requested day is checked before any receipt is selected, and one violation
+fails the whole read: exactly the 15 frozen heard_at fields (the Spark reader also requires the
+exact column names, order and types of `lake.silver_day`, which a test pins); nine-digit MMSI;
+whole-second UTC time on the row's own `date`, `source_date` and `source_file`; lowercase SHA-256
+`source_sha256`, `source_row_key` and `source_snapshot`; the frozen `schema_version`; typed
+`qc_flags`, `same_time_conflict` and `duplicate_multiplicity >= 1`; coordinates both present
+(finite, in range) or both null and agreeing with `has_valid_position`; one source digest per day;
+one `source_snapshot` for the whole read; exactly the requested days (an empty day is refused). In
+Spark every condition is null-safe: a null in any checked field is a violation, and a row with a
+null `date` is checked by its event time. The Python reader is for fixtures and bounded windows and
+refuses more than a caller-given `max_rows`. These are shape and consistency checks on the rows
+given: they do not authenticate the source archive, recompute row keys, or show that a persisted
+table is published, complete or selected (GS-05 acceptance).
+
+`tests/test_q1_silver_input.py` builds the silver rows with GS-05's own code (`bronze.iter_evidence`
+then `views.project_evidence`) from the same synthetic daily files the raw-file loader reads, and
+requires the same receipt multiset and identical events from `coverage_gaps.detect`, including
+unusable positions, exact duplicates, same-second conflicts, multi-line quoted fields and
+leading-zero MMSIs. The Spark reader must give the same receipts, source digests and
+`detect_spark` events and ignore unrequested days. Each violation is tested on a row that is kept
+and on one that selection drops, including the cases raised in review of PR #59 (a forged row key or
+schema version, a second snapshot on the same or another day, a one-row Spark frame with a forged
+file name, upper-case digest and longitude 181, null `source_date`). 20 planted bugs in the reader
+(9 Python, 11 Spark: each removed check, nulls passing in Spark, a wrong focal box, margin or core
+expression, focal kept on baseline days) are each caught.
+
+Where the two inputs differ, silver is stricter, and the test pins each case:
+
+| Case | Raw-file loader | Silver reader |
+|---|---|---|
+| Coordinate text Python's `float` accepts but GS-02 calls malformed (`" 40.5"`, `"4_0.5"`) | positioned receipt | receipt without a position |
+| Vessel in the core only on a row with an invalid time or a time outside the file's day | focal (its other receipts kept) | not focal |
+
+On the real pilot and February days, invalid and outside-day times were 0, so the second case did
+not occur there; the first has not been measured on real files. Rows of the wrong width (used by
+the raw loader if they reach the latitude column) cannot occur in a validated day, because GS-02
+rejects the whole day.
+
+**One real published day (2024-01-02).** `scripts/q1_silver_real_check.py` ran on YARN
+(`application_1788279331828_16489`, 4 executors, Spark 3.5.3; `yarn application -status`:
+FINISHED / SUCCEEDED, saved in `docs/q1_silver_real_check_2024-01-02_yarn_status.txt`). It read a
+read-only copy of the reviewed GS-05 generation (`silver-lake-reviewed-2024-01-02`, snapshot
+`99d28685…`, shared by its owner; checksums equal to the selected generation) with the Spark reader,
+and the same day's NOAA file (SHA-256 `43bf674d…`, 198,321,651 bytes consumed) with the raw-file
+Spark loader the pilot and February runs used, as one New York Bight evaluation day with no baseline:
+
+| Check | Result |
+|---|---|
+| heard_at rows through the reader's contract checks | 7,292,731 of 7,292,731, no violation |
+| Raw rows read (invalid MMSI / time / outside day) | 7,292,731 (0 / 0 / 0) |
+| Receipts kept: silver / raw | 281,634 / 281,634 |
+| Receipts only in silver / only in raw | 0 / 0 |
+| Focal vessels: silver / raw | 416 / 416 |
+| Source digest and snapshot equal the declared values | yes |
+
+So on real published rows the reader hands the detector exactly the raw path's input, and neither
+documented difference occurred on this day. Time: 47.7 s to read, check and select silver, 78.5 s
+for the raw path, 3.7 s to compare. Record: `docs/q1_silver_real_check_2024-01-02.json` (aggregate
+only, no vessel identifiers); `tests/test_q1_silver_real_check.py` covers the script on fixtures
+(pass, documented-difference and receipt-difference reports, wrong declared digest or snapshot,
+contract violation).
+
+Not done: one day and one region, with no detection run (one day with no baseline gives only
+`unknown`). A Q1 run from the lake needs a published silver window of 29 evaluation plus 28
+baseline days, which does not exist yet.
+
 ## Not done
 
-Spark run on the GS-05 lake (not built yet), more regions and months on YARN (February 2024 in NY
+Spark run on the GS-05 lake (reader drafted and fixture-tested above; no persisted window to read yet), more regions and months on YARN (February 2024 in NY
 Bight is done), a scaling measurement (executors, splittable input), and injected controls on other
 days, regions, window lengths and sparser vessels.
