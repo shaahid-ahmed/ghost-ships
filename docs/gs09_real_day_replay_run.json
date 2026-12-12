@@ -26,9 +26,12 @@
   "same_time_conflict_mmsi_deferred": 1,
   "same_time_conflict_rows_deferred": 53,
   "source": {
+    "claimed_window": "event_time_utc in [2024-01-02T00:00:00+00:00, 2024-01-02T01:00:00+00:00)",
     "generation": "silver-2024-01-02",
-    "slice": "event_time_utc in [2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)",
-    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+    "observed_event_time_max": "2024-01-02T00:59:59+00:00",
+    "observed_event_time_min": "2024-01-02T00:00:00+00:00",
+    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+    "window_validated": true
   },
   "status": "passed",
   "status_counts": {
@@ -36,9 +39,9 @@
     "unknown": 1647
   },
   "timing_seconds": {
-    "read": 4.04,
-    "replay_two_windowings": 22.54
+    "read": 4.23,
+    "replay_two_windowings": 22.78
   },
-  "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed 2024-01-02 silver heard_at (first event-time hour). Not a full day, Q1 baseline, or live feed; no final/censored/canonical id emitted.",
+  "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed 2024-01-02 silver heard_at. Not a full day, Q1 baseline, or live feed; no final/censored/canonical id emitted.",
   "windows_at_60s": 60
 }

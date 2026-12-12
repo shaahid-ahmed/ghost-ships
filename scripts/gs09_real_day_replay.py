@@ -11,7 +11,8 @@ classification). It is NOT a Q1 baseline, a full-day run, or a live feed.
 
 Usage:
   python scripts/gs09_real_day_replay.py --slice <heard_at.parquet> \
-      --expected-snapshot <64-hex> --out docs/gs09_real_day_replay_run.json
+      --expected-snapshot <64-hex> --out docs/gs09_real_day_replay_run.json \
+      --window-start 2024-01-02T00:00:00Z --window-end 2024-01-02T01:00:00Z
 """
 from __future__ import annotations
 
@@ -45,11 +46,47 @@ def status_counts(alerts) -> dict:
     return out
 
 
+def _parse_instant(value: str) -> datetime:
+    """Parse an ISO-8601 UTC instant; require an explicit UTC designator."""
+    t = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if t.tzinfo is None:
+        raise ValueError(f"window bound {value!r} must carry a UTC offset (e.g. ...Z)")
+    return t.astimezone(timezone.utc)
+
+
+def check_window(receipts, start: datetime, end: datetime):
+    """Fail closed unless every receipt's event time lies in [start, end).
+
+    Returns (min_event, max_event). Raises ValueError naming the first receipt
+    outside the claimed window, so the report can never mislabel the input it
+    actually processed (e.g. Feb-5 receipts reported as the Jan-2 hour).
+    """
+    if end <= start:
+        raise ValueError("window end must be strictly after window start")
+    if not receipts:
+        raise ValueError("no receipts to validate against the claimed window")
+    lo = hi = receipts[0].event_time_utc
+    for r in receipts:
+        t = r.event_time_utc
+        if not (start <= t < end):
+            raise ValueError(
+                f"receipt (mmsi={r.mmsi}, event_time_utc={t.isoformat()}) is outside the "
+                f"claimed window [{start.isoformat()}, {end.isoformat()}); the slice does not "
+                "match the declared time window")
+        lo = min(lo, t)
+        hi = max(hi, t)
+    return lo, hi
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--slice", required=True)
     ap.add_argument("--expected-snapshot", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--window-start", required=True,
+                    help="claimed slice window start, ISO-8601 UTC (inclusive); validated against the data")
+    ap.add_argument("--window-end", required=True,
+                    help="claimed slice window end, ISO-8601 UTC (exclusive); validated against the data")
     ap.add_argument("--min-gap-seconds", type=int, default=600,
                     help="replay silence threshold (replay cadence, NOT the GS-06 coverage threshold)")
     ap.add_argument("--allowed-lateness-seconds", type=int, default=300)
@@ -66,6 +103,12 @@ def main() -> int:
     distinct_mmsi = len({r.mmsi for r in receipts})
     snapshots = {r.source_snapshot for r in receipts}
     assert snapshots == {args.expected_snapshot}, "slice is not a single expected snapshot"
+
+    # Fail closed unless the data actually lies in the claimed window, BEFORE any
+    # report is produced — the report must describe the input it really processed.
+    window_start = _parse_instant(args.window_start)
+    window_end = _parse_instant(args.window_end)
+    observed_min, observed_max = check_window(receipts, window_start, window_end)
 
     # Real AIS contains same-event-time receipts for a vessel (GS-05 flags these as
     # same_time_conflict / duplicate_multiplicity). The single-MMSI replay state
@@ -131,12 +174,15 @@ def main() -> int:
                  if a.status == "provisional" and a.acquisition_seconds is not None)
     evidence = {
         "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed "
-                "2024-01-02 silver heard_at (first event-time hour). Not a full day, "
-                "Q1 baseline, or live feed; no final/censored/canonical id emitted.",
+                "2024-01-02 silver heard_at. Not a full day, Q1 baseline, or live feed; "
+                "no final/censored/canonical id emitted.",
         "source": {
             "generation": "silver-2024-01-02",
             "source_snapshot": args.expected_snapshot,
-            "slice": "event_time_utc in [2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)",
+            "claimed_window": f"event_time_utc in [{window_start.isoformat()}, {window_end.isoformat()})",
+            "observed_event_time_min": observed_min.isoformat(),
+            "observed_event_time_max": observed_max.isoformat(),
+            "window_validated": True,
         },
         "replay_params": {
             "min_gap_seconds": min_gap_seconds,
