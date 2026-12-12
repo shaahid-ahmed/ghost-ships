@@ -277,9 +277,27 @@ omissions, not recall or precision. 16 tests, including detectors that always sa
 `supported` (both fail), no adequately covered case (fails) and a short selection (`incomplete`). Record in
 q1_injected_controls.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected
-controls on other days/regions/window lengths. Team decision needed: the baseline needs four
-prior weeks, so the Q1 dev window must be February or later with January loaded.
+Q1 dev month on Spark/YARN (2026-12-10; `scripts/q1_month.py`, two-pass read in `q1_spark_input`):
+February 2024, NY Bight, all 29 days evaluated against a 28-day January baseline (dev window agreed by the
+team). Application `application_1788279331828_15797` (runner-reported; a saved `yarn application -status`
+shows FINISHED / SUCCEEDED, 2,123 s wall), 4 executors: 57 hash-bound days, 425,692,758 rows read,
+17,010,876 receipts, 953 focal vessels, 15,808 events, each in exactly one bucket: 4,593 counted in the
+study (final, February, both endpoints in the core box), 3,491 February finals with an endpoint outside
+the core, 563 censored on February days, 6,813 finals and 348 censored on the January baseline days. Of
+the 4,593: 3,474 `supported`, 47 `coverage_drop`, 1,072 `unknown` (23.3% of the 4,593; mostly `long_gap`,
+then `sparse_peers`). 1,272 s read/parse and 847 s detection; not a scaling measurement. All 17 report
+checks pass (the saved YARN status and the pilot run are both required: without either the report
+is `incomplete`, tested), including that the run was a YARN application named in the runner log (a
+`local[2]` run fails, tested) and the pilot day: all 94 gaps the one-day pilot counted on 2024-02-05 are reproduced
+identically, and the 78 extra ones there all ended after the pilot's window end (2024-02-06 00:00 UTC;
+58 on Feb 6, the rest by Feb 22): 70 right-censored in the pilot, 8 too close to its end to start a gap.
+The exact spec is committed (q1_month_spec_2024-02.json) so every source hash can be checked against
+NOAA; the application, timings and per-day counts are runner-reported. No month-long single-node oracle.
+Not GS-13 capacity evidence: an unapproved historical experiment, not to be repeated before a
+recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json.
+
+Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths.
 
 ## GS-13 — in progress, not approved
 
@@ -406,7 +424,10 @@ Still open:
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
 
-## GS-12 — still in progress
+## GS-12 — completed (T2)
+
+Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets
+the GS-12 acceptance text as written; multi-day / dev-month views move to GS-17.
 
 U0 synthetic-fixture review page exists. U1 (pilot map) merged via PR #33 and
 is backed by a genuinely produced detector run, not hand-written records:
@@ -466,15 +487,15 @@ as text. Each of 14 builder mutations, 14 mutations of the first review fixes, 1
 second-round fixes and 6 of the digest pinning made the suite fail (two further mutants were equivalent: a redundant
 `isfinite` was removed; escaping inside the "counts match" branch cannot change output).
 
-Still open for U1:
-- One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
-- Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
+Limits of the delivered U1 (carried to GS-17 where they are scope):
+- One evaluation day and one region. Multi-day / dev-month views, and how to display the
+  February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
+- Gap detector only. No GS-07 close-pair events until GS-05 publishes `silver/positions`.
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector
   version or config) builds as `UNVERIFIED_RUN` until its digests are reviewed into
   `PILOT_ANCHOR` together with its committed summary.
-- Completion of GS-12 is the product owner's call.
 
 ## GS-04 — completed (T3)
 

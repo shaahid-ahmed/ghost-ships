@@ -10,11 +10,12 @@ hash of what was parsed, and quoted multi-line records are read exactly as the o
 
 Every record then goes through q1_pilot's own rules and helpers: the MMSI pattern, GS-02 timestamp
 validation, the outside-source-day quarantine, position validity, the region's core and margin
-boxes and the epoch conversion. Selection is the oracle's:
+boxes and the epoch conversion. Selection is the oracle's (q1_pilot.load_receipts_window), for one
+evaluation day (the pilot) or several (a month):
 
-- focal vessels: a valid MMSI with a valid position inside the core box on the evaluation day
+- focal vessels: a valid MMSI with a valid position inside the core box on ANY evaluation day
   (any timestamp, as in the oracle's first pass);
-- evaluation day: every usable receipt of a focal vessel, plus positioned receipts in the margin;
+- evaluation days: every usable receipt of a focal vessel, plus positioned receipts in the margin;
 - baseline days: positioned receipts in the margin.
 
 The counts the oracle reports (rows read and kept per day, invalid MMSI/time, outside source day,
@@ -105,20 +106,23 @@ def _cli_records(exe, content, name):
         raise ValueError(f"{name}: decoder failed with exit code {rc}")
 
 
-def select(rows, day: str, eval_day: str, region, counts: Counter, focal: set):
-    """q1_pilot's per-record decisions; yields candidate receipts and fills counts and focal.
+def focal_mmsi(rows, region) -> set:
+    """Pass-1 rule of q1_pilot.load_receipts_window: a valid MMSI with a valid core position."""
+    found = set()
+    for row in rows:
+        if len(row) > q1.I_LAT and q1.MMSI_RE.fullmatch(row[q1.I_MMSI]):
+            pos = q1._position(row[q1.I_LAT], row[q1.I_LON])
+            if pos and region.in_core(*pos):
+                found.add(row[q1.I_MMSI])
+    return found
 
-    Evaluation-day receipts are all candidates, because focal membership is only known after every
-    evaluation-day record has been seen; the join that follows keeps the oracle's set.
-    """
+
+def select(rows, day: str, region, counts: Counter, keep):
+    """q1_pilot._rows_to_receipts, record by record: count every outcome and yield the usable
+    receipts that `keep(mmsi, near)` accepts."""
     for row in rows:
         counts[("read", day)] += 1
-        long_enough = len(row) > q1.I_LAT
-        pos = q1._position(row[q1.I_LAT], row[q1.I_LON]) if long_enough else None
-        if (day == eval_day and long_enough and q1.MMSI_RE.fullmatch(row[q1.I_MMSI])
-                and pos and region.in_core(*pos)):
-            focal.add(row[q1.I_MMSI])
-        if not long_enough:
+        if len(row) <= q1.I_LAT:
             counts[("bad_time", day)] += 1
             continue
         mmsi, ts = row[q1.I_MMSI], row[q1.I_TIME]
@@ -131,27 +135,43 @@ def select(rows, day: str, eval_day: str, region, counts: Counter, focal: set):
         if ts[:10] != day:
             counts[("outside", day)] += 1
             continue
+        pos = q1._position(row[q1.I_LAT], row[q1.I_LON])
         near = pos is not None and region.in_margin(*pos)
-        if day == eval_day or near:
+        if keep(mmsi, near):
             yield ("cand", day, mmsi, q1.epoch(ts), pos[0] if pos else None, pos[1] if pos else None,
                    near, None, None)
 
 
-def parse_partition(files, eval_day: str, region):
-    """Executor side: for each (path, bytes) day, one source row (hash of those bytes), then the
-    candidate receipts, counts and focal MMSIs parsed from the same bytes."""
+def _source_row(day, content, decoder):
+    return ("source", day, None, None, None, None, None, len(content),
+            hashlib.sha256(content).hexdigest() + " " + decoder)
+
+
+def focal_partition(files, region):
+    """Pass 1 (evaluation days only): source hash rows and focal MMSIs."""
     for path, content in files:
         day = source_day(path)
-        name = pathlib.PurePosixPath(str(path)).name
-        decoder, rows = records(content, name)
-        yield ("source", day, None, None, None, None, None, len(content),
-               hashlib.sha256(content).hexdigest() + " " + decoder)
-        counts, focal = Counter(), set()
-        yield from select(rows, day, eval_day, region, counts, focal)
+        decoder, rows = records(content, pathlib.PurePosixPath(str(path)).name)
+        yield _source_row(day, content, decoder)
+        for mmsi in focal_mmsi(rows, region):
+            yield ("focal", day, mmsi, None, None, None, None, None, None)
+
+
+def parse_partition(files, eval_days, region, focal):
+    """Pass 2 (every day): source hash rows, counts, and the receipts the oracle keeps: on an
+    evaluation day every receipt of a focal vessel or near the region, otherwise near only."""
+    for path, content in files:
+        day = source_day(path)
+        decoder, rows = records(content, pathlib.PurePosixPath(str(path)).name)
+        yield _source_row(day, content, decoder)
+        counts = Counter()
+        if day in eval_days:
+            keep = lambda mmsi, near: near or mmsi in focal
+        else:
+            keep = lambda mmsi, near: near
+        yield from select(rows, day, region, counts, keep)
         for (kind, d), n in counts.items():
             yield (kind, d, None, None, None, None, None, n, None)
-        for mmsi in focal:
-            yield ("focal", eval_day, mmsi, None, None, None, None, None, None)
 
 
 def consumed_sources(parsed) -> dict:
@@ -165,45 +185,54 @@ def consumed_sources(parsed) -> dict:
     return dict(sorted(out.items()))
 
 
-def load_receipts_spark(spark, paths, region, eval_day: str, baseline_days):
+def load_receipts_spark(spark, paths, region, eval_days, baseline_days):
     """Receipts DataFrame (mmsi, t, lat, lon), oracle-comparable counts, the consumed sources and
-    the persisted parsed frame (keep it until the run ends; consumed_sources(parsed) re-checks)."""
+    the persisted pass-2 frame (keep it until the run ends; consumed_sources(parsed) re-checks).
+
+    ``eval_days`` is one day (the pilot) or several (a month): the same rule as
+    q1_pilot.load_receipts_window. Pass 1 reads the evaluation days and collects the focal MMSIs
+    (a small set) to the driver; pass 2 reads every day with that set broadcast, so only kept
+    receipts are ever materialised. Both passes hash the bytes they parse; they must agree.
+    """
     from pyspark import StorageLevel
     from pyspark.sql import functions as F
 
+    eval_days = [eval_days] if isinstance(eval_days, str) else sorted(eval_days)
+    eval_set = frozenset(eval_days)
     paths = [str(p) for p in paths]
     by_day = Counter(source_day(p) for p in paths)
-    want = {eval_day, *baseline_days}
-    if set(by_day) != want or any(n != 1 for n in by_day.values()):
+    want = set(eval_days) | set(baseline_days)
+    if set(by_day) != want or any(n != 1 for n in by_day.values()) or eval_set & set(baseline_days):
         raise ValueError(f"input files must be exactly one per day for {sorted(want)}; got {dict(by_day)}")
+    sc = spark.sparkContext
+    eval_paths = [p for p in paths if source_day(p) in eval_set]
 
-    files = spark.sparkContext.binaryFiles(",".join(paths), minPartitions=len(paths))
+    first = spark.createDataFrame(
+        sc.binaryFiles(",".join(eval_paths), minPartitions=len(eval_paths))
+        .mapPartitions(lambda it: focal_partition(it, region)), ROW_SCHEMA).persist(StorageLevel.MEMORY_AND_DISK)
+    first_sources = consumed_sources(first)
+    focal = frozenset(r["mmsi"] for r in first.where(F.col("kind") == "focal").select("mmsi").distinct().collect())
+    first.unpersist()
+    shared = sc.broadcast(focal)
+
     parsed = spark.createDataFrame(
-        files.mapPartitions(lambda it: parse_partition(it, eval_day, region)),
+        sc.binaryFiles(",".join(paths), minPartitions=len(paths))
+        .mapPartitions(lambda it: parse_partition(it, eval_set, region, shared.value)),
         ROW_SCHEMA).persist(StorageLevel.MEMORY_AND_DISK)
-
     sources = consumed_sources(parsed)
     if sorted(sources) != sorted(want):
         raise ValueError(f"parsed days {sorted(sources)} differ from the requested days {sorted(want)}")
+    if any(first_sources[d] != sources[d] for d in eval_days):
+        raise ValueError("an evaluation day's bytes differed between the two passes")
     counts = Counter()
     for r in (parsed.where(F.col("n").isNotNull() & (F.col("kind") != "source"))
               .groupBy("kind", "day").agg(F.sum("n").alias("n")).collect()):
         counts[(r["kind"], r["day"])] = int(r["n"])
-
-    focal = parsed.where(F.col("kind") == "focal").select("mmsi").distinct()
-    focal_n = focal.count()
-    cand = parsed.where(F.col("kind") == "cand")
-    on_eval = (cand.where(F.col("day") == eval_day)
-               .join(F.broadcast(focal.withColumn("is_focal", F.lit(True))), "mmsi", "left")
-               .where(F.col("near") | F.col("is_focal").isNotNull()))
-    baseline = cand.where((F.col("day") != eval_day) & F.col("near"))
-    cols = ["day", "mmsi", "t", "lat", "lon"]
-    receipts = on_eval.select(*cols).unionByName(baseline.select(*cols))
+    receipts = parsed.where(F.col("kind") == "cand")
     kept = {r["day"]: int(r["count"]) for r in receipts.groupBy("day").count().collect()}
-
     stats = {
         "days": {d: {"rows_read": counts[("read", d)], "rows_kept": kept.get(d, 0)} for d in sorted(want)},
-        "focal_vessels": focal_n,
+        "focal_vessels": len(focal),
         "rows_invalid_mmsi": sum(counts[("bad_mmsi", d)] for d in want),
         "rows_invalid_time": sum(counts[("bad_time", d)] for d in want),
         "rows_outside_source_date": sum(counts[("outside", d)] for d in want),

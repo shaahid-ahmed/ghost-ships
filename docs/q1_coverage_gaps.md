@@ -228,6 +228,95 @@ canonical events hash) with Spark's text reader, but its source provenance was o
 pre-submit hashes and it relied on a line-framing preflight; the PR #37 review asked for the bytes
 Spark consumes to be bound to the spec, which the run above does.
 
+## Q1 dev month on Spark/YARN: February 2024
+
+The course minimum for Q1 is a dev-month run (course_alignment.md). Every day of February 2024 is an
+evaluation day (29 days, NY Bight), with the 28 days before it (2024-01-04..01-31) as baseline, the
+same detector (`gs06-oracle-0.2`) and config (`00172a02a29e41bf`) as the pilot.
+
+`scripts/q1_month.py` has three steps. `template` (laptop) freezes the month, region, thresholds and
+detector version. `prepare` (Dataproc master) downloads each of the 57 days from NOAA, records its
+SHA-256, checks its size against Content-Length, runs `zstd -t`, and cross-checks every day that is
+also in an earlier validated spec (`--known`). These days were not fetched through the GS-02
+ingest, so this is their provenance. `run_q1_spark_yarn.sh` then uploads them to a new HDFS root and
+submits the job. The job reads in two passes over the same files. Pass 1 finds the focal vessels
+(a core-box position on any evaluation day) and broadcasts them. Pass 2 keeps focal and margin
+receipts on evaluation days and margin receipts only on baseline days
+(`q1_pilot.load_receipts_window`, the oracle's rule). Every task hashes the bytes it parses, and the
+job requires those hashes to equal the spec before detection and again after output. `report`
+(laptop) needs two pieces of evidence: a saved `yarn application -status` (`--application-status`)
+and the earlier one-day pilot run (`--pilot-run`). Without either, the result is `incomplete` (exit 3)
+and nothing is written, even if every check that did run passed. With both, it passes only if all
+17 checks hold. 13 are the pilot comparator's checks that apply without a
+month-long oracle: same spec, detector, config and snapshot; consumed bytes equal to the spec before
+and after; HDFS inputs; runner record consistent; known days cross-checked; event total and status
+table recomputed from the events; every event bound to this config and snapshot; all 29 days
+evaluated. The other 4 are: the run was a YARN application (`master` is `yarn`, the application ID is
+well formed and is the one application in the runner's log; a `local[2]` run, a malformed ID, or an ID
+missing from the log fails); a saved `yarn application -status` names the same application as
+FINISHED / SUCCEEDED; every event lands in exactly one accounting bucket (below); and the one-day
+pilot is reproduced (below).
+
+Tests: `tests/test_q1_month.py` (18: template, prepare, each report check failing on its own, the
+execution-mode, YARN-status and accounting checks, the receipt, and the pilot-day check, including a
+changed, missing or unexplained gap); `tests/test_q1_spark_input.py`
+(`TestSeveralEvaluationDays`: Spark equals the oracle over several evaluation days, and a month-style
+job equals `coverage_gaps.detect`).
+
+**Cluster result (2026-12-10 UTC, `application_1788279331828_15797`, Spark 3.5.3 on YARN):** 4
+executors x 1 core x 2 GiB, 57 input partitions, 64 shuffle partitions. `yarn application -status`
+(saved on the master 2026-12-11 05:51 UTC): FINISHED / SUCCEEDED, 2,123 s wall, 26,085,200 MB-seconds,
+8,488 vcore-seconds. (The application name still read "pilot on raw days"; the job now names the number
+of evaluation days.) 425,692,758 rows read from
+HDFS; every consumed hash equals the spec before and after the run; 17,010,876 receipts kept; 953 focal
+vessels; 15,808 events (3,503 final `supported`, 245 final `coverage_drop`, 11,149 final `unknown`,
+911 censored). Time: 1,272 s to read, hash, parse and select (Python parsing in 57 non-splittable
+tasks), 847 s to detect and write. All 17 report checks pass and the report status is `passed`.
+
+**Every event accounted for.** The 15,808 events fall into exactly one bucket each: **4,593
+counted** (final, event date in February, both endpoints in the core box, the pilot's rule); 3,491
+February finals with an endpoint outside the core; 563 censored on February days; and 6,813 finals and
+348 censored on the January baseline days. The baseline-day events come from vessels heard near the
+region before the month; the same window produces them, but they are not month results.
+
+In the study, the **4,593 counted gaps** on all 29 days (85 to 206 a day) are **3,474 `supported`, 47
+`coverage_drop` and 1,072 `unknown` (23.3% of the 4,593, not of all events)**. Reasons for `unknown` (a gap can have several):
+`long_gap` 789, `sparse_peers` 253, `endpoints_far_apart` 40, `zero_baseline` 1. Distinct vessels:
+285 with a `supported` gap, 11 with a `coverage_drop` gap, 268 with an `unknown` one. Median
+duration: `supported` 466 min, `coverage_drop` 306 min, `unknown` 2,697 min (mostly `long_gap`).
+
+**Pilot day reproduced.** 2024-02-05 is both the pilot day and a month day, from the same source
+bytes (all 5 pilot days' hashes equal the month spec's). All 94 gaps the pilot counted there
+reappear in the month run with identical endpoints, class, evidence and geometry. The month run
+counts 78 more on that day (172 in all: 138 `supported`, 34 `unknown`). Every one of them started on
+Feb 5 and ended after the pilot's window end (2024-02-06 00:00 UTC; the check enforces that bound, not
+a same-day end): 58 ended on Feb 6, 15 on Feb 7-10 and 5 later, the last on Feb 22. 70 were
+right-censored in the pilot, and 8 started less than 60 minutes before its end, so the pilot had no
+event for them. None is unexplained.
+
+**What is checkable and what is runner-reported.** The exact spec is committed
+([q1_month_spec_2024-02.json](q1_month_spec_2024-02.json); its SHA-256 is the run's `spec_sha256`):
+anyone can re-download each NOAA day, compare its SHA-256 and size, and recompute the source snapshot.
+The record's `receipt` lists each day's hash, bytes and read/kept row counts. The application ID,
+master, executors, timings, per-day row counts and the YARN status come from the job, the runner and the
+master; this repository cannot re-execute the run, so they are runner-reported.
+
+**Not capacity evidence (GS-13): an unapproved historical experiment.** GS-13 is not approved, and
+no month-scale quota, replication or headroom budget was approved before this run. Measured on 2026-12-11 05:51 UTC: the month's HDFS root
+holds 11.0 G at replication 1; the user directory holds 13.9 G of a 500 G space quota (486.1 G left);
+the master's working copy is 11 G. These readings were taken by the author on the master and are
+author-reported, not independently inspectable. They record what one run used; they are not an approved
+budget, and say nothing about annual feasibility. No month-scale run will be repeated until a dated
+quota/replication/headroom decision and an explicit PO authorization are recorded.
+
+Limits: one region and one month; not GS-13 capacity evidence. There is no single-node oracle over the whole month, so
+correctness rests on the pilot-day oracle parity, the synthetic multi-day parity tests and the
+reproduced pilot day. Python parsing of non-splittable files dominates the time, and this is one run
+on 4 executors, not a scaling measurement. `supported` means peers were heard around both
+endpoints while the vessel was silent; it does not mean intent. Record (aggregate, no vessel
+identifiers): [q1_month_run.json](q1_month_run.json); events stay on HDFS and in the git-ignored run
+directory.
+
 ## Coverage grid (Hadoop MapReduce and Spark)
 
 A reference primitive, not a coverage verdict: distinct MMSIs heard with a valid position per
@@ -370,6 +459,6 @@ directory.
 
 ## Not done
 
-Spark run on the GS-05 lake (not built yet), more evaluation days and regions on YARN, a scaling
-measurement (executors, splittable input), and injected controls on other days, regions, window
-lengths and sparser vessels.
+Spark run on the GS-05 lake (not built yet), more regions and months on YARN (February 2024 in NY
+Bight is done), a scaling measurement (executors, splittable input), and injected controls on other
+days, regions, window lengths and sparser vessels.
