@@ -244,6 +244,44 @@ source/table verifier. Its `atomic_overwrite=True` backend flag is an assertion,
 not a cluster measurement. No HDFS pointer was published, no cross-user shard
 index was selected, and no quota release follows. Keep GS-05 `in_progress`.
 
+### GS-05 real HDFS backend + bounded on-cluster verification — this branch
+
+`lake.hdfs_backend.HdfsBackend` now supplies a concrete, link-aware backend for
+the above protocol (it does **not** reimplement the protocol's selection logic).
+It reaches a real Hadoop `FileContext` through the PySpark JVM gateway: link-aware
+`lstat` (`getFileLinkStatus`, non-following), exclusive create, same-filesystem
+rename with and without `Options.Rename.OVERWRITE`, and a namenode-arbitrated
+exclusive-create lock (`.publish.lock`). All raw JVM glue is isolated behind a
+small `_Ops` surface so the adapter is testable in process. Targeted tests
+(`tests/test_lake_hdfs_backend.py`, demonstrated RED→GREEN: 8 errors with the
+module absent → 8 OK) run the **actual** `publish_hdfs_snapshot`/`read_hdfs_selected`
+protocol through the adapter against an in-process FileContext emulation backed by
+a temp dir with real OS symlinks.
+
+A bounded on-cluster check (`scripts/gs05_hdfs_backend_cluster_check.py`, run with
+a `local[1]` client driver on `nyu-dataproc-m`, Hadoop 3.3.6, tiny KB fixtures
+under the caller's own HDFS home, all removed after; evidence in
+`docs/gs05_hdfs_backend_cluster_run.json`) **PROVED on real HDFS**: (1) an atomic
+selected-pointer swap via same-directory overwrite rename (old bytes fully
+replaced, source pending file gone, no `.selected.pending` residue); (2)
+crash/recovery — an exception before the pointer move left the prior selection
+intact and non-corrupt with the half-published generation present-but-unselected,
+and a rerun recovered to the new generation; (3) link-aware `lstat` classifying a
+real directory/file; plus the all-or-nothing cross-directory generation rename and
+single-process exclusive-create lock mutual exclusion.
+
+**Honest boundaries (unproven obligations).** This HDFS has symlinks **disabled
+server-side** (`createSymlink` → `UnsupportedOperationException: Symlinks not
+supported`), so end-to-end symlink *rejection* is proven only by the local
+emulation (real OS symlinks), not by a real HDFS symlink; the namespace is
+inherently link-free. True simultaneous **multi-host lock contention was NOT
+executed** — only single-process acquire/block/release — and a crashed holder's
+stale lock is not auto-reclaimed (no lease/TTL). A pre-submit read-back hash does
+not prove the bytes a later worker consumes. No full-year run, replication/spill
+measurement, or GS-13 capacity approval. HDFS rename atomicity is real within a
+namespace (demonstrated here); it does **not** hold for object-store filesystems
+that emulate rename by copy. GS-05 remains `in_progress`.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
