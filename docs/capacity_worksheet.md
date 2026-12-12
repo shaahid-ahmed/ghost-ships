@@ -16,6 +16,7 @@ the full-year run is approved; the projection is only as honest as its worst cel
 | Pilot days downloaded + checksummed | 3 (2024-01-01..03) | `data/raw/_manifest.jsonl` |
 | Decompression ratio | **3.78x** (198.3 MB -> 749.4 MB) | `ais-2024-01-02` full decode |
 | Rows in one day | **7,292,731** | full decode line count |
+| Re-verify three-day pilot on local Mac (2026-12-12) | **21,873,664 rows / 594,421,628 compressed B in 283.37 s wall** (77,191 rows/s; 2.001 MiB compressed/s; `user 281.84 s`, `sys 4.01 s`) | `/usr/bin/time -p python3 scripts/verify_pilot.py --raw-dir data/raw --output-dir <fresh ignored scratch> --budget-gib 1` on code base `63bfec7`; all three days `validated`, contiguous, `counts_complete: true`. Full private summary sha256 `56b62fce2e62fae7d19d4adc17c64314d57158f0745f031307f252cc4763e5fd`; command output and full private summary are not committed. Local timing includes reading/decoding/validation and report writes; not download, cluster workers, typed conversion, a seasonal rate or annual approval. |
 | Projected uncompressed CSV, full year | **~316 GiB** (83.69 x 3.78) | ratio x measured compressed |
 | Projected rows, full year | **~3.3 billion** (0.0368 rows per compressed byte) | day-2 rows / day-2 bytes x total |
 | Raw-string Parquet *probe* on one full pilot day | **204,129,962 B / 7,292,731 rows in 19.71 s** (Jan 2) | Local macOS Python 3.12.10 / PyArrow 24.0.0; 17 source columns as strings, zstd ParquetWriter batches of 50,000; source SHA `43bf674d...`; output SHA `75d4bbd...`; **not** GS-05 typed bronze, YARN, HDFS or cluster throughput |
@@ -39,6 +40,13 @@ experimental script remains in local scratch (`gs13_raw_parquet_probe.py`, SHA-2
 cluster script is committed at `scripts/capacity_probe.py` and needs no new package
 beyond the cluster-provided Spark.
 
+`docs/pilot_validation_timing_2026-12-12.json` contains the identifier-free
+three-day timing aggregate and SHA-256 of the private full summary/log. The
+observed 77,191 rows/s is a **single local January sample**, not a year-rate
+forecast; it does not replace the unknown seasonal throughput, network time,
+or YARN placement. The runtime report's two partition entries are for one
+container on one host, not two workers with measured parallel scaling.
+
 HDFS quota probes: November 19 `/user/sn4272_nyu_edu` had `500 G` space quota,
 `499.6 G` remaining and `300 K` namespace quota; after the November 28 UTC
 one-day probe it had `499.3 G` remaining, with the probe's Parquet file at
@@ -46,12 +54,87 @@ replication 1. This is shared, changing space, not annual storage approval;
 see [cluster probe evidence](cluster_capacity_probe.json) and
 [historical environment evidence](cluster_verification.json).
 
+## Post-silver one-day storage warning (read-only HDFS check, 2026-12-12 05:55 UTC)
+
+The actual Jan-2 YARN run (`application_1788279331828_16250`) wrote and read
+back 7,292,731 rows in **each** silver table. `hdfs dfs -du -s` now reports
+`heard_at` **586,036,263 B** and `positions` **589,372,976 B** (logical and
+physical equal at the observed replication 1). This is a different schema
+and compression profile from the raw-string probe above. The HDFS home quota
+read-back is **536,870,912,000 B** (500 GiB), with **534,223,543,875 B**
+remaining at this instant; quota is shared and changes. The Jan-2 local
+source-bound typed bronze/quarantine is **669,366,909 B**, but that output
+was measured on the Mac, not independently recomputed from the HDFS copy.
+
+**Stress scenario, not a forecast:** assuming every day were exactly Jan 2,
+366 × (669,366,909 typed + 586,036,263 heard + 589,372,976 positions) bytes
+plus the HEAD-listed **89,861,009,371** raw bytes would total
+**765,049,079,539 B (712.51 GiB)** at replication 1, before gold, coverage,
+spills, checkpoints or retained old/new snapshots. That exceeds the nominal
+500 GiB quota and the worksheet's 350 GiB usable budget after 30% headroom.
+Seasonal distributions and source sizes differ; do not present this synthetic
+repeat-day calculation as a measured annual requirement. **GS-13 remains
+unapproved; GS-14 must not bulk ingest.** Next: a separately authorized,
+resource-capped representative non-January day measuring typed and silver
+bytes, replication, spill and runtime, with an explicit storage/spend decision
+before multi-day or annual work.
+
+## PO decision: use the team's per-person quotas, not a scope cut (2026-12-12)
+
+The product owner directed the team to work **within the quota**, reporting
+500 GiB **per person** across five team members, while preserving the approved
+366-day 2024 scope. Only the PO's HDFS home quota has been read back live;
+other members' quotas, free bytes, identities and willingness to host data
+are **not verified**. Most HDFS homes are owner-private (`drwx------`),
+including the PO's; a separate teammate cannot read or write there just
+because a five-person quota sum exists. Do not borrow credentials, grant broad
+world ACLs or infer a shared writable namespace. The HDFS filesystem itself
+reported **1.3 TiB available** at the read time (shared and time-varying):
+adding five nominal 500 GiB quotas does not create 2.5 TiB of physical free
+space or an allocation reservation.
+
+**Proposed five-shard design (not approved for bulk execution):** each consenting
+team member authenticates as themselves and owns an immutable subset of source
+days under their own HDFS home, with raw evidence, typed bronze/quarantine,
+`heard_at` and valid-only `positions` in that **same quota**. Compute the
+partition from actual per-day HEAD sizes plus representative typed/silver
+measurements, not equal day counts; rebalance before writing. Give only
+named team principals scoped read/traverse ACLs for published generations,
+never broad access or write access to other owners' immutable data. A central
+PO-owned **metadata-only** index lists day→owner/root, source digest, schema,
+policy and committed generation; it is selected atomically only after every
+shard's readiness, per-file digests, read-back and cross-user read permissions
+have been checked. If the HDFS pointer/backend semantics cannot be verified,
+keep the selected index unpublished. Writers enforce no-clobber, per-owner
+physical byte budgets and retain old/unready generations for recovery.
+
+Planning ceilings: **at most 350 GiB committed+staging+old snapshots per owner**
+(30% reserved from each 500 GiB quota), *also* subject to a freshly observed
+cluster-wide shared-free-space reserve. The 712.51 GiB Jan-2 repeat-day
+stress case, evenly split, is **142.50 GiB per owner before** replication,
+spill, gold, checkpoints or overlap; it is not an annual forecast or proof of
+fit. Five × 350 GiB = 1,750 GiB theoretical per-owner headroom, but the
+shared filesystem's observed 1.3 TiB free is a stricter instantaneous upper
+bound and not reserved for this team. No single owner may take the annual lake
+by default. Keep source raw until independently archived and approved; do
+not reduce detector scope, drop days or delete earlier evidence to fit.
+
+**Stop gates before any multi-day job:** (1) read each participant's own quota,
+current usage and institutional terms under their login; (2) prove cross-user
+read/traverse access with a tiny non-sensitive fixture and review ACLs; (3)
+verify selected-index atomicity/recovery on actual HDFS; (4) measure multiple
+seasonal typed/silver/gold/coverage layouts, replication, spill and checkpoints
+with explicit per-run byte/time limits; (5) recompute worst-case per-owner and
+cluster-wide peaks **including previous snapshots** and keep 30% reserves;
+(6) obtain each participant's consent and record a PO release decision. GS-13
+remains `in_progress`/unapproved and GS-14 cannot bulk ingest yet.
+
 ## What is still unmeasured (blocks the gate)
 
 | Quantity | Why it matters | How to get it |
 |---|---|---|
 | Bronze Parquet bytes per day | One local **current-writer** typed bronze/quarantine Jan 2 pilot measured **669,366,909 B** (0 quarantine rows); the raw-string-only Spark probe is 170,169,578 B. Neither is a Spark/HDFS typed layout or a seasonal range | measure typed HDFS/replication and representative days |
-| Silver bytes per day (tracks + `heard_at` + coverage grid) | Adds derived columns and a second layout | build one pilot day (GS-05) |
+| Silver bytes per day (`heard_at` + positions + coverage grid) | Jan-2 measured **586,036,263 + 589,372,976 B** for the two silver tables at replication 1; seasonal range, coverage grid and published snapshot overhead remain unknown | measure representative non-January day with all retained layers |
 | Gold bytes per detector-day | Small, but snapshots are retained | run detectors on the dev month |
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
 | Per-layer HDFS replication policy | Smoke files have replication 1; future layer policies still need confirmation | `hdfs dfs -stat` on actual layer outputs; GS-01/13 |
