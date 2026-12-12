@@ -36,6 +36,7 @@ path.
 from __future__ import annotations
 
 import argparse
+import datetime
 import io
 import itertools
 import json
@@ -106,9 +107,14 @@ def main(argv=None) -> int:
     cfg = load_thresholds(ROOT / "configs/config.yaml")
     params = params_from_config(cfg)
     started = time.monotonic()
+    # The window is the source calendar day: rows outside it are quarantined by the adapter,
+    # and records within one episode gap of midnight are flagged censored.
+    day = datetime.date.fromisoformat(args.date)
+    window = (f"{day.isoformat()}T00:00:00Z",
+              f"{(day + datetime.timedelta(days=1)).isoformat()}T00:00:00Z")
     common = dict(n_buckets=args.buckets, params=params, source_date=args.date,
                   source_sha256=digest, source_file=archive.name, source_snapshot=digest,
-                  max_bucket_records=args.max_bucket_records, **churn(cfg))
+                  max_bucket_records=args.max_bucket_records, window=window, **churn(cfg))
 
     with tempfile.TemporaryDirectory(prefix="gs08-", dir=args.workdir) as tmp:
         if args.parity_prefix is not None:
@@ -127,7 +133,8 @@ def main(argv=None) -> int:
                                     source_file=archive.name, source_snapshot=digest,
                                     max_records=max(1, len(prefix)))
             single = {"identity": check_identity_evidence(proj["positions"], params,
-                                                          max_records=max(1, len(prefix))),
+                                                          max_records=max(1, len(prefix)),
+                                                          window=window),
                       "static": static_identity_report(proj["bronze"], **churn(cfg)),
                       "projection_counts": proj["counts"]}
             part = partition_records(iter(prefix), tmp, n_buckets=args.buckets,

@@ -557,3 +557,135 @@ class TestStaticIdentity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def run(rows, window=None, **overrides):
+    from ghost_ships.detectors.identity_evidence import check_identity_evidence
+    return check_identity_evidence(rows, params(**overrides), max_records=10_000, window=window)
+
+
+def all_records(out):
+    for key in ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track",
+                "split_patterns"):
+        yield from out[key]
+
+
+def rich_fixture():
+    """Every record kind at least once, all on one day."""
+    return positions(
+        spec("00:00:00", NY), spec("00:00:00", NY),                          # duplicate
+        spec("00:00:00", FAR, mmsi="366000001"), spec("00:00:00", NY, mmsi="366000001"),
+        *(spec(f"01:{2 * i:02d}:00", NY if i % 2 == 0 else FAR, mmsi="366000002")
+          for i in range(8)),                                                 # persistent
+        spec("03:00:00", NY, mmsi="366000003"), spec("03:01:00", NY, mmsi="366000003"),
+        spec("03:02:00", FAR, mmsi="366000003"), spec("03:03:00", NY, mmsi="366000003"),
+        spec("03:04:00", NY, mmsi="366000003"),                               # isolated jump
+        *(spec(t, p, mmsi="366000004") for t, p in (
+            ("05:00:00", NY), ("05:01:00", NY), ("05:02:00", NY), ("05:40:00", FAR),
+            ("05:41:00", FAR), ("05:42:00", FAR))))                           # split pattern
+
+
+class TestEventIds(unittest.TestCase):
+    """Stable event IDs (a remaining GS-08 gate): deterministic, unique, config-bound."""
+
+    def test_every_record_has_a_unique_stable_id(self):
+        out = run(rich_fixture())
+        kinds = {k: len(out[k]) for k in ("duplicates", "conflicts", "speed_edges",
+                                          "isolated_jumps", "multi_track", "split_patterns")}
+        self.assertTrue(all(kinds.values()), kinds)  # fixture covers every kind
+        ids = [r["event_id"] for r in all_records(out)]
+        self.assertTrue(all(isinstance(i, str) and len(i) == 32 and
+                            set(i) <= set("0123456789abcdef") for i in ids))
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_ids_do_not_depend_on_input_order(self):
+        rows = rich_fixture()
+        shuffled = list(reversed(rows))
+        self.assertEqual([r["event_id"] for r in all_records(run(rows))],
+                         [r["event_id"] for r in all_records(run(shuffled))])
+
+    def test_ids_change_with_settings_and_snapshot(self):
+        rows = rich_fixture()
+        base_ids = {r["event_id"] for r in all_records(run(rows))}
+        other_cfg = {r["event_id"] for r in all_records(run(rows, clock_tolerance_s=2.0))}
+        self.assertFalse(base_ids & other_cfg)
+        resnap = [{**r, "source_snapshot": "c" * 64} for r in rows]
+        self.assertFalse(base_ids & {r["event_id"] for r in all_records(run(resnap))})
+
+    def test_result_names_detector_version_and_config_hash(self):
+        out = run(rich_fixture())
+        self.assertEqual(out["detector"], "gs08_identity_evidence")
+        self.assertRegex(out["detector_version"], r"^gs08-")
+        self.assertRegex(out["config_hash"], r"^[0-9a-f]{16}$")
+        self.assertNotEqual(out["config_hash"],
+                            run(rich_fixture(), clock_tolerance_s=2.0)["config_hash"])
+        self.assertEqual(run([])["config_hash"], out["config_hash"])
+
+
+class TestWindowCensoring(unittest.TestCase):
+    """Patterns cut by the input window are flagged, not silently treated as complete."""
+
+    WINDOW = (f"{DAY}T00:00:00Z", f"{DAY}T06:00:00Z")
+
+    def test_without_a_window_censoring_is_not_evaluated(self):
+        out = run(rich_fixture())
+        self.assertEqual(out["window"], {"start": None, "end": None, "evaluated": False})
+        for r in out["multi_track"] + out["split_patterns"]:
+            self.assertIsNone(r["left_censored"])
+            self.assertIsNone(r["right_censored"])
+        self.assertEqual(out["counts"]["episodes_left_censored"], 0)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 0)
+
+    def test_episodes_near_the_window_edges_are_flagged(self):
+        # vessel A starts at the window start; vessel B ends 5 min before the window end;
+        # vessel C sits in the middle.
+        rows = positions(
+            *(spec(f"00:0{i}:00", NY if i % 2 == 0 else FAR, mmsi="366000010")
+              for i in range(8)),
+            *(spec(f"05:{50 + i}:00", NY if i % 2 == 0 else FAR, mmsi="366000011")
+              for i in range(6)),
+            *(spec(f"03:0{i}:00", NY if i % 2 == 0 else FAR, mmsi="366000012")
+              for i in range(8)))
+        out = run(rows, window=self.WINDOW)
+        flags = {r["mmsi"]: (r["left_censored"], r["right_censored"]) for r in out["multi_track"]}
+        self.assertEqual(flags, {"366000010": (True, False), "366000011": (False, True),
+                                 "366000012": (False, False)})
+        self.assertEqual(out["window"], {"start": self.WINDOW[0], "end": self.WINDOW[1],
+                                         "evaluated": True})
+        self.assertEqual(out["counts"]["episodes_left_censored"], 1)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 1)
+
+    def test_single_track_episodes_at_the_edges_are_counted(self):
+        # No record of any kind, but the edge episodes are visible in the counts.
+        rows = positions(spec("00:01:00", NY), spec("00:02:00", NY),
+                         spec("05:58:00", FAR, mmsi="366000020"))
+        out = run(rows, window=self.WINDOW)
+        self.assertEqual(out["multi_track"], [])
+        self.assertEqual(out["counts"]["episodes_left_censored"], 1)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 1)
+
+    def test_split_records_carry_edge_flags(self):
+        # The split pattern's last report is 05:42: 8 min before a 05:50 window end is
+        # within the 10 min episode gap (censored); 18 min before 06:00 is not.
+        near = (f"{DAY}T00:00:00Z", f"{DAY}T05:50:00Z")
+        [split] = run(rich_fixture(), window=near)["split_patterns"]
+        self.assertEqual((split["left_censored"], split["right_censored"]), (False, True))
+        [split] = run(rich_fixture(), window=self.WINDOW)["split_patterns"]
+        self.assertEqual((split["left_censored"], split["right_censored"]), (False, False))
+
+    def test_censoring_does_not_change_ids_or_statuses(self):
+        a, b = run(rich_fixture()), run(rich_fixture(), window=self.WINDOW)
+        strip = ("left_censored", "right_censored")
+        self.assertEqual([{k: v for k, v in r.items() if k not in strip} for r in all_records(a)],
+                         [{k: v for k, v in r.items() if k not in strip} for r in all_records(b)])
+
+    def test_rows_outside_the_window_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "window"):
+            run(positions(spec("07:00:00", NY)), window=self.WINDOW)
+
+    def test_malformed_windows_fail_closed(self):
+        rows = positions(spec("00:01:00", NY))
+        for bad in ((self.WINDOW[1], self.WINDOW[0]), (self.WINDOW[0], self.WINDOW[0]),
+                    ("2024-01-02 00:00:00", self.WINDOW[1]), (self.WINDOW[0],)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "window"):
+                run(rows, window=bad)

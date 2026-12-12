@@ -300,9 +300,15 @@ full-day acceptance gate (a committed, identifier-free, source-bound aggregate w
 pinned hash and test) is still unmet; the 200,000-row prefix remains the only committed
 evidence, and no complete-day or GS-05-persisted run exists.
 
+Stable event IDs and window-boundary censoring (branch `t3/gs-08-event-ids-window`): every
+record has a deterministic `event_id` (detector, version, config hash, snapshot, kind, MMSI,
+times, row keys); an optional declared window flags records within one episode gap of an edge
+as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
+partitioned full-day path (the full-day script declares the calendar day).
+
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
 chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
-stable event IDs.
+the versioned GS-05 event schema.
 
 ## GS-07 — in progress (T2), synthetic fixtures only
 

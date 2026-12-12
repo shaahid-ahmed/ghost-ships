@@ -162,10 +162,11 @@ def _read_bucket(path: Path, *, source_date: str, source_sha256: str, limit: int
 def check_partitioned(workdir, *, n_buckets: int, params: IdentityParams, source_date: str,
                       source_sha256: str, source_file: str, source_snapshot: str,
                       max_bucket_records: int, churn_enabled: bool,
-                      churn_max_identities: int) -> dict:
+                      churn_max_identities: int, window=None) -> dict:
     """Pass 2: per-bucket projection and checks, merged in MMSI order.
 
     Requires pass 1's summary in ``workdir``; every bucket's row count must match it.
+    ``window`` is passed unchanged to ``check_identity_evidence`` for every bucket.
     """
     _check_n(n_buckets)
     if type(max_bucket_records) is not int or max_bucket_records < 1:
@@ -201,7 +202,8 @@ def check_partitioned(workdir, *, n_buckets: int, params: IdentityParams, source
                                 source_file=source_file, source_snapshot=source_snapshot,
                                 max_records=max_bucket_records)
         proj_counts.update(proj["counts"])
-        res = check_identity_evidence(proj["positions"], params, max_records=max_bucket_records)
+        res = check_identity_evidence(proj["positions"], params, max_records=max_bucket_records,
+                                      window=window)
         static = static_identity_report(proj["bronze"], churn_enabled=churn_enabled,
                                         churn_max_identities=churn_max_identities)
         first = first or res
@@ -214,12 +216,17 @@ def check_partitioned(workdir, *, n_buckets: int, params: IdentityParams, source
         static_rows += static["rows"]
     for k in _LISTS:
         lists[k].sort(key=lambda rec: rec["mmsi"])  # stable: per-MMSI order is kept
-    empty = check_identity_evidence([], params, max_records=1)
+    empty = check_identity_evidence([], params, max_records=1, window=window)
     template = first or empty
-    identity = {**lists,
+    # Every top-level field of the reference result is carried (detector, version, config
+    # hash, window, params, limitations, ...); only lists, counts and snapshots are merged.
+    identity = {**{k: v for k, v in template.items()
+                   if k not in _LISTS and k not in ("counts", "source_snapshots")},
+                **lists,
                 "counts": {k: counts.get(k, 0) for k in empty["counts"]},
-                "source_snapshots": sorted(snapshots),
-                "params": template["params"], "limitations": template["limitations"]}
+                "source_snapshots": sorted(snapshots)}
+    if set(identity) != set(empty):
+        raise AssertionError("merged result keys differ from the reference result")
     static_template = static_first or static_identity_report(
         [], churn_enabled=churn_enabled, churn_max_identities=churn_max_identities)
     static = {"vessels": dict(sorted(vessels.items())),
