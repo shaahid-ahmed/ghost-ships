@@ -61,20 +61,26 @@ def select_fixes(positions, *, source_date: str, box: dict, max_knots: float, ma
         raise ValueError("positions day mixes source snapshots")
 
     lat, lon, sog = col("latitude"), col("longitude"), col("sog_knots")
-    in_box = positions.filter(lat.between(box["south"], box["north"]) &
-                              lon.between(box["west"], box["east"]))
+    in_box = (lat.between(box["south"], box["north"]) &
+              lon.between(box["west"], box["east"]))
     eligible = (sog.isNull() | F.isnan(sog) | (sog == F.lit(float("inf"))) |
                 (sog == F.lit(float("-inf"))) | ((sog >= F.lit(0.0)) & (sog <= F.lit(float(max_knots)))))
-    selected = in_box.filter(eligible)
-    if selected.limit(max_rows + 1).count() > max_rows:
+    # One scan for all three counts (and the cap) instead of separate count actions.
+    agg = positions.agg(F.count(F.lit(1)).alias("input_rows"),
+                        F.count(F.when(in_box, 1)).alias("in_box"),
+                        F.count(F.when(in_box & eligible, 1)).alias("selected")).first()
+    if agg["selected"] > max_rows:
         raise ValueError(f"selection exceeds max_rows {max_rows}; no partial result")
 
     names = [name for name, _ in POSITIONS_SCHEMA]
-    rows = selected.select(*[F.date_format(col(n), TS_FORMAT).alias(n) if n == "event_time_utc"
-                             else col(n) for n in names]).collect()
+    rows = positions.filter(in_box & eligible).select(
+        *[F.date_format(col(n), TS_FORMAT).alias(n) if n == "event_time_utc" else col(n)
+          for n in names]).collect()
+    if len(rows) != agg["selected"]:
+        raise ValueError(f"collected {len(rows)} rows but counted {agg['selected']}; input changed")
     fixes = sorted((cp.fix_from_position(r.asDict(recursive=True)) for r in rows),
                    key=lambda f: (f.t, f.row_id))
-    counts = {"input_rows": positions.count(), "in_box": in_box.count(), "selected": len(fixes),
-              "source_snapshot": snapshots[0] if snapshots else None}
-    counts["sog_ineligible"] = counts["in_box"] - counts["selected"]
+    counts = {"input_rows": agg["input_rows"], "in_box": agg["in_box"], "selected": len(fixes),
+              "source_snapshot": snapshots[0] if snapshots else None,
+              "sog_ineligible": agg["in_box"] - agg["selected"]}
     return fixes, counts

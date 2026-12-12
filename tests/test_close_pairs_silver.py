@@ -139,6 +139,21 @@ class ClosePairsSilverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "max_rows"):
             self.select([pos(1, "01:00:00"), pos(2, "01:01:00")], max_rows=1)
 
+    def test_count_and_collect_disagreeing_fails_closed(self):
+        df = self.frame([pos(1, "01:00:00"), pos(2, "01:01:00")])
+
+        class Shifted:  # the input changes between the counting scan and the collect
+            def __getattr__(self, name):
+                return getattr(df, name)
+
+            def agg(self, *cols):
+                row = df.agg(*cols).first().asDict()
+                row["selected"] += 1
+                return type("A", (), {"first": lambda _self: row})()
+
+        with self.assertRaisesRegex(ValueError, "input changed"):
+            self.select(Shifted())
+
     def test_contract_check_still_applies_to_collected_rows(self):
         with self.assertRaisesRegex(ValueError, "mmsi"):
             self.select([pos(1, "01:00:00", mmsi="12345")])

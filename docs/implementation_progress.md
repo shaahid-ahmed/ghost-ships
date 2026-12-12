@@ -440,7 +440,9 @@ run on the cluster**). GS-05 now persists one `silver/positions` day on HDFS (PR
   still form a contact (missing/NaN SOG kept, as in the reference screen); formats
   `event_time_utc` on the JVM in UTC (collecting a `TimestampType` into Python goes through
   the host timezone); fails the whole day over `encounter_silver_max_rows`; then passes every
-  collected row through `fix_from_position`.
+  collected row through `fix_from_position`. The three selection counts and the row cap come
+  from one aggregation scan; if the collected rows differ from that count (the input changed
+  between scans), the day fails closed.
 - `close_pairs_day`: `run_day` over contiguous windows with carry (open segments at the end
   of the day are reported `open`; window length does not change the result), `parity_window`
   against an all-pairs oracle (fails closed over `encounter_parity_max_fixes` rather than
@@ -448,9 +450,9 @@ run on the cluster**). GS-05 now persists one `silver/positions` day on HDFS (PR
 - `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
   region on YARN; an identifier-free receipt plus a private events file (never committed),
   no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
-- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 15 Spark
+- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 16 Spark
   (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
-  locally on PySpark 3.5.3 with JDK 11. Each of 26 deliberate mutations of the reader, day
+  locally on PySpark 3.5.3 with JDK 11. Each of 29 deliberate mutations of the reader, day
   run and driver made them fail, with an unmutated control passing.
 
 Still open:
