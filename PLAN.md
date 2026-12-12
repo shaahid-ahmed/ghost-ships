@@ -330,6 +330,13 @@ precision target. An uninformative detector stays visibly experimental, not sile
 
 ## 6. T4: replay semantics, state and latency
 
+A draft single-MMSI pure-state fixture on this branch emits provisional,
+retracted and `unknown` transitions, but **not** final/censored GS-06 events:
+there is no verified source window, coverage classification, canonical GS-06
+ID or file/sink/checkpoint integration. Out-of-order and same-time conflicting
+receipts fail visibly rather than silently losing evidence. It does not meet
+the replay MVP, GS-09 acceptance, batch parity or sink-ack latency gate below.
+
 Required replay MVP: positional inconsistencies plus provisional/final gap lifecycle.
 Streaming encounters are optional because pair state and two-hour evidence need a separate
 feasibility gate. Batch window code is not automatically a supported streaming query.
