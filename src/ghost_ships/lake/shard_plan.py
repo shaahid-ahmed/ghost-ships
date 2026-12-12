@@ -3,10 +3,15 @@
 All components are measured *physical HDFS peak* bytes. Replication overhead
 and old/new snapshot coexistence are separate explicit inputs. Local scratch
 is outside HDFS quotas and must be gated separately before a run.
+
+Packing is largest-day-first best-fit: a deterministic heuristic, not an
+exhaustive solver. A refusal therefore means "no assignment was found by this
+heuristic", NOT a proof that no feasible assignment exists; callers and docs
+must not read a refusal as evidence that capacity is insufficient.
 """
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Mapping
+from typing import Mapping, Optional
 
 
 REQUIRED_COMPONENTS = frozenset(("raw", "typed_bronze", "silver", "replication_overhead",
@@ -16,6 +21,21 @@ REQUIRED_COMPONENTS = frozenset(("raw", "typed_bronze", "silver", "replication_o
 def _nonnegative_bytes(value, label):
     if type(value) is not int or value < 0:
         raise ValueError(f"{label} must be explicit nonnegative integer bytes")
+    return value
+
+
+def _measured_at(value, label):
+    """A measurement provenance stamp: a nonempty ISO date/datetime string.
+
+    This distinguishes a measured owner input from a guessed one, so the
+    "five individually measured owners" rule is checked, not assumed.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label} must be a nonempty ISO measurement timestamp")
+    try:
+        date.fromisoformat(value[:10])
+    except ValueError:
+        raise ValueError(f"{label} must start with a canonical ISO date") from None
     return value
 
 
@@ -31,6 +51,7 @@ class OwnerCapacity:
     quota_bytes: int
     free_bytes: int
     reserved_headroom_bytes: int
+    measured_at: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -85,12 +106,16 @@ def plan_owner_shards(days, owners, *, shared_free_bytes, shared_headroom_bytes,
     for owner in owners:
         for field in ("quota_bytes", "free_bytes", "reserved_headroom_bytes"):
             _nonnegative_bytes(getattr(owner, field), f"owner {owner.owner} {field}")
+        _measured_at(owner.measured_at, f"owner {owner.owner} measured_at")
         if owner.reserved_headroom_bytes > min(owner.quota_bytes, owner.free_bytes):
             raise ValueError(f"owner {owner.owner} headroom exceeds capacity")
     _nonnegative_bytes(shared_free_bytes, "shared free bytes")
     _nonnegative_bytes(shared_headroom_bytes, "shared headroom bytes")
     if shared_headroom_bytes > shared_free_bytes:
         raise ValueError("shared headroom exceeds capacity")
+    # The binding per-owner ceiling is the tighter of quota and free space, less
+    # reserved headroom. For the PO's design (500 GiB quota on a ~1.3 TiB
+    # filesystem) the quota, not free space, is normally the binding limit.
     remaining = {owner.owner: min(owner.quota_bytes, owner.free_bytes) - owner.reserved_headroom_bytes
                  for owner in owners}
     totals = {name: 0 for name in sorted(remaining)}
@@ -99,14 +124,17 @@ def plan_owner_shards(days, owners, *, shared_free_bytes, shared_headroom_bytes,
         size = sum(day.components.values())
         eligible = [name for name in totals if remaining[name] >= size]
         if not eligible:
-            raise ValueError("owner quota/free capacity exceeded")
+            raise ValueError(
+                f"no owner fit found by largest-first packing for day {day.date} "
+                f"(size {size}); a different assignment may exist, so this is not "
+                "proof that owner quota/free capacity is insufficient")
         chosen = min(eligible, key=lambda name: (remaining[name] - size, name))
         remaining[chosen] -= size
         totals[chosen] += size
         assignments[day.date] = chosen
     total = sum(totals.values())
     if total > shared_free_bytes - shared_headroom_bytes:
-        raise ValueError("shared filesystem free capacity exceeded")
+        raise ValueError("shared filesystem free capacity exceeded by plan total")
     status = ("pilot_capacity_fit_only_not_approval" if pilot_day_limit is not None
               else "capacity_fit_only_not_approval")
     return ShardPlan(dict(sorted(assignments.items())), totals, total,

@@ -348,17 +348,21 @@ within the team's five separate 500 GiB quotas (not a scope cut),
 planner. It consumes explicit *measured physical HDFS peak* bytes per day
 (raw, typed bronze, quarantine, silver, gold, checkpoints, replication
 overhead and old/new snapshot coexistence), five individually measured owner
-quotas/free/reserved-headroom, and a shared-filesystem free + reserve cap;
-it packs largest-day-first and returns date→owner assignments and per-owner
-totals. It refuses missing/duplicate 2024 dates, fewer than five measured
-owners for a full year, headroom exceeding capacity, and any owner or
-shared-free oversubscription; a bounded pilot is labelled `pilot_*`. The
-result status is explicitly `*_not_approval`. 14 fail-closed tests cover a
-synthetic 366-day year, skew-aware packing, unknown/private quotas and every
-cap. The byte inputs are synthetic placeholders: real per-owner quotas,
-seasonal typed/silver/gold sizes, local spill/scratch (outside HDFS quota),
-cross-owner read ACLs and the atomic selected index remain unverified. A
-capacity fit is not a run authorization; GS-13 stays `in_progress`.
+quotas/free/reserved-headroom each with a measurement-provenance stamp, and
+a shared-filesystem free + reserve cap; it packs largest-day-first (best-fit)
+and returns date→owner assignments and per-owner totals. It refuses
+missing/duplicate 2024 dates, fewer than five measured owners for a full year,
+unmeasured (unstamped) owner inputs, headroom exceeding capacity, and any owner
+or shared-free oversubscription; a bounded pilot is labelled `pilot_*`. The
+result status is explicitly `*_not_approval`. Packing is a deterministic
+heuristic: a refusal means no fit was found by largest-first packing, **not**
+proof that capacity is insufficient (a different assignment may exist). 16
+fail-closed tests cover a synthetic 366-day year, skew-aware packing,
+quota-as-binding-limit, unknown/private/unmeasured quotas and every cap. The
+byte inputs are synthetic placeholders: real per-owner quotas, seasonal
+typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
+read ACLs and the atomic selected index remain unverified. A capacity fit is
+not a run authorization; GS-13 stays `in_progress`.
 
 ## Report drafts (T3 sections; GS-15 not started)
 
