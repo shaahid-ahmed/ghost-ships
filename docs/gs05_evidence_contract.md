@@ -2,12 +2,15 @@
 
 The approved GS-05 → GS-07 **planned** silver position columns, types and
 selection rules are in [silver_positions_contract.md](silver_positions_contract.md).
-`position_view` implements only the in-memory valid-position projection; the
-Spark/Parquet table is not yet present.
+`position_view` is the in-memory reference; merged #49 adds the Spark
+projection and bounded one-day silver Parquet read-back on YARN.
 
 `ghost_ships.lake.bronze` is a stdlib reference contract, **not** a lake writer and **not** a completed GS-05 gate. It accepts the frozen 17-column NOAA CSV header and physical source-row ordinal. `source_row_key = SHA256(source_sha256 + ':' + ordinal)` identifies each physical row across reruns; identical duplicates and contradictory same-time positions remain distinct raw evidence. `raw` preserves every field without repair. A usable MMSI/time receipt is preserved in `heard_at` even when its coordinates are missing, sentinel or invalid. Position is only present when both coordinates classify valid. Optional-field flags never erase a receipt.
 
-Quarantine is a **row-level disposition in memory** for wrong field count, unusable MMSI/time, or a valid timestamp outside the file's source day. Each record includes raw values, source key, and reason; there is no persistent quarantine sink yet. CSV syntax errors, oversized records, wrong header, bad zstd frame and other unrecoverable decode errors still fail the whole day closed. A consumer **must stage the entire decoded day and verify parser/decoder exit before publishing**; early iterator yields are not publishable snapshots. The existing GS-02 validator still rejects malformed-width rows and non-UTF8 as a whole-day integrity failure: follow-up #22 remains open. No unverified claim that corrupt bytes are recoverable.
+Quarantine is a **row-level disposition** for wrong field count, unusable MMSI/time, or a valid timestamp outside the file's source day. Each record includes raw values, source key, and reason. The typed local
+writer persists `quarantine.parquet`, but no selected HDFS quarantine snapshot
+exists. CSV syntax errors, oversized records, wrong header, bad zstd frame
+and other unrecoverable decode errors still fail the whole day closed. A consumer **must stage the entire decoded day and verify parser/decoder exit before publishing**; early iterator yields are not publishable snapshots. GS-05 #22: the GS-02 validator now **quarantines cleanly-framed wrong-width and blank records row-by-row** (versioned `quarantine_policy_version`, conserved `structural_disposition` with per-reason counts) instead of failing the whole day, while non-UTF-8, CSV syntax, bad header, decoder failure and a file with no data rows still fail closed. The policy version is part of the source-stage identity so the same bytes under a different policy cannot reuse a stage. No unverified claim that corrupt bytes are recoverable.
 
 Verified locally at the original November 27 adapter review: 14 adapter tests and 147 total stdlib tests; on the actual 2024-01-02 `.csv.zst` **first 1,000 rows only**: 1,000 bronze, 1,000 receipts, 1,000 positions, 1,000 unique source keys. This was a prefix check for the *adapter*, **not** a full-day typed-bronze, persistent Parquet or annual run. A separate full-day raw-string-only Spark/HDFS probe is recorded in `cluster_capacity_probe.json`.
 
@@ -86,8 +89,19 @@ authenticity of the remote publisher or recover a syntactically corrupt source.
 Merged PRs #44 and #47 add the **local, private typed bronze/quarantine
 Parquet pilot and complete-day source→stage→typed row-value audit** described
 in [gs05_typed_bronze_pilot.md](gs05_typed_bronze_pilot.md). One day had zero
-real quarantined rows; the quarantine branch was checked synthetically. Neither
-artifact is a published distributed lake or silver handoff; GS-05 remains
-`in_progress`.
+real quarantined rows; the quarantine branch was checked synthetically. Neither local typed artifact alone is a selected distributed lake. Merged #49
+adds local persisted silver and one-day YARN/HDFS silver read-back (7,292,731
+rows per branch, application `_16250`); #51 adds row-level quarantine and
+legacy clean-day compatibility (issue #22 closed). GS-05 remains `in_progress`
+because HDFS selected-snapshot atomicity/recovery and authoritative 2024-export
+sentinel mapping are not verified.
 
-Remaining GS-05 acceptance: **published, typed** bronze/silver/quarantine Parquet with exact full-day row conservation and read-back, authoritative NOAA sentinel/code-table check (current values are flags-only), year/day carry state, config validation, a published snapshot bound to decoded source rows, global Spark conflict/duplicate grouping, atomic snapshot pointer and crash/rerun recovery, source adapters, and provisional-alert/final-event ID late merges. GS-03 is complete via the bounded Principal Ports substitute (WPI not acquired); this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
+Remaining GS-05 acceptance: atomic HDFS selected-snapshot publish/recovery
+bound to decoded rows, authoritative 2024-export NOAA sentinel/code-table
+verification (current values remain flags-only), and a verified selection
+contract across the source/typed/silver branches. Local POSIX publication,
+fixture-tested event IDs/carry and one-day HDFS silver read-back do not prove
+those distributed publication gates.
+
+GS-03 is complete via the bounded Principal Ports substitute (WPI not acquired);
+this adapter does not consume reference layers. GS-13 has one bounded raw-string-only YARN/HDFS Parquet measurement (see `cluster_capacity_probe.json`) but is **not approved**: typed bronze, silver, gold, spill, snapshots and seasonal scale remain unmeasured.
