@@ -208,6 +208,20 @@ cluster; no full-year run, replication/spill measurement or GS-13 capacity
 approval. Row-level NOAA quarantine (#22) and an authoritative 2024-export
 sentinel/code mapping remain open, so GS-05 stays **in progress**.
 
+**Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
+(7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
+to HDFS and `scripts/gs05_silver_day_yarn.py` ran `project_silver_day` on
+**YARN** (`application_1788279331828_16250`, `master=yarn`, 4 executors, Spark
+3.5.3). It wrote both silver branches to `hdfs:///user/sn4272_nyu_edu/ghost-ships/silver-runs/20261212T011353Z`
+and read each back at exactly **7,292,731 `heard_at` / 7,292,731 `positions`**
+with the frozen 15-column schema (1.1 GiB output; home quota 497.5 G free after).
+`yarn application -status` independently reports FINISHED / SUCCEEDED
+(`docs/gs05_silver_day_yarn_status.txt`); the receipt is
+`docs/gs05_silver_day_yarn_run.json`. This proves the distributed projection and
+HDFS read-back for one bounded day. It is **not** a published selected-snapshot
+lake (the atomic pointer/recovery is local POSIX only), not a full-year run, and
+not GS-13 capacity approval.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
