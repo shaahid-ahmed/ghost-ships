@@ -470,22 +470,31 @@ receipts only. `receipts_from_heard_at` returns `coverage_gaps.Receipt` objects 
 also return the per-day source SHA-256, so `source_snapshot` and event IDs are those of the
 raw-file path for the same bytes.
 
-Every row is checked before use and the read fails closed: nine-digit MMSI string, whole-second
-UTC time on the row's own date, `source_date`/`source_file` matching that date, coordinates both
-present or both null and agreeing with `has_valid_position`, one source digest per day, and exactly
-the requested days (an empty day is refused). It does not check that a persisted table is published
-or complete; that is GS-05 acceptance.
+Every row of every requested day is checked before any receipt is selected, and one violation
+fails the whole read: exactly the 15 frozen heard_at fields (the Spark reader also requires the
+exact column names, order and types of `lake.silver_day`, which a test pins); nine-digit MMSI;
+whole-second UTC time on the row's own `date`, `source_date` and `source_file`; lowercase SHA-256
+`source_sha256`, `source_row_key` and `source_snapshot`; the frozen `schema_version`; typed
+`qc_flags`, `same_time_conflict` and `duplicate_multiplicity >= 1`; coordinates both present
+(finite, in range) or both null and agreeing with `has_valid_position`; one source digest per day;
+one `source_snapshot` for the whole read; exactly the requested days (an empty day is refused). In
+Spark every condition is null-safe: a null in any checked field is a violation, and a row with a
+null `date` is checked by its event time. The Python reader is for fixtures and bounded windows and
+refuses more than a caller-given `max_rows`. These are shape and consistency checks on the rows
+given: they do not authenticate the source archive, recompute row keys, or show that a persisted
+table is published, complete or selected (GS-05 acceptance).
 
 `tests/test_q1_silver_input.py` builds the silver rows with GS-05's own code (`bronze.iter_evidence`
 then `views.project_evidence`) from the same synthetic daily files the raw-file loader reads, and
 requires the same receipt multiset and identical events from `coverage_gaps.detect`, including
 unusable positions, exact duplicates, same-second conflicts, multi-line quoted fields and
 leading-zero MMSIs. The Spark reader must give the same receipts, source digests and
-`detect_spark` events, ignore unrequested days and refuse the same violations. Of 12 planted bugs
-in the reader, 11 are caught (wrong focal box, focal kept on baseline days, a missing partition,
-digest, empty-day or contract check, wrong Spark margin, core or focal expressions, a looser time
-format); the 12th removes the both-or-neither coordinate check, whose rows a later type check still
-refuses.
+`detect_spark` events and ignore unrequested days. Each violation is tested on a row that is kept
+and on one that selection drops, including the cases raised in review of PR #59 (a forged row key or
+schema version, a second snapshot on the same or another day, a one-row Spark frame with a forged
+file name, upper-case digest and longitude 181, null `source_date`). 20 planted bugs in the reader
+(9 Python, 11 Spark: each removed check, nulls passing in Spark, a wrong focal box, margin or core
+expression, focal kept on baseline days) are each caught.
 
 Where the two inputs differ, silver is stricter, and the test pins each case:
 
@@ -499,9 +508,9 @@ not occur there; the first has not been measured on real files. Rows of the wron
 the raw loader if they reach the latitude column) cannot occur in a validated day, because GS-02
 rejects the whole day.
 
-Not done: no run on a persisted silver table. The one persisted day (2024-01-02, commit 722e4cf) is
-in a private HDFS home and is one day, not a 29+28-day window. A real run needs a readable silver
-window and agreement on its location.
+Not done: no run on a persisted silver table. The one persisted day (2024-01-02) is in a private
+HDFS home and is one day, not a 29+28-day window; it can test the reader's checks on real rows, not
+a Q1 baseline. A real run needs a readable silver window and agreement on its location.
 
 ## Not done
 
