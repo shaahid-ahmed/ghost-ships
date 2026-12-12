@@ -54,11 +54,27 @@ multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 **Split patterns are not reported as such.** A multi-track record is emitted only for an
 episode that itself contains two or more tracks. If gaps (or a window boundary) split a
 pattern so that each episode has a single track, **no multi-track record is emitted at
-all**: not a transient record, and no censoring flag. The only trace is the positive-dt speed
-path, which still reports an `exceeds_review_threshold` edge for a jump across the gap. This
-under-reports interrupted persistent patterns; boundary-censored multi-track output is not
-implemented (`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record`
-pins the current behaviour).
+all**: not a transient record, and no censoring flag. A trace remains only in two narrow
+cases, and often there is none:
+
+- **Across an episode gap, inside one window:** the positive-dt speed path evaluates the pair
+  of reports on either side of the gap. It reports an `exceeds_review_threshold` edge only if
+  that pair's clock-bounded speed exceeds the review threshold. A long gap divides the
+  distance by a long time, so the implied speed is often below the threshold and **nothing is
+  reported**: two reports about 310 km apart, 23 hours apart, give two episodes, zero
+  multi-track records and zero reported speed edges (the pair is only counted in
+  `positive_dt_pairs_evaluated`).
+- **Across a window boundary:** there is **no cross-window speed edge at all**, because no
+  state is carried between windows (GS-09). The same two reports evaluated in separate
+  windows produce no edge and no evaluated pair.
+
+So interrupted persistent patterns are under-reported, and the absence of output is silent:
+it is not evidence that no pattern exists. Boundary-censored multi-track output is not
+implemented. Tests pin all three cases:
+`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` (a fast jump
+across a short gap does leave an edge),
+`test_slow_cross_gap_jump_leaves_no_output` and
+`test_separate_windows_have_no_cross_window_edge` (no output at all).
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
@@ -96,8 +112,11 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (39 tests; the first 27 were written and observed failing
-before the module existed, each round of PR #39 review tests before its fix) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (44 tests; the first 27 were written and observed failing
+before the module existed, each round of PR #39 review tests before its fix; three pin
+silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all,
+one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of
+staying silent -- and passed when first run, as expected) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the

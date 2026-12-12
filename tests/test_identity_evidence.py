@@ -303,6 +303,59 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(jumps, [(f"{DAY}T00:02:00Z", f"{DAY}T00:40:00Z"),
                                  (f"{DAY}T00:42:00Z", f"{DAY}T01:20:00Z")])
 
+    def test_slow_cross_gap_jump_leaves_no_output(self):
+        # Review PR #39 (a1abb65): a split across a long gap is silent. ~310 km in 23 h is
+        # far below the review threshold, so there is no multi-track record and no reported
+        # speed edge; the pair is only counted.
+        out = check(positions(spec("00:00:00", NY), spec("23:00:00", FAR)))
+        self.assertEqual(out["counts"]["episodes"], 2)
+        self.assertEqual(out["multi_track"], [])
+        self.assertEqual(out["counts"]["multi_track_records"], 0)
+        self.assertEqual(out["speed_edges"], [])
+        self.assertEqual(out["counts"]["edges_exceeding_review_threshold"], 0)
+        self.assertEqual(out["counts"]["edges_clock_sensitive"], 0)
+        self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 1)
+
+    def test_separate_windows_have_no_cross_window_edge(self):
+        # The same two reports in separate windows: no state is carried, so nothing at all.
+        for rows in (positions(spec("00:00:00", NY)), positions(spec("23:00:00", FAR))):
+            out = check(rows)
+            self.assertEqual(out["multi_track"], [])
+            self.assertEqual(out["speed_edges"], [])
+            self.assertEqual(out["counts"]["positive_dt_pairs_evaluated"], 0)
+
+    def test_limitations_do_not_claim_a_cross_gap_edge_always_appears(self):
+        # Review 4 of PR #39: the literal used to say a split leaves "only speed edges
+        # across the gap", true only when that pair's speed exceeds the review threshold.
+        # test_slow_cross_gap_jump_leaves_no_output shows a slow cross-gap pair leaves no
+        # edge at all; bind the returned limitations text to that behaviour so the UI/report
+        # cannot repeat the withdrawn claim.
+        out = check(positions(spec("00:00:00", NY), spec("23:00:00", FAR)))
+        self.assertEqual(out["speed_edges"], [])  # the withdrawn claim would require one
+        text = " ".join(out["limitations"])
+        self.assertNotIn("only speed edges across the gap", text)
+        self.assertIn("review threshold", text)
+        self.assertIn("slow cross-gap pair leaves no reported edge", text)
+        self.assertIn("no cross-window edge exists", text)
+        self.assertIn("exceeds_review_threshold", text)
+        self.assertIn("clock_sensitive", text)
+
+    def test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent(self):
+        # Re-review of 1b174b7: a 601 s gap whose nominal speed sits just above the review
+        # threshold but whose clock-bounded lower bound (601 + 2*clock_tolerance_s) sits just
+        # below it is reported as clock_sensitive, not silent and not exceeds_review_threshold.
+        # The returned limitations must say an edge can land in either status, not just one.
+        lat2 = NY[1] + 0.1392675081  # ~15,484.78 m due north of NY: nominal ~50.08 kn @601 s,
+        out = check(positions(spec("00:00:00", NY),                        # lower bound ~49.92
+                              spec("00:10:01", (NY[0], lat2))))
+        [edge] = out["speed_edges"]
+        self.assertEqual(edge["status"], "clock_sensitive")
+        self.assertGreater(edge["implied_knots_nominal"], 50.0)
+        self.assertLessEqual(edge["implied_knots_lower_bound"], 50.0)
+        text = " ".join(out["limitations"])
+        self.assertIn("clock_sensitive", text)
+        self.assertIn("exceeds_review_threshold", text)
+
     def test_the_episode_gap_is_what_separates_them(self):
         base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
                 spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
