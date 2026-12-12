@@ -83,6 +83,9 @@ with zero real quarantined rows (nonzero quarantine fixture-tested only).
 Neither the one-day YARN run nor the local atomic publisher demonstrates
 HDFS selected-snapshot pointer/recovery. The authoritative 2024-export
 sentinel/code mapping is unresolved; GS-13 annual capacity is unapproved.
+A draft synthetic HDFS selected-generation protocol (new `lake.hdfs_publication`)
+requires a real link-aware backend, cross-host lock and independent verifier;
+it is **not** a working HDFS publisher or authorization for bulk ingest.
 GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
 including bad-coordinate positions. T2 derives H3.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.

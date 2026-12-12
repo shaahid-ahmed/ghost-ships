@@ -232,6 +232,18 @@ HDFS read-back for one bounded day. It is **not** a published selected-snapshot
 lake (the atomic pointer/recovery is local POSIX only), not a full-year run, and
 not GS-13 capacity approval.
 
+## GS-05 HDFS selected-generation protocol — draft branch only
+
+A synthetic-only `lake.hdfs_publication` contract now exercises staging →
+immutable generation selection, a selected pointer, read-back, and crash/rerun
+cases. Link-aware path checks reject staged/generation/pointer symlinks and
+ambiguous `?`/`#` URIs; changed or incomplete generations fail closed. This
+contract **requires**, but does not supply or prove, a real HDFS backend with
+atomic overwrite of the pointer, a cross-host lock, and an independent
+source/table verifier. Its `atomic_overwrite=True` backend flag is an assertion,
+not a cluster measurement. No HDFS pointer was published, no cross-user shard
+index was selected, and no quota release follows. Keep GS-05 `in_progress`.
+
 ## GS-06 — in progress (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact

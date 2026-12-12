@@ -16,7 +16,10 @@ publication, deterministic event/carry contracts and one-day YARN/HDFS
 added row-level cleanly-framed quarantine (issue #22 closed). The local POSIX
 atomic snapshot publisher is **not** an HDFS selected-snapshot/recovery
 implementation; 2024-export sentinel authority remains unresolved (see
-[source/field contract](docs/data_dictionary.md)).
+[source/field contract](docs/data_dictionary.md)). A draft
+`lake.hdfs_publication` protocol is synthetic-only: no backend, cross-host
+lock or remote verifier has yet been cluster-tested. It does not complete the
+selected-HDFS-snapshot gate.
 Full-year execution belongs to GS-14 after GS-13 approval; the one-day run
 does not prove annual capacity. [GS-05 evidence](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
