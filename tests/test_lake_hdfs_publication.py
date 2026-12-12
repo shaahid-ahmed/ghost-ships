@@ -35,6 +35,9 @@ class LocalAtomicNamespace:
     def exists(self, uri):
         return self.path(uri).exists()
 
+    def lstat(self, uri):
+        return self.path(uri).lstat()
+
     def read(self, uri):
         return self.path(uri).read_bytes()
 
@@ -151,6 +154,63 @@ class HdfsPublicationTests(unittest.TestCase):
             self.publish()
         self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
 
+    def test_staged_symlink_to_mutable_directory_cannot_be_selected(self):
+        mutable = self.fs.path(ROOT + "/mutable")
+        self.fs.path(self.staged).rename(mutable)
+        self.fs.path(self.staged).symlink_to(mutable, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "link"):
+            self.publish()
+        self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
+        self.assertTrue(self.fs.path(self.staged).is_symlink())
+
+    def test_dangling_selected_pointer_is_not_absent(self):
+        from ghost_ships.lake.hdfs_publication import read_hdfs_selected
+        self.fs.path(ROOT + "/selected.json").symlink_to("missing-pointer")
+        with self.assertRaisesRegex(ValueError, "link"):
+            read_hdfs_selected(self.fs, ROOT, self.verify)
+        with self.assertRaisesRegex(ValueError, "link"):
+            self.publish()
+
+    def test_existing_generation_symlink_cannot_be_selected(self):
+        mutable = self.fs.path(ROOT + "/mutable")
+        mutable.mkdir()
+        (mutable / "manifest.json").write_bytes(b"verified fixture")
+        destination = self.fs.path(ROOT + "/generations/gen-1")
+        destination.parent.mkdir()
+        destination.symlink_to(mutable, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "link"):
+            self.publish()
+        self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
+
+    def test_staging_ancestor_symlink_cannot_be_selected(self):
+        staging = self.fs.path(ROOT + "/staging")
+        moved = self.fs.path(ROOT + "/mutable-staging")
+        staging.rename(moved)
+        staging.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "link"):
+            self.publish()
+        self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
+
+    def test_backend_without_link_aware_lstat_fails_closed(self):
+        with patch.object(self.fs, "lstat", None):
+            with self.assertRaisesRegex(ValueError, "backend"):
+                self.publish()
+        self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
+
+    def test_trailing_uri_delimiters_are_rejected(self):
+        from ghost_ships.lake.hdfs_publication import read_hdfs_selected
+        from ghost_ships.lake.hdfs_publication import publish_hdfs_snapshot
+        for suffix in ("?", "#", "?payload", "#fragment"):
+            with self.subTest(suffix=suffix):
+                with self.assertRaises(ValueError):
+                    read_hdfs_selected(self.fs, ROOT + suffix, self.verify)
+                with self.assertRaises(ValueError):
+                    publish_hdfs_snapshot(self.fs, self.staged + suffix, ROOT, "gen-1",
+                                          source_snapshot=SOURCE, verify_generation=self.verify)
+                with self.assertRaises(ValueError):
+                    publish_hdfs_snapshot(self.fs, self.staged, ROOT + suffix, "gen-1",
+                                          source_snapshot=SOURCE, verify_generation=self.verify)
+        self.assertFalse(self.fs.exists(ROOT + "/selected.json"))
 
 if __name__ == "__main__":
     unittest.main()
