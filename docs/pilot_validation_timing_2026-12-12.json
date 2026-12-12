@@ -1,0 +1,28 @@
+{
+  "scope": "2024-01-01 through 2024-01-03 local exhaustive validation; not acquisition, YARN, typed Parquet, seasonal throughput or annual approval",
+  "run_date_local": "2026-12-12",
+  "code_commit": "63bfec7e5e55284c237a6a1962225cc12ae83657",
+  "python_version": "3.12.10",
+  "command_template": "/usr/bin/time -p python3 scripts/verify_pilot.py --raw-dir data/raw --output-dir <fresh-private-scratch> --budget-gib 1",
+  "status": "validated",
+  "complete": true,
+  "counts_complete": true,
+  "contiguous": true,
+  "compressed_input_bytes": 594421628,
+  "total_rows": 21873664,
+  "daily_rows": {
+    "2024-01-01": 7293408,
+    "2024-01-02": 7292731,
+    "2024-01-03": 7287525
+  },
+  "timing_seconds": {
+    "wall": 283.37,
+    "user": 281.84,
+    "sys": 4.01
+  },
+  "rate_rows_per_wall_second": 77191.18,
+  "rate_compressed_mib_per_wall_second": 2.001,
+  "summary_sha256_private": "56b62fce2e62fae7d19d4adc17c64314d57158f0745f031307f252cc4763e5fd",
+  "stdout_time_log_sha256_private": "95984450d1d51100e3cc6b0b76c5fec683fe8b94ef1901def881000a091e48b4",
+  "limits": "One local workstation, three contiguous January days, single timing; not a year-wide rate or cluster placement measurement. The private full report contains local paths and is not committed."
+}
