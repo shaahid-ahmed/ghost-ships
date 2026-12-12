@@ -146,6 +146,7 @@ def _stage_day_locked(root: Path, day: str, target: Path,
     expected = {"status": "validated_stage_not_lake", "source_date": day,
                 "source_file": file_name(day), "source_sha256": source_hash,
                 "source_snapshot": snapshot, "verified_source_days": verified["source_hashes"],
+                "quarantine_policy_version": verified["quarantine_policy_version"],
                 "row_count": verified["row_counts"][day]}
     target.mkdir(parents=True, exist_ok=True)
     if target.resolve() != target or target == root or root in target.parents:

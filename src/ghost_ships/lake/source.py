@@ -8,7 +8,7 @@ import re
 
 from ghost_ships.detectors.q1_pilot import source_snapshot_id
 from ghost_ships.ingest.download import BASE_URL, file_name, reconcile
-from ghost_ships.ingest.validation import PARSER_VERSION, SCHEMA_VERSION
+from ghost_ships.ingest.validation import PARSER_VERSION, QUARANTINE_POLICY_VERSION, SCHEMA_VERSION
 
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 # Match GS-02's strong quoted or Azure bare-hex acquisition ETag policy.
@@ -22,6 +22,24 @@ def _manifest_rows(handle) -> list[dict]:
 
 def _latest_for(rows: list[dict], days: list[str]) -> dict:
     return {row["date"]: row for row in rows if row.get("date") in days}
+
+
+def _quarantine_policy_ok(report: dict) -> bool:
+    """The validation carries the versioned structural quarantine policy and conserves rows."""
+    if report.get("quarantine_policy_version") != QUARANTINE_POLICY_VERSION:
+        return False
+    sd = report.get("structural_disposition")
+    if (not isinstance(sd, dict) or
+            type(sd.get("bronze_candidate")) is not int or type(sd.get("quarantine")) is not int or
+            sd["bronze_candidate"] < 0 or sd["quarantine"] < 0 or
+            not isinstance(sd.get("by_reason"), dict)):
+        return False
+    reasons = sd["by_reason"]
+    if (set(reasons) != {"blank_record", "wrong_field_count"} or
+            any(type(v) is not int or v < 0 for v in reasons.values()) or
+            sum(reasons.values()) != sd["quarantine"]):
+        return False
+    return sd["bronze_candidate"] + sd["quarantine"] == report.get("row_count")
 
 
 def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
@@ -63,7 +81,7 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
                 prior = row.get("validation")
                 if (not isinstance(prior, dict) or prior.get("status") != "validated" or
                         prior.get("scan_complete") is not True or
-                        prior.get("format_valid") is not True or
+                        not _quarantine_policy_ok(prior) or
                         prior.get("decoder_returncode") != 0 or
                         not isinstance(prior.get("path"), str) or
                         Path(prior["path"]).resolve() != target or
@@ -85,6 +103,8 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
                         now.get("row_count") != prior["row_count"] or
                         now.get("schema_version") != SCHEMA_VERSION or
                         now.get("parser_version") != PARSER_VERSION or
+                        not _quarantine_policy_ok(now) or
+                        now.get("structural_disposition") != prior.get("structural_disposition") or
                         now.get("decoder_returncode") != 0):
                     raise ValueError(f"current full-day validation differs from ingest for {day}")
                 hashes[day] = now["sha256"]
@@ -92,6 +112,7 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
             if _latest_for(_manifest_rows(handle), days) != latest:
                 raise ValueError("manifest changed during input-set validation")
             return {"source_snapshot": source_snapshot_id(hashes), "source_hashes": hashes,
-                    "row_counts": counts, "total_rows": sum(counts.values())}
+                    "row_counts": counts, "total_rows": sum(counts.values()),
+                    "quarantine_policy_version": QUARANTINE_POLICY_VERSION}
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
