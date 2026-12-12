@@ -1,0 +1,27 @@
+{
+  "audit_status": "full_row_value_parity_local_not_silver",
+  "verification_commit": "f934a76173d44b1e7574c34942a398e384ca93b1",
+  "source_date": "2024-01-02",
+  "source_file": "ais-2024-01-02.csv.zst",
+  "source_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "source_stage_rows_sha256": "4ce031efb65bb826b8ea56dcbff8999a9a1cf5243e27b9f3312765fad8bcc5ed",
+  "row_count": 7292731,
+  "counts": {"bronze": 7292731, "quarantine": 0},
+  "receipt_count": 7292731,
+  "valid_position_count": 7292731,
+  "quarantine_by_reason": {},
+  "schema_sha256": "5c9955a0d9474b2c57e25dd97dbf7629c33f822c93bc9f908798fd1471a2b789",
+  "files": {
+    "bronze.parquet": "e1e5e23268cccb0b7118c28900975d3e9f5d6e61c88f83ab139bfda713d367de",
+    "quarantine.parquet": "7b6bca8dfd9d4bbe1c6b0ee61b054cf5cf43026a811dbd48e3f27eb053dd7924"
+  },
+  "parquet_bytes": 669366909,
+  "elapsed_seconds_including_all_readbacks": 1470.96,
+  "limitations": [
+    "one winter day only; no seasonal or annual capacity estimate",
+    "local read-only source-to-stage-to-typed comparison, not Spark/HDFS publication or silver",
+    "source identity is bound to the local validated archive and consumed bytes, not provider authenticity",
+    "this day contains zero row-quarantine examples; that branch is synthetic-test-only"
+  ]
+}

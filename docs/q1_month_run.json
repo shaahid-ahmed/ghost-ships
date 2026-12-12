@@ -1,0 +1,744 @@
+{
+  "application_id": "application_1788279331828_15797",
+  "baseline_days": [
+    "2024-01-04",
+    "2024-01-31"
+  ],
+  "checks": {
+    "all_month_days_evaluated": true,
+    "consumed_bytes_match_spec": true,
+    "consumed_bytes_unchanged_during_run": true,
+    "event_count_recorded": true,
+    "events_bound_to_run": true,
+    "every_event_accounted_once": true,
+    "inputs_on_hdfs": true,
+    "known_days_cross_checked": true,
+    "pilot_day_reproduced": true,
+    "ran_on_yarn": true,
+    "runner_record_consistent": true,
+    "same_config": true,
+    "same_detector": true,
+    "same_source_snapshot": true,
+    "same_spec": true,
+    "status_table_matches_events": true,
+    "yarn_reports_succeeded": true
+  },
+  "config_hash": "00172a02a29e41bf",
+  "detector_version": "gs06-oracle-0.2",
+  "eval_days": 29,
+  "event_accounting": {
+    "accounted": 15808,
+    "buckets": {
+      "censored_on_baseline_days": 348,
+      "censored_on_eval_days": 563,
+      "counted": 4593,
+      "final_eval_day_endpoint_outside_core": 3491,
+      "final_on_baseline_days": 6813
+    },
+    "denominator_note": "unknown_fraction and per-day tables refer to 'counted' only",
+    "total": 15808
+  },
+  "events_by_status_coverage": {
+    "censored/unknown": 911,
+    "final/coverage_drop": 245,
+    "final/supported": 3503,
+    "final/unknown": 11149
+  },
+  "events_sha256": "9ef2ba5532f70bd30554ce915af94cb595c8116ec6ddcec4ad7de5f5822b8927",
+  "events_total": 15808,
+  "executors": {
+    "dynamicAllocation.enabled": "false",
+    "executor.cores": "1",
+    "executor.instances": "4",
+    "executor.memory": "2048m"
+  },
+  "focal_vessels": 953,
+  "in_study": {
+    "censored_on_eval_days": 563,
+    "counted_gaps": 4593,
+    "days_with_counted_gaps": 29,
+    "distinct_vessels": {
+      "coverage_drop": 11,
+      "supported": 285,
+      "unknown": 268
+    },
+    "duration_by_coverage": {
+      "coverage_drop": {
+        "max_minutes": 1343.0,
+        "median_minutes": 306.0
+      },
+      "supported": {
+        "max_minutes": 1440.0,
+        "median_minutes": 466.4
+      },
+      "unknown": {
+        "max_minutes": 30364.2,
+        "median_minutes": 2697.0
+      }
+    },
+    "excluded": {
+      "endpoint_outside_core": 3491
+    },
+    "final_by_coverage": {
+      "coverage_drop": 47,
+      "supported": 3474,
+      "unknown": 1072
+    },
+    "per_day": {
+      "2024-02-01": {
+        "coverage_drop": 1,
+        "supported": 143,
+        "unknown": 43
+      },
+      "2024-02-02": {
+        "coverage_drop": 0,
+        "supported": 116,
+        "unknown": 55
+      },
+      "2024-02-03": {
+        "coverage_drop": 0,
+        "supported": 90,
+        "unknown": 43
+      },
+      "2024-02-04": {
+        "coverage_drop": 0,
+        "supported": 91,
+        "unknown": 28
+      },
+      "2024-02-05": {
+        "coverage_drop": 0,
+        "supported": 138,
+        "unknown": 34
+      },
+      "2024-02-06": {
+        "coverage_drop": 0,
+        "supported": 144,
+        "unknown": 31
+      },
+      "2024-02-07": {
+        "coverage_drop": 0,
+        "supported": 163,
+        "unknown": 42
+      },
+      "2024-02-08": {
+        "coverage_drop": 1,
+        "supported": 152,
+        "unknown": 53
+      },
+      "2024-02-09": {
+        "coverage_drop": 1,
+        "supported": 111,
+        "unknown": 86
+      },
+      "2024-02-10": {
+        "coverage_drop": 2,
+        "supported": 95,
+        "unknown": 45
+      },
+      "2024-02-11": {
+        "coverage_drop": 2,
+        "supported": 93,
+        "unknown": 31
+      },
+      "2024-02-12": {
+        "coverage_drop": 1,
+        "supported": 104,
+        "unknown": 57
+      },
+      "2024-02-13": {
+        "coverage_drop": 0,
+        "supported": 129,
+        "unknown": 18
+      },
+      "2024-02-14": {
+        "coverage_drop": 2,
+        "supported": 142,
+        "unknown": 21
+      },
+      "2024-02-15": {
+        "coverage_drop": 3,
+        "supported": 135,
+        "unknown": 47
+      },
+      "2024-02-16": {
+        "coverage_drop": 1,
+        "supported": 116,
+        "unknown": 52
+      },
+      "2024-02-17": {
+        "coverage_drop": 3,
+        "supported": 89,
+        "unknown": 33
+      },
+      "2024-02-18": {
+        "coverage_drop": 0,
+        "supported": 85,
+        "unknown": 23
+      },
+      "2024-02-19": {
+        "coverage_drop": 2,
+        "supported": 97,
+        "unknown": 37
+      },
+      "2024-02-20": {
+        "coverage_drop": 9,
+        "supported": 129,
+        "unknown": 32
+      },
+      "2024-02-21": {
+        "coverage_drop": 5,
+        "supported": 142,
+        "unknown": 42
+      },
+      "2024-02-22": {
+        "coverage_drop": 1,
+        "supported": 149,
+        "unknown": 38
+      },
+      "2024-02-23": {
+        "coverage_drop": 1,
+        "supported": 118,
+        "unknown": 52
+      },
+      "2024-02-24": {
+        "coverage_drop": 2,
+        "supported": 107,
+        "unknown": 34
+      },
+      "2024-02-25": {
+        "coverage_drop": 1,
+        "supported": 84,
+        "unknown": 23
+      },
+      "2024-02-26": {
+        "coverage_drop": 4,
+        "supported": 141,
+        "unknown": 28
+      },
+      "2024-02-27": {
+        "coverage_drop": 2,
+        "supported": 149,
+        "unknown": 29
+      },
+      "2024-02-28": {
+        "coverage_drop": 1,
+        "supported": 143,
+        "unknown": 11
+      },
+      "2024-02-29": {
+        "coverage_drop": 2,
+        "supported": 79,
+        "unknown": 4
+      }
+    },
+    "unknown_fraction": 0.2334,
+    "unknown_reasons": {
+      "endpoints_far_apart": 40,
+      "long_gap": 789,
+      "sparse_peers": 253,
+      "zero_baseline": 1
+    }
+  },
+  "input_partitions": 57,
+  "master": "yarn",
+  "missing_evidence": [],
+  "mode": "yarn_month",
+  "month": "2024-02",
+  "ok": true,
+  "pilot_day_check": {
+    "day": "2024-02-05",
+    "extra_end_dates": {
+      "2024-02-06": 58,
+      "2024-02-07": 4,
+      "2024-02-08": 6,
+      "2024-02-09": 3,
+      "2024-02-10": 2,
+      "2024-02-13": 1,
+      "2024-02-15": 1,
+      "2024-02-21": 2,
+      "2024-02-22": 1
+    },
+    "extra_in_month": {
+      "pilot_had_no_event_too_close_to_its_end": 8,
+      "pilot_right_censored": 70
+    },
+    "holds": true,
+    "month_by_coverage": {
+      "supported": 138,
+      "unknown": 34
+    },
+    "month_counted": 172,
+    "pilot_by_coverage": {
+      "supported": 89,
+      "unknown": 5
+    },
+    "pilot_counted": 94,
+    "pilot_detector_version": "gs06-oracle-0.2",
+    "pilot_run": "run-20261128T165328Z",
+    "pilot_window_end": "2024-02-06T00:00:00Z",
+    "reproduced_identically": 94,
+    "same_detector_and_config": true,
+    "same_source_bytes": true
+  },
+  "provenance": {
+    "downloaded": [
+      "2024-01-04",
+      "2024-01-05",
+      "2024-01-06",
+      "2024-01-07",
+      "2024-01-09",
+      "2024-01-10",
+      "2024-01-11",
+      "2024-01-12",
+      "2024-01-13",
+      "2024-01-14",
+      "2024-01-16",
+      "2024-01-17",
+      "2024-01-18",
+      "2024-01-19",
+      "2024-01-20",
+      "2024-01-21",
+      "2024-01-23",
+      "2024-01-24",
+      "2024-01-25",
+      "2024-01-26",
+      "2024-01-27",
+      "2024-01-28",
+      "2024-01-30",
+      "2024-01-31",
+      "2024-02-01",
+      "2024-02-02",
+      "2024-02-03",
+      "2024-02-04",
+      "2024-02-06",
+      "2024-02-07",
+      "2024-02-08",
+      "2024-02-09",
+      "2024-02-10",
+      "2024-02-11",
+      "2024-02-12",
+      "2024-02-13",
+      "2024-02-14",
+      "2024-02-15",
+      "2024-02-16",
+      "2024-02-17",
+      "2024-02-18",
+      "2024-02-19",
+      "2024-02-20",
+      "2024-02-21",
+      "2024-02-22",
+      "2024-02-23",
+      "2024-02-24",
+      "2024-02-25",
+      "2024-02-26",
+      "2024-02-27",
+      "2024-02-28",
+      "2024-02-29"
+    ],
+    "known_days_matched": [
+      "2024-01-08",
+      "2024-01-15",
+      "2024-01-22",
+      "2024-01-29",
+      "2024-02-05"
+    ],
+    "method": "SHA-256 of each file as downloaded from NOAA on the cluster; size checked against Content-Length; zstd -t; not fetched through the GS-02 ingest",
+    "reused_local": [
+      "2024-01-08",
+      "2024-01-15",
+      "2024-01-22",
+      "2024-01-29",
+      "2024-02-05"
+    ]
+  },
+  "receipt": {
+    "independently_checkable": "re-download each NOAA day in the committed spec and compare its SHA-256 and size; the spec's own SHA-256 is spec_sha256; the source snapshot is recomputable from the per-day hashes",
+    "per_day": {
+      "2024-01-04": {
+        "bytes": 193400480,
+        "rows_kept": 246511,
+        "rows_read": 7081849,
+        "sha256": "eb992aa170212de05cacd560fb051c98a22c0bf9dc369fd769914472a124fd5d"
+      },
+      "2024-01-05": {
+        "bytes": 202017016,
+        "rows_kept": 260591,
+        "rows_read": 7393444,
+        "sha256": "d38ea2cde286afc3ef59d00352c964cad9e8ad8af28e56105ea78122b0fccbf3"
+      },
+      "2024-01-06": {
+        "bytes": 200133602,
+        "rows_kept": 236873,
+        "rows_read": 7284090,
+        "sha256": "9379bc811da981e586b65d9caed6ae584602ec96fa0e57cfa3e9e3a49d5d1845"
+      },
+      "2024-01-07": {
+        "bytes": 195559568,
+        "rows_kept": 223275,
+        "rows_read": 7240044,
+        "sha256": "7cc88eebafb1a85867bd2f8c72e6640fe1a4f7876083ae0c71a044c7070bca5f"
+      },
+      "2024-01-08": {
+        "bytes": 192560479,
+        "rows_kept": 244529,
+        "rows_read": 7206401,
+        "sha256": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4"
+      },
+      "2024-01-09": {
+        "bytes": 184998646,
+        "rows_kept": 251906,
+        "rows_read": 7037068,
+        "sha256": "3c222a57354ef6fc04c96e11694a838a2925abeb94c12fe2852bd4c1847c5d2a"
+      },
+      "2024-01-10": {
+        "bytes": 191446577,
+        "rows_kept": 234683,
+        "rows_read": 7021402,
+        "sha256": "17561b3cf9259b24e426d5c7d081300e6927ade6b6a6faae493aa0af21526270"
+      },
+      "2024-01-11": {
+        "bytes": 184488859,
+        "rows_kept": 225610,
+        "rows_read": 6759150,
+        "sha256": "2e394b1edadfc6bbd388e947660738398fd6183ccb541d7936a248ed50069ec3"
+      },
+      "2024-01-12": {
+        "bytes": 192477912,
+        "rows_kept": 239830,
+        "rows_read": 7005006,
+        "sha256": "940a0e707becb8b6a83e04d66da6980bd2d2e92045940f907c1b50cfe6d7ef57"
+      },
+      "2024-01-13": {
+        "bytes": 201026921,
+        "rows_kept": 232143,
+        "rows_read": 7281345,
+        "sha256": "977dd902f023ab861c3c318171612c5f1be5abbbe3a0266fa18586f1809d72dd"
+      },
+      "2024-01-14": {
+        "bytes": 151376897,
+        "rows_kept": 225001,
+        "rows_read": 5742930,
+        "sha256": "2fd0fafeeefd2c79d3318b6eda318977d568e8ec3687c966378cb99a0b60dc4b"
+      },
+      "2024-01-15": {
+        "bytes": 200161341,
+        "rows_kept": 228933,
+        "rows_read": 7280468,
+        "sha256": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716"
+      },
+      "2024-01-16": {
+        "bytes": 193881045,
+        "rows_kept": 236501,
+        "rows_read": 7178836,
+        "sha256": "64be9acebc91e9bb09bcd8298b3ff34481c1ce15e95e4923344679718ad4ce72"
+      },
+      "2024-01-17": {
+        "bytes": 185721627,
+        "rows_kept": 227295,
+        "rows_read": 6810320,
+        "sha256": "676fc17f3886b3ca0ac001148a3114f8473e0faf5db1b866b7a6eb55360b679a"
+      },
+      "2024-01-18": {
+        "bytes": 190440995,
+        "rows_kept": 245144,
+        "rows_read": 6969297,
+        "sha256": "d40d4265d6379684e8ec101dd49ef51af42b885866056c301a21a8149cc67153"
+      },
+      "2024-01-19": {
+        "bytes": 201800834,
+        "rows_kept": 242340,
+        "rows_read": 7417787,
+        "sha256": "53c9c4d941ce35d95d3e4717ada6015b68d0953957aac0000ec1372b02e9eb97"
+      },
+      "2024-01-20": {
+        "bytes": 203428143,
+        "rows_kept": 240223,
+        "rows_read": 7416666,
+        "sha256": "82cdae3648af66b688a9f564ee96e73e80cf32fecbf8cc9cdc07fcac31d1d481"
+      },
+      "2024-01-21": {
+        "bytes": 194365263,
+        "rows_kept": 228694,
+        "rows_read": 7173494,
+        "sha256": "73911d739e07d62b7c3fb01e1e79199e93e8235a746fdd522ead5dbd65ad7cbd"
+      },
+      "2024-01-22": {
+        "bytes": 185123763,
+        "rows_kept": 233945,
+        "rows_read": 6957945,
+        "sha256": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7"
+      },
+      "2024-01-23": {
+        "bytes": 192688807,
+        "rows_kept": 237184,
+        "rows_read": 7173788,
+        "sha256": "e6280f92e81bf4aa4de7256eab312332258e4018a91e733e1b17af64de676b7d"
+      },
+      "2024-01-24": {
+        "bytes": 203141642,
+        "rows_kept": 246199,
+        "rows_read": 7411459,
+        "sha256": "73a31bc8fa12992b2aab3d69328e6a1d8c150cebcb170a6511a0cd6096deff66"
+      },
+      "2024-01-25": {
+        "bytes": 199324623,
+        "rows_kept": 244078,
+        "rows_read": 7297343,
+        "sha256": "508946118a4344796058a20d867c2c05ad1ecf60f2e107056297bcd51258f3a0"
+      },
+      "2024-01-26": {
+        "bytes": 190133201,
+        "rows_kept": 238878,
+        "rows_read": 6971467,
+        "sha256": "2212c17ae4e6b686d169e6e0e6a18b184b53bbd2b645acc93c45231c596eff36"
+      },
+      "2024-01-27": {
+        "bytes": 199872904,
+        "rows_kept": 220694,
+        "rows_read": 7221831,
+        "sha256": "28f2dce0ae82f858f7265913caf4a3339e1c0699f3c0772442167407e284554a"
+      },
+      "2024-01-28": {
+        "bytes": 201306990,
+        "rows_kept": 207377,
+        "rows_read": 7307453,
+        "sha256": "2a4708d605e6fb195b38d9ffab24e2c1c724cf7656fdc185edb947fad144a69b"
+      },
+      "2024-01-29": {
+        "bytes": 192642041,
+        "rows_kept": 235260,
+        "rows_read": 7052948,
+        "sha256": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c"
+      },
+      "2024-01-30": {
+        "bytes": 210903786,
+        "rows_kept": 254513,
+        "rows_read": 7639414,
+        "sha256": "add901990bc0a5348562f00e7c8c2ad71a36b9139aec8f6781f3bb31881cb6b4"
+      },
+      "2024-01-31": {
+        "bytes": 213721642,
+        "rows_kept": 249750,
+        "rows_read": 7640935,
+        "sha256": "dead4c7819e1f36fa97c53be7c26b660a05c17d8d45c6e7549fe8e8865bd93d0"
+      },
+      "2024-02-01": {
+        "bytes": 202314194,
+        "rows_kept": 331317,
+        "rows_read": 7349856,
+        "sha256": "1c4b98f2a930cc428e2e7d35367285c19a1ca2d7ee171d5736e5a517272877ef"
+      },
+      "2024-02-02": {
+        "bytes": 215382520,
+        "rows_kept": 356106,
+        "rows_read": 7700986,
+        "sha256": "c67b24d2a6d4efd73dbb44afffde331b549f9311ac2ae617c89b859dbf21af43"
+      },
+      "2024-02-03": {
+        "bytes": 203174469,
+        "rows_kept": 327901,
+        "rows_read": 7430784,
+        "sha256": "d25c88c454fec8b4365d5487f71aaedd6d44df60f3da1aa9e4cbc9e409add329"
+      },
+      "2024-02-04": {
+        "bytes": 198515806,
+        "rows_kept": 322627,
+        "rows_read": 7234533,
+        "sha256": "eaec1beec65cad9d33570c8706a955b5006336b9f0f95b4af81ade85036398e8"
+      },
+      "2024-02-05": {
+        "bytes": 217268050,
+        "rows_kept": 364075,
+        "rows_read": 7822962,
+        "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4"
+      },
+      "2024-02-06": {
+        "bytes": 221949556,
+        "rows_kept": 365769,
+        "rows_read": 7943587,
+        "sha256": "3e6ca42f078315b3a8fea3f284cf9f2bd32f111f451562b46658328ed8f5b570"
+      },
+      "2024-02-07": {
+        "bytes": 213206304,
+        "rows_kept": 364535,
+        "rows_read": 7677244,
+        "sha256": "b2b50ea67e05ad4c29bfcc6856a2b4c46e9b1139497677643762977bde380240"
+      },
+      "2024-02-08": {
+        "bytes": 215100148,
+        "rows_kept": 377874,
+        "rows_read": 7662932,
+        "sha256": "21d16c79d4ce81e3ec48bfe9f6b23c04ad5f7f383bb8d0732bae907441b6200d"
+      },
+      "2024-02-09": {
+        "bytes": 224807249,
+        "rows_kept": 375058,
+        "rows_read": 7959686,
+        "sha256": "56e4e3412c28c1c3d03b0546fa83f57394f49536aebd51595fc171bd8851e1db"
+      },
+      "2024-02-10": {
+        "bytes": 232105832,
+        "rows_kept": 350160,
+        "rows_read": 8289176,
+        "sha256": "710c92235f9880646cbac8894ac9c4f8c9dbab3ae3c29139d3611ecbc1c8e547"
+      },
+      "2024-02-11": {
+        "bytes": 216272760,
+        "rows_kept": 343659,
+        "rows_read": 7747113,
+        "sha256": "66729c7c709ca2b4350a6244fdb0062acd68cbc83915576d40b158126118926c"
+      },
+      "2024-02-12": {
+        "bytes": 229176075,
+        "rows_kept": 362209,
+        "rows_read": 8073611,
+        "sha256": "1ce5d9489ddb8af28459b92f20139018f963d1b02f6d25f87c066951f8e54934"
+      },
+      "2024-02-13": {
+        "bytes": 222203293,
+        "rows_kept": 355576,
+        "rows_read": 7955266,
+        "sha256": "2e3ff4d57dc2bb038b924f851e290e196766176a6d4801882465ba09a6dc3ed9"
+      },
+      "2024-02-14": {
+        "bytes": 214296589,
+        "rows_kept": 359466,
+        "rows_read": 7640608,
+        "sha256": "d68ae74dd426e1e57ffeeec33817a8ffa01b2dda4ebb31dc068da15318e28c75"
+      },
+      "2024-02-15": {
+        "bytes": 227075322,
+        "rows_kept": 363333,
+        "rows_read": 8016380,
+        "sha256": "8c7f900d3ec77441c393b2088fb088390b455b3ff4bf9828d8a6e92bab0cf4fa"
+      },
+      "2024-02-16": {
+        "bytes": 210770116,
+        "rows_kept": 355821,
+        "rows_read": 7559095,
+        "sha256": "6196292470931fae34205cd80ab2ac5efd5af0c2d81bf6820137aa6db681b107"
+      },
+      "2024-02-17": {
+        "bytes": 201597993,
+        "rows_kept": 346195,
+        "rows_read": 7413002,
+        "sha256": "7a0a202df1cd0ecfbb01fe9a52aca2ca611cfbffdefb3fe6a235aa09b1423845"
+      },
+      "2024-02-18": {
+        "bytes": 198274488,
+        "rows_kept": 339136,
+        "rows_read": 7287082,
+        "sha256": "2b8800662112dbb45d0d486c13c055a62239307a990d0a2bd5255f5cfb9f318d"
+      },
+      "2024-02-19": {
+        "bytes": 219272120,
+        "rows_kept": 349485,
+        "rows_read": 7880780,
+        "sha256": "8fed1b48afe65df7d941b501f349896b316666e8c95213a35a1acd4b3a2f412b"
+      },
+      "2024-02-20": {
+        "bytes": 213232302,
+        "rows_kept": 364505,
+        "rows_read": 7720666,
+        "sha256": "e96f131406c0a23434a0b253f07a5b7d047541adc2af56ca1bd14baf93c0ff97"
+      },
+      "2024-02-21": {
+        "bytes": 209425818,
+        "rows_kept": 355407,
+        "rows_read": 7623002,
+        "sha256": "bef33566ebb36324a4beee0742f15674eae4232e151b361c3e97f35e15e2568d"
+      },
+      "2024-02-22": {
+        "bytes": 216305610,
+        "rows_kept": 369872,
+        "rows_read": 7743729,
+        "sha256": "97ba8b5f45a9e992c04c9079ee4cffc21467e01f98653633632d9f3f045082dc"
+      },
+      "2024-02-23": {
+        "bytes": 205518455,
+        "rows_kept": 367847,
+        "rows_read": 7476083,
+        "sha256": "35acc8a7302a48fcb4c8c5c38329141e715f43ce600717586ec6f379eb2453d4"
+      },
+      "2024-02-24": {
+        "bytes": 223247136,
+        "rows_kept": 358187,
+        "rows_read": 8023826,
+        "sha256": "07b398943ef8f7baa5b369ada6a675298496cd3d3a76a32b9d857501054d0c97"
+      },
+      "2024-02-25": {
+        "bytes": 238704362,
+        "rows_kept": 351001,
+        "rows_read": 8367344,
+        "sha256": "e97e6964e13577883d0d694df727c6d5c164eb1bf8f87a90a4b49322009e6f0e"
+      },
+      "2024-02-26": {
+        "bytes": 247350739,
+        "rows_kept": 383395,
+        "rows_read": 8609431,
+        "sha256": "d11d0267dbb8335268ecd03752f887299c16925b97bd576e5482b0c3db11e690"
+      },
+      "2024-02-27": {
+        "bytes": 244339596,
+        "rows_kept": 387400,
+        "rows_read": 8515277,
+        "sha256": "6f3e2e8ccc092aa4b82f71579cac69feb925cd9024f4c4b37137fd795c9e8389"
+      },
+      "2024-02-28": {
+        "bytes": 216441819,
+        "rows_kept": 367615,
+        "rows_read": 7698595,
+        "sha256": "23320ab8c3a9a65617173d60b016f668c4709e762974808ac855a8f2feb01c88"
+      },
+      "2024-02-29": {
+        "bytes": 198843760,
+        "rows_kept": 357385,
+        "rows_read": 7295942,
+        "sha256": "97e706361796fe40e06123533275feea919042ce20fb6359b562181921f73cb6"
+      }
+    },
+    "runner_reported": [
+      "application_id",
+      "master",
+      "executors",
+      "seconds",
+      "per_day rows_read/rows_kept",
+      "yarn_application_report"
+    ],
+    "runner_reported_note": "produced on the cluster by the job and runner (and, if present, a saved yarn application -status); this repository cannot re-execute the run",
+    "spec_file": "docs/q1_month_spec_2024-02.json",
+    "spec_sha256": "2bead6d2688708ae56e8efc8561fd324ae3d041cc3b4596b88dbba1889cd0ed9"
+  },
+  "receipts": 17010876,
+  "region": {
+    "east": -73.3,
+    "margin_km": 10.0,
+    "name": "ny_bight",
+    "north": 40.9,
+    "south": 40.2,
+    "west": -74.3
+  },
+  "rows_invalid": {
+    "rows_invalid_mmsi": 0,
+    "rows_invalid_time": 0,
+    "rows_outside_source_date": 0
+  },
+  "rows_read": 425692758,
+  "scope": "GS-06 Q1 on Spark/YARN for 2024-02: every evaluation day of the month, one region",
+  "seconds": {
+    "detect_and_write": 846.5,
+    "read_parse_select": 1272.1
+  },
+  "shuffle_partitions": 64,
+  "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877",
+  "spark_version": "3.5.3",
+  "status": "passed",
+  "yarn_application_report": {
+    "Application-Id": "application_1788279331828_15797",
+    "Application-Type": "SPARK",
+    "Final-State": "SUCCEEDED",
+    "State": "FINISHED",
+    "aggregate_resource_allocation": "26085200 MB-seconds, 8488 vcore-seconds",
+    "wall_seconds": 2123.3
+  }
+}

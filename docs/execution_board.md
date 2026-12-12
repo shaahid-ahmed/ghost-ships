@@ -1,6 +1,6 @@
 # Execution board
 
-Status: **GS-00, GS-01, GS-02, GS-03 and GS-04 completed; GS-05, GS-06, GS-07, GS-08, GS-12, GS-13 and GS-16 are in progress; remaining tasks are planned**.
+Status: **GS-00, GS-01, GS-02, GS-03, GS-04 and GS-12 completed; GS-05, GS-06, GS-07, GS-13 and GS-16 are in progress; remaining tasks are planned**.
 No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 completed 2026-11-19: deadline 2026-11-29, 5-person team, stack/signed scope instructor-approved. The original M1 11-22 and M2 11-25 targets were missed; M3 11-27 remains unverified. See [PLAN §8](../PLAN.md) for the unsatisfied gates and scope rule.
 
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The

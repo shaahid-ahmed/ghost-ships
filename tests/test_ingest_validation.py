@@ -155,11 +155,18 @@ class TestCompressedValidation(unittest.TestCase):
                 self.assertFalse(report["scan_complete"])
 
     def test_format_rejection_and_missing_decoder_cannot_validate(self):
-        for text in [csv_text([ROW], HEADER[::-1]), csv_text([ROW[:-1]]),
+        # Unrecoverable corruption still fails the whole day closed.
+        for text in [csv_text([ROW], HEADER[::-1]),
                      csv_text([ROW]) + '"broken', csv_text([])]:
             self.write_zstd(text)
             with self.assertRaises(val.ValidationError):
                 val.validate_file(self.path, "2024-01-02")
+        # GS-05 #22: a cleanly-framed wrong-width record is quarantined, not fatal.
+        self.write_zstd(csv_text([ROW, ROW[:-1]]))
+        report = val.validate_file(self.path, "2024-01-02")
+        self.assertEqual(report["status"], "validated")
+        self.assertEqual(report["structural_disposition"]["quarantine"], 1)
+        self.assertFalse(report["format_valid"])
         self.write_zstd(csv_text([ROW]))
         with self.assertRaises(val.ValidationError) as caught:
             val.validate_file(self.path, "2024-01-02", decoder="/nonexistent/gs02-zstd")

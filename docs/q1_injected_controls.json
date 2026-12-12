@@ -1,0 +1,148 @@
+{
+  "config_hash": "00172a02a29e41bf",
+  "controls": {
+    "contrast": {
+      "adequately_covered": 28,
+      "holds": true,
+      "not_adequately_covered": {
+        "cases": 2,
+        "expected_by_coverage": {
+          "unknown": 2
+        },
+        "expected_by_reason": {
+          "sparse_peers": 2
+        },
+        "matched_by_detector": 2
+      },
+      "rule": "adequately covered = reference predicts supported under focal_only; each must be supported under focal_only and coverage_drop under local_outage",
+      "supported_then_coverage_drop": 28
+    },
+    "far_endpoints": {
+      "all_passed": true,
+      "by_coverage": {
+        "unknown": 10
+      },
+      "by_reason": {
+        "endpoints_far_apart": 10,
+        "zero_baseline": 1
+      },
+      "cases": 10,
+      "expectation": "gap recovered; unknown with endpoints_far_apart",
+      "passed": 10,
+      "recovered_exact": 10
+    },
+    "focal_only": {
+      "all_passed": true,
+      "by_coverage": {
+        "supported": 28,
+        "unknown": 2
+      },
+      "by_reason": {
+        "sparse_peers": 2
+      },
+      "cases": 30,
+      "expectation": "gap recovered with exactly the injected endpoints; class equals the reference prediction",
+      "expected_by_coverage": {
+        "supported": 28,
+        "unknown": 2
+      },
+      "passed": 30,
+      "recovered_exact": 30
+    },
+    "local_outage": {
+      "all_passed": true,
+      "by_coverage": {
+        "coverage_drop": 30
+      },
+      "by_reason": {},
+      "cases": 30,
+      "expectation": "gap recovered; never supported; class equals the reference prediction",
+      "expected_by_coverage": {
+        "coverage_drop": 30
+      },
+      "passed": 30,
+      "recovered_exact": 30
+    },
+    "missing_day": {
+      "all_passed": true,
+      "by_coverage": {
+        "unknown": 30
+      },
+      "by_reason": {
+        "ingestion_hole": 30
+      },
+      "cases": 30,
+      "expectation": "gap recovered; unknown with ingestion_hole",
+      "passed": 30,
+      "recovered_exact": 30
+    },
+    "no_baseline": {
+      "all_passed": true,
+      "by_coverage": {
+        "unknown": 30
+      },
+      "by_reason": {
+        "zero_baseline": 30
+      },
+      "cases": 30,
+      "expectation": "gap recovered; unknown with zero_baseline",
+      "passed": 30,
+      "recovered_exact": 30
+    }
+  },
+  "detector_version": "gs06-oracle-0.2",
+  "eval_date": "2024-02-05",
+  "ok": true,
+  "oracle_run": "run-20261128T165328Z",
+  "problems": [],
+  "receipts": 1211646,
+  "region": "ny_bight",
+  "scope": "GS-06 injected-omission controls on the real Q1 pilot traffic (detector-correctness tests on injected omissions; not recall of deliberate AIS disabling, not precision)",
+  "seconds": {
+    "controls": 140.0,
+    "verify_and_load": 451.9
+  },
+  "selection": {
+    "complete": true,
+    "eligible_vessels": {
+      "far": 145,
+      "near": 332
+    },
+    "eligible_windows": {
+      "far": 19975,
+      "near": 186782
+    },
+    "excluded": {
+      "far": {
+        "over_target": 135,
+        "vessel_used_for_other_kind": 0
+      },
+      "near": {
+        "over_target": 293,
+        "vessel_used_for_other_kind": 9
+      }
+    },
+    "gap_minutes": 90.0,
+    "requested": {
+      "far": 10,
+      "near": 30
+    },
+    "rule": "one window per vessel on the evaluation day: both endpoints positioned, unconflicted and inside the core box; first report more than gap_minutes after the start (at most 10 minutes beyond); every original spacing inside at most 10 minutes; at least 5 heard points removed; near = endpoints within the separation limit, far = beyond it; far cases drawn first, one vessel is never used twice; seeded",
+    "seed": 6513,
+    "selected": {
+      "far": 10,
+      "near": 30
+    },
+    "shortfall": {
+      "far": 0,
+      "near": 0
+    },
+    "vessels_scanned": 704
+  },
+  "source_snapshot": "77597ffc1a6229adff5e7bbd385bc316f4e6d696d540ca562e579e728efa73c6",
+  "status": "passed",
+  "subset_exact": {
+    "checked": 40,
+    "identical": 40
+  }
+}
