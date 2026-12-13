@@ -601,9 +601,10 @@ full-day acceptance gate (a committed, identifier-free, source-bound aggregate w
 pinned hash and test) is still unmet; the 200,000-row prefix remains the only committed
 evidence, and no complete-day or GS-05-persisted run exists.
 
-Remaining: full-day identity analysis of persisted silver input, cross-window state with
-GS-09 and chunk parity, a Spark version with exact parity, class-sensitive thresholds and
-sweeps, stable event IDs.
+Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
+chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
+stable event IDs.
+
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
 `lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
