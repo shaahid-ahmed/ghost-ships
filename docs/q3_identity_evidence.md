@@ -163,9 +163,49 @@ record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
+## Full-day path (MMSI-partitioned, single machine)
+
+The in-memory prefix path holds every row; a whole day (about 7.3M rows) does not fit a
+small machine that way. `ghost_ships.detectors.identity_partitioned` runs two passes:
+pass 1 streams the whole day once through the GS-05 row adapter, counts quarantined rows
+by reason and writes each bronze row's ordinal and 17 raw strings to an MMSI bucket (stable
+CRC-32 of the MMSI; gzip CSV in a temporary folder) plus a pass-1 summary; pass 2 re-adapts,
+projects and checks one bucket at a time and merges in MMSI order. Every GS-05 grouping and
+every GS-08 check is per MMSI, so the split cannot change any result. Pass 2 refuses a
+bucket whose row count differs from the pass-1 summary, a summary for another source or
+bucket count, and a bucket over `max_bucket_records` (no partial result). The decoder must
+exit 0 after the whole stream, or nothing is reported.
+
+`tests/test_identity_partitioned.py` (8 tests) checks the merged output equals one in-memory
+pass for 1, 2, 3 and 7 buckets on a fixture with every path (including the 23-hour-return
+episode case and quarantine rows), plus conservation, the bucket bound, foreign provenance,
+stale buckets and a tampered bucket.
+
+Real-data parity, 2026-12-09 on the local Cowork VM (Python 3.10.12, 256 buckets):
+
+```bash
+python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --parity-prefix 200000
+```
+
+On the same 200,000-row prefix, identity, static-identity and projection results are
+identical between the in-memory and partitioned paths (largest bucket 1,365 rows; counts as
+in the prefix table above; 77.1 s for both paths together).
+
+Full day: `python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --out
+data/gold/q3_identity/2024-01-01-full-day.json`. **Not yet run**: the run outlasts the
+session's remote-command limit, so it is to be run locally and its summary recorded here.
+**The full-day acceptance gate is not met by the figures above.** The 200,000-row prefix
+and parity numbers are a bounded sample (author-reported, not an identifier-free committed
+artifact); they establish that the partitioned path matches the in-memory path on that
+prefix, nothing about the complete day. Do not cite this section as a full-day result until
+a real complete-day run is made, its aggregate (no MMSIs, no vessel names, source-bound to
+the archive digest and row count) is committed with its hash, and a test pins that hash the
+way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
+
 ## Remaining for GS-08
 
-- Read persisted `silver/positions` once GS-05 publishes it; full-day and multi-day runs.
+- Read persisted `silver/positions` once GS-05 publishes it; record the full-day run (path
+  built, see above) and multi-day runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
 - Spark implementation with exact parity to this reference.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);

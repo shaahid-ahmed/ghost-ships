@@ -584,9 +584,24 @@ Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-e
 failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
 for `20240102`); the project targets 3.11, where CI runs.
 
-Remaining: full-day identity analysis of persisted silver input, cross-window state with
-GS-09 and chunk parity, a Spark version with exact parity, class-sensitive thresholds and
-sweeps, stable event IDs.
+Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 10 parity tests;
+on the real 200,000-row prefix its result is identical to the in-memory path. The full
+2024-01-01 run itself has not been made yet. Review of c92b9fd: `_read_bucket`'s parse
+pass called `.read()` on the whole decompressed bucket before checking
+`max_bucket_records`, so an oversized bucket was fully materialized in memory regardless
+of the declared bound. Hashing now reads fixed 1 MiB binary chunks and parsing iterates
+the text handle line by line, raising as soon as the record limit is exceeded before any
+further line is pulled from the file; a new test instruments every character read and
+confirms it stops far short of an oversized bucket's full content (reverting the fix
+makes the same test read the whole bucket instead of stopping near the limit). The
+full-day acceptance gate (a committed, identifier-free, source-bound aggregate with
+pinned hash and test) is still unmet; the 200,000-row prefix remains the only committed
+evidence, and no complete-day or GS-05-persisted run exists.
+
+Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
+chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
+stable event IDs.
+
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
 `lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
@@ -616,7 +631,6 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
-
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
