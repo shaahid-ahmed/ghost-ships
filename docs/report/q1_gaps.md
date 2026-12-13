@@ -270,9 +270,13 @@ missing day blocks any full-year claim) depends on GS-10 (the evaluation protoco
 (approved full-year capacity), and neither is complete, so no full-year result can be reported.
 
 What was measured instead is one month in one region: one YARN application with 4 single-core
-executors, 2,123 s wall time by YARN's own report, of which 1,272 s went to reading, hashing and
-parsing the 57 compressed files in Python and 847 s to detection and output. The month's HDFS
-directory used 11.0 GB at replication 1. These numbers describe that one run on a shared cluster.
+executors, 2,123 s wall time by YARN's own report. The job's own timers give 1,272 s for reading,
+hashing, parsing and selecting from the 57 compressed files in Python and 847 s for detection and
+output; the remaining ~5 s of YARN's wall time falls outside both timed phases (startup and shutdown)
+([q1_month_run.json](../q1_month_run.json)). The month's HDFS directory used 11.0 GB at replication 1,
+read by the author on the cluster master and recorded in
+[q1_coverage_gaps.md](../q1_coverage_gaps.md) (author-reported, not part of the run record). These
+numbers describe that one run on a shared cluster.
 They are not a scaling measurement (one configuration, non-splittable inputs, parsing-bound), and
 we do not extrapolate them to a year: the study region is one small box while a full-year run would
 cover the whole US release, and GS-13 has not approved the space, replication or headroom such a

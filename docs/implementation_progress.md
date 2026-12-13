@@ -326,7 +326,7 @@ later workers consume. The runner refuses an existing root without deletion.
 The pre-selection Spark regressions are wired into the hosted `spark-parity`
 job, so a green stdlib job with optional Spark skips cannot mask this gate.
 
-## GS-06 — in progress (T1)
+## GS-06 — completed (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
 semantics in [q1_coverage_gaps.md](q1_coverage_gaps.md). 22 synthetic-fixture tests cover the
@@ -414,8 +414,19 @@ NOAA; the application, timings and per-day counts are runner-reported. No month-
 Not GS-13 capacity evidence: an unapproved historical experiment, not to be repeated before a
 recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json.
 
-Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
-controls on other days/regions/window lengths.
+**GS-06 completed (acceptance met).** Each acceptance item has a merged test or run: prior-only
+baseline, distinct peers excluding the focal vessel, endpoint locality, missing source days and the
+`unknown` states are covered by the synthetic tests above (the key rules mutation-checked);
+global-sort vs partitioned parity holds for chunked processing, for the Spark detector on synthetic
+and real data, and on YARN for all 2,640 pilot events; the injected-omission controls pass on real
+traffic (q1_injected_controls.json, verdict `passed`). The Q1 reader over GS-05 `silver/heard_at`
+(`q1_silver_input`, #59) matched the raw-file path exactly on the one published day
+(q1_silver_real_check_2024-01-02.json).
+
+Carried forward, outside GS-06's acceptance: a Q1 run on a published GS-05 window (needs 29
+evaluation plus 28 baseline published days; none exists yet), more regions and months, a scaling
+measurement, injected controls on other days/regions/window lengths, holdout review of the
+thresholds (GS-10) and the full-year run (GS-14).
 
 ## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
 
