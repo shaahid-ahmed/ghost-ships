@@ -417,7 +417,7 @@ recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json
 Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
 controls on other days/regions/window lengths.
 
-## GS-09 — draft in-memory replay fixture (not landed on `main`)
+## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
 
 `replay.state` models one event-time-ordered MMSI with separate replay UTC
 and historical source time. It emits provisional alerts after the strict
@@ -425,12 +425,13 @@ threshold, retracts on short returns, and records unresolved closed candidates
 as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
 same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
-missing source-window rejection. No real file replay, source-window proof,
-coverage peer/baseline classification, compatible canonical ID, durable state,
-sink acknowledgement or end-to-end detector parity exists. GS-09 remains
-`planned` on the merged task manifest; this branch is a partial review slice.
+missing source-window rejection. GS-09 is now **`in_progress`** on the merged
+task manifest: the in-memory replay state, the file-source driver, durable
+checkpoint and a real one-day slice are merged (PRs through #61). Still missing
+for completion: coverage peer/baseline classification and compatible canonical
+IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
 
-### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+### GS-09 file-source replay driver + durable checkpoint (merged)
 
 `ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
 without entering GS-06's lane:
@@ -467,7 +468,7 @@ of source event time, not a measured sink acknowledgement; trailing unconfirmed
 closed gaps stay pending under the lateness watermark rather than being emitted.
 No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
-### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (merged #61)
 
 The driver had only ever run on PyArrow-written fixtures. Running it on the real
 published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
@@ -502,7 +503,7 @@ invariance (60 s vs single window: identical ordered alerts and final states),
 and a mid-run checkpoint save→restore that reproduced identical state and
 finished without re-emitting a past alert. Still bounded: one hour of one day,
 no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
-live feed; GS-09 stays `planned`/partial on the manifest.
+live feed; GS-09 is `in_progress` on the manifest (real one-day slice merged in #61).
 
 ## GS-13 — in progress, not approved
 
@@ -519,8 +520,13 @@ YARN application `application_1788279331828_8979` independently ended FINISHED/S
 source SHA-256 and HDFS read-back matched the Jan 2 manifest. See [probe evidence](cluster_capacity_probe.json)
 and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layout is
 GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
-at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
+at this new probe (shared, time-dependent). Annual bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
+A measured but modelled full-year projection **merged in #64** (details below):
+its cluster-free input is a dated reading of a shared filesystem, not durable
+headroom. A fresh first publish or unimplemented per-day cleanup may fit at R1;
+retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
+GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
 ## GS-08 — in progress (T3), reference implementation and prefix probe

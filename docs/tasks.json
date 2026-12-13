@@ -99,7 +99,7 @@
       "GS-06",
       "GS-08"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "File replay has provisional/final/censored events, separate acquisition/processing/finalization metrics, idle/late/restart tests and exact eligible batch parity; no false live-feed claim. Future-only record changes cannot alter past alerts; provisional alert IDs map to canonical final IDs."
   },
   {
