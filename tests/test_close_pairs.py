@@ -124,6 +124,29 @@ class TestCoverDecision(unittest.TestCase):
                     if l.startswith("partition_cols:"))
         self.assertNotIn("H3 is a column", line)
 
+    def test_gs07_completion_is_recorded_everywhere_with_its_limits(self):
+        # Completion PR: tasks.json, board, progress and README must agree, and the record
+        # must keep the limits that stop it reading as a detector-accuracy or full-year claim.
+        import json
+        tasks = {t["id"]: t for t in json.loads(self.read("docs/tasks.json"))}
+        self.assertEqual(tasks["GS-07"]["status"], "completed")
+        status = next(l for l in self.read("docs/execution_board.md").splitlines()
+                      if l.startswith("Status (from `tasks.json`)"))
+        done, _, rest = status.partition("completed")
+        self.assertIn("GS-07", done)
+        self.assertNotIn("GS-07", rest)
+        progress = self.read("docs/implementation_progress.md")
+        self.assertIn("## GS-07 — completed (T2)", progress)
+        self.assertNotIn("## GS-07 — in progress", progress)
+        row = next(l for l in self.read("README.md").splitlines()
+                   if l.startswith("| Close-pair extraction (GS-07) |"))
+        self.assertIn("**Completed", row)
+        self.assertNotIn("**In progress**", row)
+        for limit in ("not a measure of detector accuracy", "One region and day",
+                      "port context is `unknown`"):
+            self.assertIn(limit, row)
+        self.assertIn("not that the detector is accurate", progress)
+
 
 class TestScreen(unittest.TestCase):
     def test_every_row_is_either_eligible_or_audited(self):
