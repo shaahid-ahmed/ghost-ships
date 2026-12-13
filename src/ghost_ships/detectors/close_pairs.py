@@ -48,10 +48,13 @@ acquired yet (GS-03: World Port Index blocked). Unknown is not the same as far f
 The spatial cover is a latitude-band/longitude-cell grid rather than H3. The contract allows
 "H3 or an equivalent conservative spatial cover", and ``h3_resolution`` is not used here.
 
-Not yet done: a Spark implementation, reading persisted ``silver/positions`` (GS-05 has not
-published it), stable event IDs, use of ``duplicate_multiplicity`` (it is validated but
+``close_pairs_silver`` reads a persisted GS-05 ``silver/positions`` day with Spark and
+``close_pairs_day`` runs this module over it; one real day has run on YARN (PR #54). The
+close-pair search itself still runs on the Spark driver, not distributed.
+
+Not yet done: stable event IDs, use of ``duplicate_multiplicity`` (it is validated but
 unused: identical duplicate rows each count as contacts; supported span is unaffected),
-port/anchorage confound flags, and any run on real AIS data.
+port/anchorage confound flags, and more than one real day or region.
 """
 from __future__ import annotations
 

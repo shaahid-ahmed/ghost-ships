@@ -326,7 +326,7 @@ later workers consume. The runner refuses an existing root without deletion.
 The pre-selection Spark regressions are wired into the hosted `spark-parity`
 job, so a green stdlib job with optional Spark skips cannot mask this gate.
 
-## GS-06 — in progress (T1)
+## GS-06 — completed (T1)
 
 Single-node reference detector implemented (`ghost_ships.detectors.coverage_gaps`), with exact
 semantics in [q1_coverage_gaps.md](q1_coverage_gaps.md). 22 synthetic-fixture tests cover the
@@ -414,10 +414,21 @@ NOAA; the application, timings and per-day counts are runner-reported. No month-
 Not GS-13 capacity evidence: an unapproved historical experiment, not to be repeated before a
 recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json.
 
-Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
-controls on other days/regions/window lengths.
+**GS-06 completed (acceptance met).** Each acceptance item has a merged test or run: prior-only
+baseline, distinct peers excluding the focal vessel, endpoint locality, missing source days and the
+`unknown` states are covered by the synthetic tests above (the key rules mutation-checked);
+global-sort vs partitioned parity holds for chunked processing, for the Spark detector on synthetic
+and real data, and on YARN for all 2,640 pilot events; the injected-omission controls pass on real
+traffic (q1_injected_controls.json, verdict `passed`). The Q1 reader over GS-05 `silver/heard_at`
+(`q1_silver_input`, #59) matched the raw-file path exactly on the one published day
+(q1_silver_real_check_2024-01-02.json).
 
-## GS-09 — draft in-memory replay fixture (not landed on `main`)
+Carried forward, outside GS-06's acceptance: a Q1 run on a published GS-05 window (needs 29
+evaluation plus 28 baseline published days; none exists yet), more regions and months, a scaling
+measurement, injected controls on other days/regions/window lengths, holdout review of the
+thresholds (GS-10) and the full-year run (GS-14).
+
+## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
 
 `replay.state` models one event-time-ordered MMSI with separate replay UTC
 and historical source time. It emits provisional alerts after the strict
@@ -425,12 +436,13 @@ threshold, retracts on short returns, and records unresolved closed candidates
 as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
 same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
-missing source-window rejection. No real file replay, source-window proof,
-coverage peer/baseline classification, compatible canonical ID, durable state,
-sink acknowledgement or end-to-end detector parity exists. GS-09 remains
-`planned` on the merged task manifest; this branch is a partial review slice.
+missing source-window rejection. GS-09 is now **`in_progress`** on the merged
+task manifest: the in-memory replay state, the file-source driver, durable
+checkpoint and a real one-day slice are merged (PRs through #61). Still missing
+for completion: coverage peer/baseline classification and compatible canonical
+IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
 
-### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+### GS-09 file-source replay driver + durable checkpoint (merged)
 
 `ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
 without entering GS-06's lane:
@@ -467,7 +479,7 @@ of source event time, not a measured sink acknowledgement; trailing unconfirmed
 closed gaps stay pending under the lateness watermark rather than being emitted.
 No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
-### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (merged #61)
 
 The driver had only ever run on PyArrow-written fixtures. Running it on the real
 published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
@@ -502,7 +514,7 @@ invariance (60 s vs single window: identical ordered alerts and final states),
 and a mid-run checkpoint save→restore that reproduced identical state and
 finished without re-emitting a past alert. Still bounded: one hour of one day,
 no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
-live feed; GS-09 stays `planned`/partial on the manifest.
+live feed; GS-09 is `in_progress` on the manifest (real one-day slice merged in #61).
 
 ## GS-13 — in progress, not approved
 
@@ -519,8 +531,13 @@ YARN application `application_1788279331828_8979` independently ended FINISHED/S
 source SHA-256 and HDFS read-back matched the Jan 2 manifest. See [probe evidence](cluster_capacity_probe.json)
 and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layout is
 GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
-at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
+at this new probe (shared, time-dependent). Annual bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
+A measured but modelled full-year projection **merged in #64** (details below):
+its cluster-free input is a dated reading of a shared filesystem, not durable
+headroom. A fresh first publish or unimplemented per-day cleanup may fit at R1;
+retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
+GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
 ## GS-08 — in progress (T3), reference implementation and prefix probe
@@ -656,7 +673,35 @@ PR #39. Full-day, dev-month and
 year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
 Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
 
-## GS-07 — in progress (T2), synthetic fixtures and one real YARN day
+## GS-07 — completed (T2)
+
+**GS-07 completed (acceptance met).**
+Each acceptance clause has merged tests or a merged run:
+- *Conservative cover matches brute force; H3 or an equivalent, with brute-force parity.* The
+  equivalent grid was accepted by the PO on #8. Synthetic brute-force parity covers poles,
+  the antimeridian and cell/time-bin edges. On the real 2024-01-02 day it holds on the
+  busiest window (3,130 = 3,130, #54) and over every selected fix (364,099 = 364,099, with
+  0 missing, 0 extra and 0 duplicates, #66). The whole-day result is the completion gate the
+  PO set on #8.
+- *Exact filters, contact-break and boundary-state fixtures pass.* These are the exact
+  haversine/time predicate tests, the gap-over-limit break, the boundary-straddling contact
+  counted once, and window carry equal to a single pass.
+- *Dense buckets profiled without silent truncation.* The crowded-bucket test is complete and
+  profiled. The real day reports a largest bucket of 55 fixes. The reader refuses the whole
+  day when more rows than the cap are selected.
+- *Consume the valid-position GS-05 handoff.* `fix_from_position` checks all 15 contract
+  columns, and the Spark reader reads the persisted silver day.
+- *Same-time conflicts and missing SOG are `unknown`, and port context stays `unknown`.*
+  Both are fixture-tested. On the real day, 238 segments carry `unknown` evidence, and every
+  segment has `port_context: "unknown"`.
+
+The YARN status of the guarded re-run (`_16555`) is the saved status file. The PO
+independently checked the first run (`_16481`, #54) live but could not re-query `_16555`.
+Completion means the close-pair search is exact and bounded on this evidence. It does not
+mean the detector is accurate, and it says nothing about full-year scale. The carried-forward
+items are listed at the end of this section.
+
+### History: synthetic fixtures and one real YARN day
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
 - `fix_from_position` maps a GS-05 `silver/positions` row
@@ -678,7 +723,17 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
 - Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
   queries the exact bounding box of its spherical cap, so poles and the antimeridian are
   covered, and `ceil(tolerance / bin)` time bins on each side. The contract allows this
-  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used.
+  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used. The PO
+  accepted this on #8 (option 1, 2026-12-13): the GS-07 acceptance text in `docs/tasks.json`,
+  the board and PLAN now reads "H3 or an equivalent conservative cover, with brute-force
+  parity", and `h3_resolution` is annotated (not removed) in config and `docs/thresholds.md`
+  as not read by GS-07. Completion gate set by the PO: real-data parity across the whole
+  2024-01-02 day from a bounded YARN run with an identifier-free receipt. The
+  guarded whole-day evidence is recorded below; it verifies bounded search parity
+  on that day and is the gate for the completion above. With the PO's authorization on #8, the GS-05 handoff sentence in `docs/tasks.json` and
+  the board now reads "The spatial cover (H3 or an equivalent) is derived in GS-07, not
+  persisted by GS-05."; GS-05's status and the rest of its acceptance are unchanged. Port context, stable IDs,
+  `duplicate_multiplicity` and a sensitivity sweep are confirmed follow-ups, not gates.
 - An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
   both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
   `unknown`, with its reasons recorded.
@@ -752,10 +807,30 @@ see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
 - `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
   region on YARN; an identifier-free receipt plus a private events file (never committed),
   no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
-- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 16 Spark
+- Whole-day parity (PR #66, branch `t2/gs-07-parity-windows`; **run on YARN, see the second
+  run below**): `close_pairs_day.day_parity` compares every
+  contact held in a `run_day` result's segments with `_sweep`, a time-ordered oracle over all
+  fixes that uses no spatial grid, time bins, windows or carry. Sorting only skips pairs that
+  fail `|dt| <= tolerance`, and a test shows it equals the literal all-pairs oracle, including
+  at exactly the tolerance. Equal means no missing, invented or double-counted contact, and
+  the per-window profile counts sum to the number the segments hold (an aggregate check: a
+  +1/-1 shift between two windows would not be detected).
+  Review on #66 added two fail-closed guards. (1) Both oracles (`_sweep` and the busiest-window
+  `_brute`) use `_oracle_eligible`, an eligibility rule written independently of
+  `close_pairs.screen_fixes` and tested equal to it on every kind of value. A shared screen
+  that silently dropped one valid vessel used to leave both parity checks equal with zero
+  segments; now both fail. (2) Both checks raise on repeated row keys before comparing,
+  because sets of row-key pairs would merge distinct contacts; the driver then exits nonzero
+  without writing a receipt or events. This checks window boundaries and
+  stitching, not just the covering. The driver records it as `day_parity` (with its time in
+  `seconds.day_parity`) and fails unless both it and the busiest-window `parity` pass. A
+  synthetic day at the real scale (174,026 fixes, 397 vessels clustered at berths) took about
+  10 s on a laptop for 21.2 M pair checks and 614,354 contacts. There is no budget cap: the
+  cost grows with fixes per tolerance interval and is reported as `pair_checks`.
+- Tests: 25 pure-Python (`tests/test_close_pairs_day.py`) and 18 Spark
   (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
-  locally on PySpark 3.5.3 with JDK 11. Each of 29 deliberate mutations of the reader, day
-  run and driver made them fail, with an unmutated control passing. Five more pure-Python
+  locally on PySpark 3.5.3 with JDK 11. Each of 40 deliberate mutations of the reader, day
+  run, whole-day oracle, its guards and driver made them fail, with an unmutated control passing. Five more pure-Python
   tests pin the committed receipt (below): paired with its saved YARN status, bound to the
   GS-05 day's row count and snapshot, internally consistent, current with config, and
   identifier-free. Each of 10 edits to copies of the receipt/status made them fail.
@@ -786,8 +861,30 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
 - The receipt's `audit` is empty because rows Spark drops as too fast never reach the
   Python screen; they are counted in `selection.sog_ineligible` instead.
 
-Still open:
-- One real day only. Parity covers one 10-minute window, not the whole day.
+**Second YARN run, same day, whole-day parity (2026-12-13, PR #66).** Run by T2 from code
+`f52bdd9` (with both review guards) on the same restricted copy, as
+`application_1788279331828_16555` (`master=yarn`, Spark 3.5.3; saved status
+FINISHED/SUCCEEDED; 75.1 s in the driver: 30.1 s read and select, 15.2 s day run, 27.6 s
+whole-day parity). It replaces an earlier run of the same day from `d031f67`, before the
+guards (`application_1788279331828_16545`), whose receipt differed only in application id,
+code sha and timings.
+- `day_parity` over all 174,026 selected fixes: 20,977,459 pair checks; the time-sweep oracle,
+  the segments and the summed per-window profiles each hold 364,099 contacts; 0 missing,
+  0 extra, 0 duplicates. Both guards passed: row keys are unique, and the oracles' own
+  eligibility kept every fix the shared screen kept. Window boundaries, carry and stitching
+  lose or invent nothing on this day.
+- Every other field matches the first run: selection, summary (19,168 segments, 494
+  `candidate`), busiest-window parity (3,130 = 3,130), thresholds, config hash and events
+  sha256 `4f661a14…`, so the code changes between `7284855` and `f52bdd9` changed no result.
+- Evidence: `docs/gs07_silver_day_parity_yarn_run.json` (byte-identical cluster output) and
+  `docs/gs07_silver_day_parity_yarn_status.txt`; the events file stays private on the cluster.
+  `CommittedWholeDayParityRunTests` (7 tests: the 5 above re-run against this receipt, one
+  overridden for its status and code, plus whole-day parity and reproduction of the first run)
+  pins it; each of 10 edits to copies of the receipt/status made them fail.
+
+Carried forward, outside GS-07's acceptance:
+- One real day only. Whole-day parity holds on it (second run below); it shows the search
+  equals an exact oracle, not that the detector is accurate.
 - The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
   likely berthed or anchored vessels. The 494 are proximity candidates for review, not
   encounters, transfers or intent.
@@ -802,6 +899,9 @@ Still open:
 - The bounded gap is deliberately strict. With asynchronous reports it can split pairs whose
   per-vessel gaps are just under the limit.
 - No sensitivity sweep.
+- No dev-month run. `docs/course_alignment.md` plans close-pair candidates over the dev month
+  for Q2. That needs more published GS-05 days and is not a GS-07 gate.
+- Not yet on the UI map; that belongs to GS-17.
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
 
