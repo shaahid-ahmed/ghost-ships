@@ -1,0 +1,109 @@
+{
+  "application_id": "application_1788279331828_16545",
+  "code_sha": "d031f67",
+  "config_hash": "466568343ac0add1",
+  "day_parity": {
+    "duplicates": 0,
+    "equal": true,
+    "extra": 0,
+    "missing": 0,
+    "n_fixes": 174026,
+    "oracle_contacts": 364099,
+    "pair_checks": 20977459,
+    "profile_contacts": 364099,
+    "scope": "whole_day",
+    "segment_contacts": 364099
+  },
+  "events": {
+    "contains_vessel_identifiers": true,
+    "count": 19168,
+    "sha256": "4f661a149eb17a047929219296a14de5ad18078d312afe34ea0b47c51a0a6f96"
+  },
+  "input_positions": "hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions",
+  "master": "yarn",
+  "note": "One bounded day and region. Candidates for review only; port context unknown. Pair application_id with a saved `yarn application -status` (SUCCEEDED).",
+  "parity": {
+    "brute_force_contacts": 3130,
+    "bucketed_contacts": 3130,
+    "equal": true,
+    "extra": 0,
+    "missing": 0,
+    "n_fixes": 1429,
+    "window_end": 1704211800,
+    "window_start": 1704211200
+  },
+  "region": {
+    "core": {
+      "east": -73.3,
+      "north": 40.9,
+      "south": 40.2,
+      "west": -74.3
+    },
+    "name": "ny_bight",
+    "selection_box": {
+      "east": -73.2940505482395,
+      "north": 40.90449660802959,
+      "south": 40.19550339197041,
+      "west": -74.3059494517605
+    }
+  },
+  "seconds": {
+    "day_parity": 27.6,
+    "read_select": 29.2,
+    "run_day": 15.9,
+    "total": 74.9
+  },
+  "selection": {
+    "in_box": 243714,
+    "input_rows": 7292731,
+    "selected": 174026,
+    "sog_ineligible": 69688,
+    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+  },
+  "source_date": "2024-01-02",
+  "spark_version": "3.5.3",
+  "status": "gs07_silver_day_ok_pair_with_yarn_status",
+  "summary": {
+    "audit": {},
+    "candidate_pairs": 4230846,
+    "candidate_supported_hours": {
+      "max": 21.418,
+      "median": 3.447,
+      "min": 2.019
+    },
+    "comparisons": 8650048,
+    "exact_contacts": 364099,
+    "fixes": 174026,
+    "max_bucket_size": 55,
+    "port_context": "unknown",
+    "segments": 19168,
+    "segments_by_evidence": {
+      "confident": 18930,
+      "unknown": 238
+    },
+    "segments_by_status": {
+      "below_min_span": 18211,
+      "candidate": 494,
+      "open": 233,
+      "unknown": 230
+    },
+    "segments_touching_core": 19168,
+    "unknown_reasons": {
+      "sog_missing": 238
+    },
+    "vessels": 397,
+    "windows": 24
+  },
+  "thresholds": {
+    "encounter_candidate_bin_minutes": 5,
+    "encounter_max_contact_gap_minutes": 5,
+    "encounter_max_knots": 1.0,
+    "encounter_max_meters": 500,
+    "encounter_min_hours": 2.0,
+    "encounter_parity_max_fixes": 20000,
+    "encounter_silver_max_rows": 1000000,
+    "encounter_time_tolerance_seconds": 60,
+    "encounter_unknown_port_policy": "retain_with_unknown_context"
+  },
+  "window_minutes": 60
+}

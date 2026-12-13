@@ -364,5 +364,43 @@ class CommittedYarnRunTests(unittest.TestCase):
         self.assertEqual(re.findall(r"(?<![0-9a-f])\d{9}(?![0-9a-f])", text + self.status), [])
 
 
+class CommittedWholeDayParityRunTests(CommittedYarnRunTests):
+    """The second YARN receipt for the same day: whole-day parity, plus everything above."""
+
+    RUN = ROOT / "docs/gs07_silver_day_parity_yarn_run.json"
+    STATUS = ROOT / "docs/gs07_silver_day_parity_yarn_status.txt"
+
+    def test_receipt_is_a_succeeded_yarn_application(self):
+        r = self.r
+        self.assertEqual((r["status"], r["code_sha"], r["master"], r["spark_version"]),
+                         ("gs07_silver_day_ok_pair_with_yarn_status", "d031f67", "yarn", "3.5.3"))
+        self.assertRegex(r["application_id"], r"^application_\d+_\d+$")
+        self.assertIn(f"Application-Id : {r['application_id']}\n", self.status)
+        self.assertIn("Application-Name : gs07-silver-day\n", self.status)
+        self.assertIn("State : FINISHED\n", self.status)
+        self.assertIn("Final-State : SUCCEEDED\n", self.status)
+
+    def test_whole_day_parity_is_exact_over_every_selected_fix(self):
+        r, dp = self.r, self.r["day_parity"]
+        self.assertTrue(dp["equal"])
+        self.assertEqual(dp["scope"], "whole_day")
+        self.assertEqual((dp["missing"], dp["extra"], dp["duplicates"]), (0, 0, 0))
+        self.assertEqual(dp["n_fixes"], r["selection"]["selected"])
+        self.assertEqual(dp["n_fixes"], r["summary"]["fixes"])
+        contacts = {dp["oracle_contacts"], dp["segment_contacts"], dp["profile_contacts"],
+                    r["summary"]["exact_contacts"]}
+        self.assertEqual(len(contacts), 1, dp)
+        self.assertGreaterEqual(dp["pair_checks"], dp["oracle_contacts"])
+        self.assertIn("day_parity", r["seconds"])
+
+    def test_reproduces_the_first_run_of_the_day(self):
+        first = json.loads(CommittedYarnRunTests.RUN.read_text())
+        self.assertNotEqual(self.r["application_id"], first["application_id"])
+        for key in ("input_positions", "source_date", "region", "thresholds", "config_hash",
+                    "window_minutes", "selection", "summary", "parity", "events"):
+            self.assertEqual(self.r[key], first[key], key)
+        self.assertNotIn("day_parity", first)  # the first run predates the whole-day check
+
+
 if __name__ == "__main__":
     unittest.main()

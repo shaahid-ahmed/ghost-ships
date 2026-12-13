@@ -661,8 +661,8 @@ see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
 - `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
   region on YARN; an identifier-free receipt plus a private events file (never committed),
   no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
-- Whole-day parity (branch `t2/gs-07-parity-windows`, after the YARN run below; tested on
-  synthetic data, **not yet run on real data**): `close_pairs_day.day_parity` compares every
+- Whole-day parity (PR #66, branch `t2/gs-07-parity-windows`; **run on YARN, see the second
+  run below**): `close_pairs_day.day_parity` compares every
   contact held in a `run_day` result's segments with `_sweep`, a time-ordered oracle over all
   fixes that uses no spatial grid, time bins, windows or carry. Sorting only skips pairs that
   fail `|dt| <= tolerance`, and a test shows it equals the literal all-pairs oracle, including
@@ -707,9 +707,25 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
 - The receipt's `audit` is empty because rows Spark drops as too fast never reach the
   Python screen; they are counted in `selection.sog_ineligible` instead.
 
+**Second YARN run, same day, whole-day parity (2026-12-13, PR #66).** Run by T2 from code
+`d031f67` on the same restricted copy, as `application_1788279331828_16545` (`master=yarn`,
+Spark 3.5.3; saved status FINISHED/SUCCEEDED; 74.9 s in the driver: 29.2 s read and select,
+15.9 s day run, 27.6 s whole-day parity).
+- `day_parity` over all 174,026 selected fixes: 20,977,459 pair checks; the time-sweep oracle,
+  the segments and the per-window profiles each hold 364,099 contacts; 0 missing, 0 extra,
+  0 duplicates. Window boundaries, carry and stitching lose or invent nothing on this day.
+- Every other field matches the first run: selection, summary (19,168 segments, 494
+  `candidate`), busiest-window parity (3,130 = 3,130), thresholds, config hash and events
+  sha256 `4f661a14…`, so the code changes between `7284855` and `d031f67` changed no result.
+- Evidence: `docs/gs07_silver_day_parity_yarn_run.json` (byte-identical cluster output) and
+  `docs/gs07_silver_day_parity_yarn_status.txt`; the events file stays private on the cluster.
+  `CommittedWholeDayParityRunTests` (7 tests: the 5 above re-run against this receipt, one
+  overridden for its status and code, plus whole-day parity and reproduction of the first run)
+  pins it; each of 10 edits to copies of the receipt/status made them fail.
+
 Still open:
-- One real day only. The committed run's parity covers one 10-minute window; whole-day
-  parity is implemented and tested but needs a new YARN run to produce real evidence.
+- One real day only. Whole-day parity holds on it (second run below); it shows the search
+  equals an exact oracle, not that the detector is accurate.
 - The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
   likely berthed or anchored vessels. The 494 are proximity candidates for review, not
   encounters, transfers or intent.
