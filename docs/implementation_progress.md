@@ -560,17 +560,19 @@ typed bronze 669,366,909; silver 586,036,263 + 589,372,976; quarantine 0) scaled
 over four measured seasonal days, and tests the year against measured cluster
 free (`hdfs dfs -df /`: 3.9 TiB total, 1.29 TiB free). The binding limit is
 cluster-wide free space, NOT the five 500 GiB home quotas (2.5 TiB aggregate):
-the cluster is 63% full. At peak sizing with full retention the year is 1,480.6
-GiB and EXCEEDS free (R3 is 4,441.8 GiB, grossly exceeds); it fits only under
-reduced retention (drop old/new coexistence → 939.9 GiB, or drop typed-bronze
-retention → 1,172.7 GiB, both R1), where the planner assigns all 366 days.
-Receipt `docs/gs13_capacity_projection.json`; method/caveats in
-`docs/capacity_worksheet.md`; 8 tests. Still a fit, NOT an approval: only 4/366
-days and one day's stage bytes are measured, gold=0 (not built), checkpoints=0
-(local scratch), and 4/5 owners are placeholders. Approval remains the PO's and
-needs a full-year row model, the other four owners' measured home usage, a
-retention decision, a replication decision and gold sizing. GS-13 stays
-`in_progress`.
+the shared cluster is 63% full. On a fresh first publish or under unimplemented per-day cleanup, peak-sized
+full retention at R1 is **939.9 GiB steady-state** plus one day's ~1.48 GiB
+silver-swap transient; it fits while preserving a separate 100 GiB reserve.
+Retaining an old silver generation per day (#55 does not clean up; 1,480.6 GiB) and per-day publish at R3
+(2,819.7 GiB) do not fit. Receipt `docs/gs13_capacity_projection.json`;
+worksheet `docs/capacity_worksheet.md`; 12 tests. **Fit is not approval**: only
+4/366 row-count days and one day's stage bytes are measured; gold=0 (not built),
+checkpoints=0 (local scratch). sn4272's usage is directly measured; ak12486's
+13.9 G of 500 G (2026-12-11) is author-reported and approximated as GiB; the
+other three owners are placeholders. The cluster-free snapshot must be re-read
+before any full-year run. The PO still needs a defensible full-year row model,
+independently measured current home quota/free/used readings, publish/retention
+and replication decisions, and gold sizing. GS-13 stays `in_progress`.
 
 ## Report drafts (T3 sections; GS-15 not started)
 

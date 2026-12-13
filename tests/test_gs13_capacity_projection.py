@@ -1,8 +1,8 @@
 """Tests for the GS-13 measured capacity projection (pure; no Spark/PyArrow).
 
-Pins the measured-anchored math and the key capacity finding: at peak sizing
-with full retention the 366-day lake exceeds current cluster free space, and
-only reduced-retention scenarios fit. These are a projection, never an approval.
+Pins the measured-anchored math and the corrected key finding: for a fresh first publish or future per-day cleanup policy the 366-day
+lake fits at R1. With current no-cleanup code a retained old generation
+for every day exceeds capacity, as does replication 3. These are a projection, never an approval.
 """
 import importlib.util
 from pathlib import Path
@@ -36,14 +36,21 @@ class CapacityProjectionTests(unittest.TestCase):
         c = mod.day_components(mod.ANCHOR_ROWS)
         self.assertEqual(c["raw"], mod.MEASURED["raw"])
         self.assertEqual(c["silver"], mod.MEASURED["silver"])
-        self.assertEqual(c["old_new_snapshots"], mod.MEASURED["silver"])  # one extra generation
 
-    def test_retention_levers_reduce_size(self):
+    def test_publish_model_controls_old_new_coexistence(self):
+        # Fresh first publish or proposed cleanup: zero old generations; #55 does
+        # NOT delete old generations after the swap.
+        # so steady-state old_new = 0. Year-wide republish doubles silver per day.
+        per_day = mod.day_components(mod.ANCHOR_ROWS, coexistence="per_day")
+        year_wide = mod.day_components(mod.ANCHOR_ROWS, coexistence="year_wide")
+        self.assertEqual(per_day["old_new_snapshots"], 0)
+        self.assertEqual(year_wide["old_new_snapshots"], mod.MEASURED["silver"])
+        self.assertLess(sum(per_day.values()), sum(year_wide.values()))
+
+    def test_dropping_typed_bronze_reduces_size(self):
         full = sum(mod.day_components(mod.ANCHOR_ROWS).values())
         no_typed = sum(mod.day_components(mod.ANCHOR_ROWS, keep_typed_bronze=False).values())
-        no_old_new = sum(mod.day_components(mod.ANCHOR_ROWS, keep_old_new=False).values())
         self.assertLess(no_typed, full)
-        self.assertLess(no_old_new, full)
 
     def test_replication_overhead_scales_base(self):
         base = sum(mod.day_components(1000, replication=1).values())
@@ -56,20 +63,43 @@ class CapacityProjectionTests(unittest.TestCase):
         self.assertEqual(len(peak), 366)
         self.assertGreater(mod.year_total_bytes(peak), mod.year_total_bytes(mean))
 
-    def test_full_retention_peak_exceeds_cluster_free_but_reduced_fits(self):
-        full = mod.evaluate_scenario("full", "peak", 1, True, True)
-        reduced = mod.evaluate_scenario("no_old_new", "peak", 1, True, False)
-        self.assertFalse(full["fits_cluster_free_raw"])
-        self.assertFalse(full["planner"]["accepted"])
-        self.assertTrue(reduced["fits_cluster_free_raw"])
-        self.assertTrue(reduced["planner"]["accepted"])
-        self.assertEqual(reduced["planner"]["status"], "capacity_fit_only_not_approval")
-        self.assertEqual(reduced["planner"]["days_assigned"], 366)
+    def test_full_retention_fits_under_per_day_publish_but_not_year_wide(self):
+        per_day = mod.evaluate_scenario("per_day", "peak", 1, True, "per_day")
+        year_wide = mod.evaluate_scenario("year_wide", "peak", 1, True, "year_wide")
+        # Fresh first publish fits; retaining one old generation per day does not.
+        self.assertTrue(per_day["fits_cluster_free_raw"])
+        self.assertTrue(per_day["planner"]["accepted"])
+        self.assertEqual(per_day["planner"]["status"], "capacity_fit_only_not_approval")
+        self.assertEqual(per_day["planner"]["days_assigned"], 366)
+        self.assertFalse(year_wide["fits_cluster_free_raw"])
+        self.assertFalse(year_wide["planner"]["accepted"])
 
-    def test_replication_three_is_grossly_infeasible(self):
-        r3 = mod.evaluate_scenario("r3", "peak", 3, True, True)
+    def test_transient_is_additional_to_the_100_gib_reserve(self):
+        result = mod.evaluate_scenario("per_day", "peak", 1, True, "per_day")
+        transient = round(mod.per_row_bytes()["silver"] * max(mod.SEASONAL_ROWS.values()))
+        self.assertGreater(transient, 0)
+        self.assertAlmostEqual(result["one_day_republish_transient_gib"],
+                               transient / mod.GIB, places=2)
+        self.assertEqual(result["fits_with_100gib_reserve"],
+                         result["year_total_bytes"] + transient + 100 * mod.GIB
+                         <= mod.CLUSTER_FREE_BYTES)
+        self.assertTrue(result["fits_with_100gib_reserve"])
+
+    def test_unknown_retention_model_rejected(self):
+        with self.assertRaisesRegex(ValueError, "coexistence"):
+            mod.day_components(1000, coexistence="none")
+
+    def test_replication_three_is_infeasible(self):
+        r3 = mod.evaluate_scenario("r3", "peak", 3, True, "per_day")
         self.assertFalse(r3["fits_cluster_free_raw"])
         self.assertFalse(r3["planner"]["accepted"])
+
+    def test_two_owners_measured_ak12486_has_real_usage(self):
+        os = mod.owners(measured_only=False)
+        by = {o.owner: o for o in os}
+        self.assertIn("ak12486_nyu_edu", by)
+        self.assertEqual(by["ak12486_nyu_edu"].used_bytes, mod.AK12486_USED_BYTES)
+        self.assertGreater(by["ak12486_nyu_edu"].used_bytes, 0)  # not a used=0 placeholder
 
 
 if __name__ == "__main__":

@@ -1,20 +1,23 @@
 {
  "approval_blockers": [
   "Per-day row counts for the full 366 days (or a defensible seasonal model), not 4 samples.",
-  "The other four owners' MEASURED home quota/free/used bytes.",
-  "A retention decision: at peak sizing with typed-bronze retention AND old/new coexistence the year EXCEEDS current cluster free; publishing-then-deleting the old generation or not retaining typed bronze brings it under free space.",
+  "Fresh independently measured home quota/free/used for ak12486 and the remaining three owners; author-reported usage is not approval.",
+  "A retention + cleanup decision: first publish fits at R1, but an old generation retained per day does not. #55 has no cleanup; implement and test cleanup before relying on a sustained per-day scenario.",
   "A replication decision (R=1 measured; R=3 for durability roughly triples footprint and does not fit).",
-  "gold sizing once a gold stage exists."
+  "gold sizing once a gold stage exists.",
+  "A fresh cluster-free re-measurement at run time (shared cluster, time-dependent)."
  ],
  "assumptions_and_bounds": [
   "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
   "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
   "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
-  "4 of 5 owners are placeholders at 500 GiB/used=0, not measured homes.",
-  "Measured cluster replication is 1; R=3 shown only as sensitivity."
+  "sn4272 directly measured; ak12486 author-reported 13.9 G (approximated as GiB); 3 placeholders at 500 GiB/used=0.",
+  "Measured cluster replication is 1; R=3 shown only as sensitivity.",
+  "Cluster free is a shared-cluster snapshot (2026-12-13); re-measure before any full-year run."
  ],
- "binding_limit": "cluster-wide HDFS free space (~1.29 TiB), NOT the per-home quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full",
+ "binding_limit": "cluster-wide HDFS free space (~1.29 TiB) at measurement time, NOT the per-home quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full. This is a snapshot of a SHARED cluster (other courses use it); the fit verdicts hold as of 2026-12-13 only and must be re-measured immediately before any full-year run.",
  "cluster_free_bytes": 1419047407616,
+ "key_finding": "For a fresh first publish or per-day cleanup (not implemented by #55), full retention at peak sizing, R1, FITS measured cluster free (~940 GiB steady-state plus one-day republish transient, keeping the 100 GiB reserve separate). Retaining one old silver generation per day (~1,481 GiB) and replication 3 do not fit.",
  "kind": "gs13_measured_capacity_projection",
  "measured_anchor": {
   "date": "2024-01-02",
@@ -41,47 +44,17 @@
   {
    "cluster_free_bytes": 1419047407616,
    "cluster_free_gib": 1321.6,
-   "fits_cluster_free_raw": false,
-   "keep_old_new_coexistence": true,
-   "keep_typed_bronze": true,
-   "planner": {
-    "accepted": false,
-    "error": "shared filesystem free capacity exceeded by plan total"
-   },
-   "replication": 1,
-   "rows_model": "peak",
-   "scenario": "all_stages_peak_R1",
-   "year_total_bytes": 1589794792554,
-   "year_total_gib": 1480.6
-  },
-  {
-   "cluster_free_bytes": 1419047407616,
-   "cluster_free_gib": 1321.6,
+   "coexistence": "per_day",
    "fits_cluster_free_raw": true,
-   "keep_old_new_coexistence": true,
+   "fits_with_100gib_reserve": true,
    "keep_typed_bronze": true,
-   "planner": {
-    "accepted": false,
-    "error": "shared filesystem free capacity exceeded by plan total"
-   },
-   "replication": 1,
-   "rows_model": "mean",
-   "scenario": "all_stages_mean_R1",
-   "year_total_bytes": 1369882935300,
-   "year_total_gib": 1275.8
-  },
-  {
-   "cluster_free_bytes": 1419047407616,
-   "cluster_free_gib": 1321.6,
-   "fits_cluster_free_raw": true,
-   "keep_old_new_coexistence": false,
-   "keep_typed_bronze": true,
+   "one_day_republish_transient_gib": 1.48,
    "planner": {
     "accepted": true,
     "days_assigned": 366,
     "owner_totals_gib": {
-     "ak_t1_nyu_edu": 469.9,
-     "sesh_t5_nyu_edu": 0.0,
+     "ak12486_nyu_edu": 459.7,
+     "sesh_t5_nyu_edu": 10.3,
      "sn4272_nyu_edu": 469.9,
      "vrathod_t3_nyu_edu": 0.0,
      "vv2466_nyu_edu": 0.0
@@ -89,52 +62,106 @@
     "status": "capacity_fit_only_not_approval",
     "year_complete": true
    },
+   "publish_model": "per_day (conditional: fresh lake or cleanup, not implemented in #55)",
    "replication": 1,
    "rows_model": "peak",
-   "scenario": "no_old_new_coexist_peak_R1",
+   "scenario": "full_retention_per_day_publish_R1",
    "year_total_bytes": 1009196563194,
    "year_total_gib": 939.9
   },
   {
    "cluster_free_bytes": 1419047407616,
    "cluster_free_gib": 1321.6,
+   "coexistence": "per_day",
    "fits_cluster_free_raw": true,
-   "keep_old_new_coexistence": true,
-   "keep_typed_bronze": false,
+   "fits_with_100gib_reserve": true,
+   "keep_typed_bronze": true,
+   "one_day_republish_transient_gib": 1.48,
    "planner": {
     "accepted": true,
     "days_assigned": 366,
     "owner_totals_gib": {
-     "ak_t1_nyu_edu": 474.2,
-     "sesh_t5_nyu_edu": 230.7,
-     "sn4272_nyu_edu": 467.8,
+     "ak12486_nyu_edu": 460.3,
+     "sesh_t5_nyu_edu": 0.0,
+     "sn4272_nyu_edu": 349.6,
      "vrathod_t3_nyu_edu": 0.0,
      "vv2466_nyu_edu": 0.0
     },
     "status": "capacity_fit_only_not_approval",
     "year_complete": true
    },
+   "publish_model": "per_day (conditional: fresh lake or cleanup, not implemented in #55)",
    "replication": 1,
-   "rows_model": "peak",
-   "scenario": "no_typed_retention_peak_R1",
-   "year_total_bytes": 1259158254234,
-   "year_total_gib": 1172.7
+   "rows_model": "mean",
+   "scenario": "full_retention_mean_rows_per_day_R1",
+   "year_total_bytes": 869597231520,
+   "year_total_gib": 809.9
   },
   {
    "cluster_free_bytes": 1419047407616,
    "cluster_free_gib": 1321.6,
+   "coexistence": "per_day",
+   "fits_cluster_free_raw": true,
+   "fits_with_100gib_reserve": true,
+   "keep_typed_bronze": false,
+   "one_day_republish_transient_gib": 1.48,
+   "planner": {
+    "accepted": true,
+    "days_assigned": 366,
+    "owner_totals_gib": {
+     "ak12486_nyu_edu": 461.0,
+     "sesh_t5_nyu_edu": 0.0,
+     "sn4272_nyu_edu": 170.9,
+     "vrathod_t3_nyu_edu": 0.0,
+     "vv2466_nyu_edu": 0.0
+    },
+    "status": "capacity_fit_only_not_approval",
+    "year_complete": true
+   },
+   "publish_model": "per_day (conditional: fresh lake or cleanup, not implemented in #55)",
+   "replication": 1,
+   "rows_model": "peak",
+   "scenario": "no_typed_bronze_per_day_R1",
+   "year_total_bytes": 678560024874,
+   "year_total_gib": 632.0
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "coexistence": "year_wide",
    "fits_cluster_free_raw": false,
-   "keep_old_new_coexistence": true,
+   "fits_with_100gib_reserve": false,
    "keep_typed_bronze": true,
+   "one_day_republish_transient_gib": 0.0,
    "planner": {
     "accepted": false,
-    "error": "no owner fit found by largest-first packing for day 2024-07-13 (size 13031104857); a different assignment may exist, so this is not proof that owner quota/free capacity is insufficient"
+    "error": "shared filesystem free capacity exceeded by plan total"
    },
+   "publish_model": "one previous generation retained per day (#55 does not clean up)",
+   "replication": 1,
+   "rows_model": "peak",
+   "scenario": "full_retention_prior_generation_each_day_R1",
+   "year_total_bytes": 1589794792554,
+   "year_total_gib": 1480.6
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "coexistence": "per_day",
+   "fits_cluster_free_raw": false,
+   "fits_with_100gib_reserve": false,
+   "keep_typed_bronze": true,
+   "one_day_republish_transient_gib": 4.43,
+   "planner": {
+    "accepted": false,
+    "error": "no owner fit found by largest-first packing for day 2024-10-30 (size 8272102977); a different assignment may exist, so this is not proof that owner quota/free capacity is insufficient"
+   },
+   "publish_model": "per_day (conditional: fresh lake or cleanup, not implemented in #55)",
    "replication": 3,
    "rows_model": "peak",
-   "scenario": "all_stages_peak_R3",
-   "year_total_bytes": 4769384377662,
-   "year_total_gib": 4441.8
+   "scenario": "full_retention_per_day_publish_R3",
+   "year_total_bytes": 3027589689582,
+   "year_total_gib": 2819.7
   }
  ],
  "status": "capacity_fit_only_NOT_approval"

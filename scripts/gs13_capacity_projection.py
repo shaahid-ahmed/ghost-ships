@@ -23,8 +23,9 @@ per-day ROW MODEL. Only four days are measured, so the year is modelled, not
 censused: 'peak' sizes every day at the largest measured day (worst case),
 'mean' at the mean of the four. gold is not built (0, flagged); replay
 checkpoints are local scratch, outside the HDFS quota per the shard_plan
-contract (0 here). old_new_snapshots = one extra silver generation coexisting
-during the atomic publish swap.
+contract (0 here). #55 publishes per day: one extra silver day briefly
+coexists during a swap IF a cleanup policy is implemented. #55 does not
+delete old generations, so a prior generation per day can accumulate.
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ SEASONAL_ROWS = {
 CLUSTER_FREE_BYTES = 1_419_047_407_616        # hdfs dfs -df /  (Available)
 HOME_QUOTA_BYTES = 500 * 2**30
 SN4272_USED_BYTES = 5_046_586_572             # ~4.7 GiB measured home usage
+AK12486_USED_BYTES = round(13.9 * 2**30)      # approximate: 13.9 G author-reported (q1_coverage_gaps.md)
 MEASURED_AT = "2026-12-13"
 GIB = 2**30
 
@@ -62,19 +64,25 @@ def per_row_bytes() -> dict:
 
 
 def day_components(rows: int, *, replication: int = 1,
-                   keep_typed_bronze: bool = True, keep_old_new: bool = True) -> dict:
+                   keep_typed_bronze: bool = True, coexistence: str = "per_day") -> dict:
     """The 8 shard_plan components (physical peak bytes) for a day of `rows` rows.
 
-    `keep_typed_bronze`/`keep_old_new` are retention-policy levers: dropping
-    typed-bronze retention or publishing-then-deleting the old generation (no
-    coexistence) each lower the per-day peak. gold=0 (not built); checkpoints=0
-    (local scratch, outside HDFS quota).
+    `coexistence` models old/new generation retention:
+      - "per_day": a fresh first publish, or a proposed cleanup policy that
+        deletes each old generation after swapping. #55 does NOT implement that
+        cleanup. Only one day's transient silver copy is carried at year level.
+      - "year_wide": one old silver generation remains for every day. Current
+        #55 code permits this because it does not remove old generations.
+    `keep_typed_bronze` drops typed-bronze retention. gold=0 (not built);
+    checkpoints=0 (local scratch, outside HDFS quota).
     """
+    if coexistence not in ("per_day", "year_wide"):
+        raise ValueError("coexistence must be per_day or year_wide")
     pr = per_row_bytes()
     raw = round(pr["raw"] * rows)
     typed = round(pr["typed_bronze"] * rows) if keep_typed_bronze else 0
     silver = round(pr["silver"] * rows)
-    old_new = silver if keep_old_new else 0
+    old_new = silver if coexistence == "year_wide" else 0
     quarantine = 0
     gold = 0
     checkpoints = 0
@@ -107,29 +115,41 @@ def year_total_bytes(days: list) -> int:
 
 
 def evaluate_scenario(name: str, rows_model: str, replication: int,
-                      keep_typed_bronze: bool, keep_old_new: bool) -> dict:
-    """Total footprint for a retention/replication scenario, whether it fits
-    cluster-wide free space, and whether the owner-shard planner accepts it
-    (with a 100 GiB shared reserve). Shared free is the real binding limit here."""
+                      keep_typed_bronze: bool, coexistence: str) -> dict:
+    """Total footprint for a retention/replication/publish-model scenario, whether
+    it fits cluster-wide free space, and whether the owner-shard planner accepts it
+    (with a 100 GiB shared reserve). Shared free is the real binding limit here.
+
+    For the per-day publish model, a single day mid-swap briefly holds two silver
+    copies; that one-day transient (not carried on every day) is reported and is
+    added to shared headroom, keeping the original 100 GiB reserve separate.
+    """
     days = build_year(rows_model, replication=replication,
-                      keep_typed_bronze=keep_typed_bronze, keep_old_new=keep_old_new)
+                      keep_typed_bronze=keep_typed_bronze, coexistence=coexistence)
     total = year_total_bytes(days)
+    peak_rows = max(SEASONAL_ROWS.values())
+    transient = (round(per_row_bytes()["silver"] * peak_rows) * replication
+                 if coexistence == "per_day" else 0)
     result = {
         "scenario": name,
+        "publish_model": ("per_day (conditional: fresh lake or cleanup, not implemented in #55)" if coexistence == "per_day"
+                          else "one previous generation retained per day (#55 does not clean up)"),
         "rows_model": rows_model,
         "replication": replication,
         "keep_typed_bronze": keep_typed_bronze,
-        "keep_old_new_coexistence": keep_old_new,
+        "coexistence": coexistence,
         "year_total_bytes": total,
         "year_total_gib": round(total / GIB, 1),
+        "one_day_republish_transient_gib": round(transient / GIB, 2),
         "cluster_free_bytes": CLUSTER_FREE_BYTES,
         "cluster_free_gib": round(CLUSTER_FREE_BYTES / GIB, 1),
-        "fits_cluster_free_raw": total <= CLUSTER_FREE_BYTES,
+        "fits_cluster_free_raw": total + transient <= CLUSTER_FREE_BYTES,
+        "fits_with_100gib_reserve": total + transient + 100 * GIB <= CLUSTER_FREE_BYTES,
     }
     try:
         plan = plan_owner_shards(days, owners(measured_only=False),
                                  shared_free_bytes=CLUSTER_FREE_BYTES,
-                                 shared_headroom_bytes=100 * GIB)
+                                 shared_headroom_bytes=100 * GIB + transient)
         result["planner"] = {
             "accepted": True,
             "status": plan.status,
@@ -143,14 +163,21 @@ def evaluate_scenario(name: str, rows_model: str, replication: int,
 
 
 def owners(measured_only: bool) -> list:
-    """Five owners. Only sn4272 is MEASURED; the other four are placeholders at
-    the same quota with used=0 so a demonstrative assignment can run. The receipt
-    flags them; real approval needs each owner's measured home usage."""
+    """Five owners. sn4272 directly measured; ak12486 author-reported 13.9 G
+    (approximated as GiB). Three others are used=0 placeholders. This
+    demonstrative assignment is not an approval for anyone else's quota."""
     reserve = 25 * GIB
-    out = [OwnerCapacity("sn4272_nyu_edu", HOME_QUOTA_BYTES,
-                         HOME_QUOTA_BYTES - SN4272_USED_BYTES, reserve,
-                         measured_at=MEASURED_AT, used_bytes=SN4272_USED_BYTES)]
-    for name in ("ak_t1_nyu_edu", "vv2466_nyu_edu", "vrathod_t3_nyu_edu", "sesh_t5_nyu_edu"):
+    out = [
+        OwnerCapacity("sn4272_nyu_edu", HOME_QUOTA_BYTES,
+                      HOME_QUOTA_BYTES - SN4272_USED_BYTES, reserve,
+                      measured_at=MEASURED_AT, used_bytes=SN4272_USED_BYTES),
+        # ak12486 (Lane T1): 13.9 G used of 500 G, author-reported 2026-12-11
+        # (merged docs/q1_coverage_gaps.md). Real, not a placeholder.
+        OwnerCapacity("ak12486_nyu_edu", HOME_QUOTA_BYTES,
+                      HOME_QUOTA_BYTES - AK12486_USED_BYTES, reserve,
+                      measured_at="2026-12-11", used_bytes=AK12486_USED_BYTES),
+    ]
+    for name in ("vv2466_nyu_edu", "vrathod_t3_nyu_edu", "sesh_t5_nyu_edu"):
         out.append(OwnerCapacity(name, HOME_QUOTA_BYTES, HOME_QUOTA_BYTES, reserve,
                                  measured_at=MEASURED_AT, used_bytes=0))
     return out
@@ -162,11 +189,14 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     scenarios = [
-        evaluate_scenario("all_stages_peak_R1", "peak", 1, True, True),
-        evaluate_scenario("all_stages_mean_R1", "mean", 1, True, True),
-        evaluate_scenario("no_old_new_coexist_peak_R1", "peak", 1, True, False),
-        evaluate_scenario("no_typed_retention_peak_R1", "peak", 1, False, True),
-        evaluate_scenario("all_stages_peak_R3", "peak", 3, True, True),
+        # Conditional first-publish/cleanup case; #55 does NOT delete old generations.
+        evaluate_scenario("full_retention_per_day_publish_R1", "peak", 1, True, "per_day"),
+        evaluate_scenario("full_retention_mean_rows_per_day_R1", "mean", 1, True, "per_day"),
+        evaluate_scenario("no_typed_bronze_per_day_R1", "peak", 1, False, "per_day"),
+        # One retained previous generation per day, permitted by current #55 code.
+        evaluate_scenario("full_retention_prior_generation_each_day_R1", "peak", 1, True, "year_wide"),
+        # Durability sensitivity.
+        evaluate_scenario("full_retention_per_day_publish_R3", "peak", 3, True, "per_day"),
     ]
 
     # Demonstrative owner assignment is now folded into each scenario's "planner".
@@ -178,24 +208,34 @@ def main(argv=None) -> int:
         "measured_seasonal_rows": SEASONAL_ROWS,
         "per_row_bytes": {k: round(v, 3) for k, v in per_row_bytes().items()},
         "cluster_free_bytes": CLUSTER_FREE_BYTES,
-        "binding_limit": ("cluster-wide HDFS free space (~1.29 TiB), NOT the per-home "
-                          "quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full"),
+        "binding_limit": ("cluster-wide HDFS free space (~1.29 TiB) at measurement time, NOT the "
+                          "per-home quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full. "
+                          "This is a snapshot of a SHARED cluster (other courses use it); the fit "
+                          "verdicts hold as of 2026-12-13 only and must be re-measured immediately "
+                          "before any full-year run."),
         "scenarios": scenarios,
+        "key_finding": ("For a fresh first publish or per-day cleanup (not implemented by #55), "
+                        "full retention at peak sizing, R1, FITS measured cluster free (~940 GiB "
+                        "steady-state plus one-day republish transient, keeping the 100 GiB "
+                        "reserve separate). Retaining one old silver generation per day (~1,481 "
+                        "GiB) and replication 3 do not fit."),
         "assumptions_and_bounds": [
             "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
             "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
             "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
-            "4 of 5 owners are placeholders at 500 GiB/used=0, not measured homes.",
+            "sn4272 directly measured; ak12486 author-reported 13.9 G (approximated as GiB); 3 placeholders at 500 GiB/used=0.",
             "Measured cluster replication is 1; R=3 shown only as sensitivity.",
+            "Cluster free is a shared-cluster snapshot (2026-12-13); re-measure before any full-year run.",
         ],
         "approval_blockers": [
             "Per-day row counts for the full 366 days (or a defensible seasonal model), not 4 samples.",
-            "The other four owners' MEASURED home quota/free/used bytes.",
-            "A retention decision: at peak sizing with typed-bronze retention AND old/new "
-            "coexistence the year EXCEEDS current cluster free; publishing-then-deleting the "
-            "old generation or not retaining typed bronze brings it under free space.",
+            "Fresh independently measured home quota/free/used for ak12486 and the remaining three owners; author-reported usage is not approval.",
+            "A retention + cleanup decision: first publish fits at R1, but an old "
+            "generation retained per day does not. #55 has no cleanup; implement "
+            "and test cleanup before relying on a sustained per-day scenario.",
             "A replication decision (R=1 measured; R=3 for durability roughly triples footprint and does not fit).",
             "gold sizing once a gold stage exists.",
+            "A fresh cluster-free re-measurement at run time (shared cluster, time-dependent).",
         ],
     }
     with open(args.out, "w") as f:
