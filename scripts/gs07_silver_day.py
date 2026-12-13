@@ -7,7 +7,10 @@
 Reads the positions day with ``close_pairs_silver.select_fixes`` (frozen schema, UTC times
 formatted on the JVM, study box widened by the contact radius, speed filter equal to the
 reference screen, hard row cap), runs ``close_pairs_day.run_day`` over contiguous windows,
-and checks the bucketed covering against an all-pairs oracle on the busiest window.
+and runs two parity checks, both of which must pass:
+* ``parity``: the bucketed covering vs a literal all-pairs oracle on the busiest window.
+* ``day_parity``: every contact held in the day's segments vs a time-sweep oracle over all
+  selected fixes (no spatial grid, windows or carry), so window boundaries are covered too.
 
 Writes two files, refusing to overwrite either:
 * ``--events``: one JSON line per segment WITH vessel identifiers. Keep it private
@@ -15,7 +18,7 @@ Writes two files, refusing to overwrite either:
 * ``--receipt``: identifier-free counts, profiles, parity and the application id.
 
 The receipt does not self-certify: pair its ``application_id`` with a saved
-``yarn application -status`` showing SUCCEEDED. Exit status is nonzero if parity fails.
+``yarn application -status`` showing SUCCEEDED. Exit status is nonzero if either parity fails.
 Every segment is a candidate for review; port context is ``unknown``.
 """
 from __future__ import annotations
@@ -102,6 +105,9 @@ def main(argv=None) -> int:
         start = cpd.busiest_window(fixes, day_start, args.parity_minutes * 60)
         parity = cpd.parity_window(fixes, p, start, start + args.parity_minutes * 60,
                                    max_fixes=cfg["encounter_parity_max_fixes"])
+        t_parity = time.monotonic()
+        day_parity = cpd.day_parity(run, fixes, p)
+        t_day_parity = time.monotonic() - t_parity
     except ValueError as exc:
         print(f"run failed closed: {exc}", file=sys.stderr)
         return 1
@@ -109,8 +115,9 @@ def main(argv=None) -> int:
     events_text = "".join(json.dumps(cpd.segment_record(s), sort_keys=True) + "\n"
                           for s in sorted(run["segments"], key=lambda s: (s.start, s.mmsi_a, s.mmsi_b)))
     used = {k: cfg[k] for k in ENCOUNTER_KEYS}
+    ok = parity["equal"] and day_parity["equal"]
     receipt = {
-        "status": "gs07_silver_day_ok_pair_with_yarn_status" if parity["equal"] else "gs07_parity_failed",
+        "status": "gs07_silver_day_ok_pair_with_yarn_status" if ok else "gs07_parity_failed",
         "note": ("One bounded day and region. Candidates for review only; port context unknown. "
                  "Pair application_id with a saved `yarn application -status` (SUCCEEDED)."),
         "application_id": spark.sparkContext.applicationId,
@@ -126,10 +133,12 @@ def main(argv=None) -> int:
         "selection": selection,
         "summary": cpd.summarize(run, fixes, core),
         "parity": parity,
+        "day_parity": day_parity,
         "events": {"count": len(run["segments"]),
                    "sha256": hashlib.sha256(events_text.encode()).hexdigest(),
                    "contains_vessel_identifiers": True},
         "seconds": {"read_select": round(t_read, 1), "run_day": round(t_run, 1),
+                    "day_parity": round(t_day_parity, 1),
                     "total": round(time.monotonic() - t0, 1)},
     }
     try:
@@ -139,7 +148,7 @@ def main(argv=None) -> int:
         print(f"refusing to overwrite: {exc}", file=sys.stderr)
         return 1
     print(json.dumps({k: receipt[k] for k in ("status", "application_id", "selection")}))
-    return 0 if parity["equal"] else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
