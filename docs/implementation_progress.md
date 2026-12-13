@@ -639,7 +639,35 @@ PR #39. Full-day, dev-month and
 year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
 Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
 
-## GS-07 — in progress (T2), synthetic fixtures and one real YARN day
+## GS-07 — completed (T2)
+
+**GS-07 completed (acceptance met).**
+Each acceptance clause has merged tests or a merged run:
+- *Conservative cover matches brute force; H3 or an equivalent, with brute-force parity.* The
+  equivalent grid was accepted by the PO on #8. Synthetic brute-force parity covers poles,
+  the antimeridian and cell/time-bin edges. On the real 2024-01-02 day it holds on the
+  busiest window (3,130 = 3,130, #54) and over every selected fix (364,099 = 364,099, with
+  0 missing, 0 extra and 0 duplicates, #66). The whole-day result is the completion gate the
+  PO set on #8.
+- *Exact filters, contact-break and boundary-state fixtures pass.* These are the exact
+  haversine/time predicate tests, the gap-over-limit break, the boundary-straddling contact
+  counted once, and window carry equal to a single pass.
+- *Dense buckets profiled without silent truncation.* The crowded-bucket test is complete and
+  profiled. The real day reports a largest bucket of 55 fixes. The reader refuses the whole
+  day when more rows than the cap are selected.
+- *Consume the valid-position GS-05 handoff.* `fix_from_position` checks all 15 contract
+  columns, and the Spark reader reads the persisted silver day.
+- *Same-time conflicts and missing SOG are `unknown`, and port context stays `unknown`.*
+  Both are fixture-tested. On the real day, 238 segments carry `unknown` evidence, and every
+  segment has `port_context: "unknown"`.
+
+The YARN status of the guarded re-run (`_16555`) is the saved status file. The PO
+independently checked the first run (`_16481`, #54) live but could not re-query `_16555`.
+Completion means the close-pair search is exact and bounded on this evidence. It does not
+mean the detector is accurate, and it says nothing about full-year scale. The carried-forward
+items are listed at the end of this section.
+
+### History: synthetic fixtures and one real YARN day
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
 - `fix_from_position` maps a GS-05 `silver/positions` row
@@ -668,7 +696,7 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
   as not read by GS-07. Completion gate set by the PO: real-data parity across the whole
   2024-01-02 day from a bounded YARN run with an identifier-free receipt. The
   guarded whole-day evidence is recorded below; it verifies bounded search parity
-  on that day, not GS-07 completion. With the PO's authorization on #8, the GS-05 handoff sentence in `docs/tasks.json` and
+  on that day and is the gate for the completion above. With the PO's authorization on #8, the GS-05 handoff sentence in `docs/tasks.json` and
   the board now reads "The spatial cover (H3 or an equivalent) is derived in GS-07, not
   persisted by GS-05."; GS-05's status and the rest of its acceptance are unchanged. Port context, stable IDs,
   `duplicate_multiplicity` and a sensitivity sweep are confirmed follow-ups, not gates.
@@ -820,7 +848,7 @@ code sha and timings.
   overridden for its status and code, plus whole-day parity and reproduction of the first run)
   pins it; each of 10 edits to copies of the receipt/status made them fail.
 
-Still open:
+Carried forward, outside GS-07's acceptance:
 - One real day only. Whole-day parity holds on it (second run below); it shows the search
   equals an exact oracle, not that the detector is accurate.
 - The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
@@ -837,6 +865,9 @@ Still open:
 - The bounded gap is deliberately strict. With asynchronous reports it can split pairs whose
   per-vessel gaps are just under the limit.
 - No sensitivity sweep.
+- No dev-month run. `docs/course_alignment.md` plans close-pair candidates over the dev month
+  for Q2. That needs more published GS-05 days and is not a GS-07 gate.
+- Not yet on the UI map; that belongs to GS-17.
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
 

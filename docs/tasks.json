@@ -78,7 +78,7 @@
     "depends_on": [
       "GS-05"
     ],
-    "status": "in_progress",
+    "status": "completed",
     "acceptance": "Conservative spatial/time covering matches brute-force candidates; exact filters, contact-break and boundary state fixtures pass; dense buckets profiled without silent truncation. Consume the valid-position GS-05 handoff (docs/silver_positions_contract.md); derive H3 or an equivalent conservative cover, with brute-force parity, in GS-07; treat same-time conflicts/missing SOG as unknown rather than confident contacts, and preserve unknown port context."
   },
   {
