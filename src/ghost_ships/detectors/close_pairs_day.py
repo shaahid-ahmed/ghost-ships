@@ -13,6 +13,9 @@ produces them from a persisted GS-05 ``silver/positions`` day. Nothing here read
   The window length is an execution choice and does not change the result (tested).
 * ``parity_window`` compares the bucketed covering with an independent O(n^2) oracle on a
   bounded window of real fixes, and fails closed rather than sampling a large window.
+* ``day_parity`` checks a whole ``run_day`` result: every contact held in its segments
+  against a time-sweep oracle over all fixes, which uses no spatial grid, windows or carry.
+  It catches missing, invented and double-counted contacts, including at window boundaries.
 
 Every segment is a candidate for review: proximity and slow speed only, port context
 ``unknown``. Nothing here says what two vessels were doing.
@@ -106,6 +109,45 @@ def parity_window(fixes, p: cp.ClosePairParams, start: float, end: float, *, max
     return {"window_start": start, "window_end": end, "n_fixes": len(window),
             "bucketed_contacts": len(got), "brute_force_contacts": len(want),
             "missing": len(want - got), "extra": len(got - want), "equal": got == want}
+
+
+def _sweep(fixes, p) -> tuple[set, int]:
+    """All contacts by a time-ordered sweep: no spatial grid, no time bins, no windows.
+
+    After ``screen_fixes``, every pair whose report times differ by at most the tolerance gets
+    the same exact test as ``_brute``. Sorting by time only skips pairs that fail
+    ``|dt| <= tolerance``, so the result equals all-pairs (tested). Returns
+    (contacts, pair_checks)."""
+    eligible, _ = cp.screen_fixes(fixes, p)
+    eligible.sort(key=lambda f: f.t)
+    out, checks, n = set(), 0, len(eligible)
+    for i, a in enumerate(eligible):
+        j = i + 1
+        while j < n and eligible[j].t - a.t <= p.time_tolerance_s:
+            b = eligible[j]
+            checks += 1
+            if a.mmsi != b.mmsi and haversine_m(a.lat, a.lon, b.lat, b.lon) <= p.max_meters:
+                out.add(frozenset((a.row_id, b.row_id)))
+            j += 1
+    return out, checks
+
+
+def day_parity(run: dict, fixes, p: cp.ClosePairParams) -> dict:
+    """Whole-day check of ``run_day``: the contacts in its segments vs ``_sweep`` over all fixes.
+
+    This tests everything between a fix and a segment (covering, window carry and stitching),
+    not just the covering. Equal means: no contact missing or invented, none counted twice,
+    and the per-window profiles count the same number of contacts as the segments hold."""
+    held = [frozenset(_rows(pair)) for s in run["segments"] for pair in s.contact_rows]
+    got = set(held)
+    want, checks = _sweep(fixes, p)
+    profile_contacts = sum(pr["exact_contacts"] for pr in run["profiles"])
+    missing, extra, duplicates = len(want - got), len(got - want), len(held) - len(got)
+    return {"scope": "whole_day", "n_fixes": len(fixes), "pair_checks": checks,
+            "oracle_contacts": len(want), "segment_contacts": len(got),
+            "profile_contacts": profile_contacts, "missing": missing, "extra": extra,
+            "duplicates": duplicates,
+            "equal": (missing, extra, duplicates) == (0, 0, 0) and profile_contacts == len(held)}
 
 
 def busiest_window(fixes, day_start: int, length_s: int) -> int:

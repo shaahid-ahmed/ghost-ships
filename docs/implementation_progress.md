@@ -624,10 +624,22 @@ see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
 - `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
   region on YARN; an identifier-free receipt plus a private events file (never committed),
   no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
-- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 16 Spark
+- Whole-day parity (branch `t2/gs-07-parity-windows`, after the YARN run below; tested on
+  synthetic data, **not yet run on real data**): `close_pairs_day.day_parity` compares every
+  contact held in a `run_day` result's segments with `_sweep`, a time-ordered oracle over all
+  fixes that uses no spatial grid, time bins, windows or carry. Sorting only skips pairs that
+  fail `|dt| <= tolerance`, and a test shows it equals the literal all-pairs oracle, including
+  at exactly the tolerance. Equal means no missing, invented or double-counted contact, and
+  the per-window profile count matches the segments. This checks window boundaries and
+  stitching, not just the covering. The driver records it as `day_parity` (with its time in
+  `seconds.day_parity`) and fails unless both it and the busiest-window `parity` pass. A
+  synthetic day at the real scale (174,026 fixes, 397 vessels clustered at berths) took about
+  10 s on a laptop for 21.2 M pair checks and 614,354 contacts. There is no budget cap: the
+  cost grows with fixes per tolerance interval and is reported as `pair_checks`.
+- Tests: 22 pure-Python (`tests/test_close_pairs_day.py`) and 17 Spark
   (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
-  locally on PySpark 3.5.3 with JDK 11. Each of 29 deliberate mutations of the reader, day
-  run and driver made them fail, with an unmutated control passing. Five more pure-Python
+  locally on PySpark 3.5.3 with JDK 11. Each of 34 deliberate mutations of the reader, day
+  run, whole-day oracle and driver made them fail, with an unmutated control passing. Five more pure-Python
   tests pin the committed receipt (below): paired with its saved YARN status, bound to the
   GS-05 day's row count and snapshot, internally consistent, current with config, and
   identifier-free. Each of 10 edits to copies of the receipt/status made them fail.
@@ -659,7 +671,8 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
   Python screen; they are counted in `selection.sog_ineligible` instead.
 
 Still open:
-- One real day only. Parity covers one 10-minute window, not the whole day.
+- One real day only. The committed run's parity covers one 10-minute window; whole-day
+  parity is implemented and tested but needs a new YARN run to produce real evidence.
 - The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
   likely berthed or anchored vessels. The 494 are proximity candidates for review, not
   encounters, transfers or intent.

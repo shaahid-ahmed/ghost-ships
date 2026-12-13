@@ -179,6 +179,90 @@ class TestParity(unittest.TestCase):
         self.assertEqual(cpd.busiest_window(tie, DAY0, 600), DAY0 + 600)  # earliest of equals
 
 
+class TestDayParity(unittest.TestCase):
+    """Whole-day oracle (time sweep, no spatial grid) vs the contacts in run_day's segments."""
+
+    def dense_at(self, t0, n=500, seed=11, span=900):
+        rng = random.Random(seed)
+        return [Fix(f"36700{rng.randrange(60):04d}", float(t0 + rng.randrange(span)),
+                    40.5 + rng.uniform(0, 0.01), -74.0 + rng.uniform(0, 0.013),
+                    rng.choice([None, 0.1, 0.5, 3.0]), f"d{seed}-{i}")
+                for i in range(n)]
+
+    def day(self):
+        # Dense traffic straddling the 01:00 and 02:00 window boundaries, plus TestRunDay's pairs.
+        return (TestRunDay().fixes() + self.dense_at(DAY0 + 3600 - 450) +
+                self.dense_at(DAY0 + 7200 - 450, seed=12))
+
+    def test_time_sweep_equals_all_pairs_including_the_tolerance_edge(self):
+        fx = self.dense_at(DAY0 + 3600, n=600)
+        tol = int(P.time_tolerance_s)
+        edge = [Fix("367100001", float(DAY0 + 5000), 40.6, -74.0, 0.1, "e0"),
+                Fix("367100002", float(DAY0 + 5000 + tol), 40.6, -74.0, 0.1, "e1"),      # in
+                Fix("367100003", float(DAY0 + 5000 + tol + 1), 40.6, -74.0, 0.1, "e2"),  # out of e0
+                Fix("367100004", float(DAY0 + 5000), 40.6, -74.0, 0.1, "e3")]            # same t
+        fx += edge
+        got, checks = cpd._sweep(fx, P)
+        self.assertEqual(got, cpd._brute(fx, P))
+        self.assertIn(frozenset(("e0", "e1")), got)
+        self.assertNotIn(frozenset(("e0", "e2")), got)
+        self.assertIn(frozenset(("e0", "e3")), got)
+        self.assertGreater(len(got), 100)
+        self.assertGreater(checks, len(got))
+
+    def test_whole_day_parity_holds_across_window_boundaries(self):
+        fx = self.day()
+        times = {f.row_id: f.t for f in fx}
+        oracle, _ = cpd._sweep(fx, P)
+        straddle = [pr for pr in oracle
+                    if len({int((times[r] - DAY0) // 3600) for r in pr}) == 2]
+        self.assertGreater(len(straddle), 10)  # contacts that only the window carry can find
+        for w in (3600, 600, 86400):
+            with self.subTest(window_s=w):
+                r = cpd.day_parity(cpd.run_day(fx, P, DAY0, window_s=w), fx, P)
+                self.assertTrue(r["equal"], r)
+                self.assertEqual((r["missing"], r["extra"], r["duplicates"]), (0, 0, 0))
+                self.assertEqual(r["oracle_contacts"], len(oracle))
+                self.assertEqual(r["segment_contacts"], len(oracle))
+                self.assertEqual(r["profile_contacts"], len(oracle))
+                self.assertEqual(r["n_fixes"], len(fx))
+                self.assertEqual(r["scope"], "whole_day")
+
+    def test_reports_dropped_duplicated_and_invented_contacts(self):
+        from dataclasses import replace
+        fx = self.day()
+        run = cpd.run_day(fx, P, DAY0, window_s=3600)
+        i = next(k for k, s in enumerate(run["segments"]) if len(s.contact_rows) > 1)
+        s = run["segments"][i]
+        cases = {
+            "missing": replace(s, contact_rows=s.contact_rows[1:]),
+            "duplicates": replace(s, contact_rows=s.contact_rows + s.contact_rows[:1]),
+            "extra": replace(s, contact_rows=s.contact_rows + (("nobody-a", "nobody-b"),)),
+        }
+        for field, bad in cases.items():
+            with self.subTest(field=field):
+                segs = run["segments"][:i] + [bad] + run["segments"][i + 1:]
+                r = cpd.day_parity(dict(run, segments=segs), fx, P)
+                self.assertFalse(r["equal"])
+                self.assertEqual(r[field], 1)
+
+    def test_profile_contact_count_must_agree_with_the_segments(self):
+        fx = self.day()
+        run = cpd.run_day(fx, P, DAY0, window_s=3600)
+        profiles = [dict(pr) for pr in run["profiles"]]
+        profiles[0]["exact_contacts"] += 1
+        r = cpd.day_parity(dict(run, profiles=profiles), fx, P)
+        self.assertFalse(r["equal"])
+        self.assertEqual((r["missing"], r["extra"], r["duplicates"]), (0, 0, 0))
+
+    def test_oracle_ignores_known_fast_and_counts_unknown_speed(self):
+        fx = side_by_side(DAY0 + 3600, DAY0 + 3600 + 600)
+        fast = [f._replace(sog=5.0) if f.mmsi == "367000001" else f for f in fx]
+        unknown = [f._replace(sog=None) if f.mmsi == "367000001" else f for f in fx]
+        self.assertEqual(cpd._sweep(fast, P)[0], set())
+        self.assertEqual(len(cpd._sweep(unknown, P)[0]), len(cpd._sweep(fx, P)[0]))
+
+
 class TestSummary(unittest.TestCase):
     def test_counts_reconcile_and_carry_no_identifiers(self):
         fx = (side_by_side(DAY0 + 3600, DAY0 + 4 * 3600) +
