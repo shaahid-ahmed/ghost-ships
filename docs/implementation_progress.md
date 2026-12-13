@@ -737,16 +737,20 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
   Python screen; they are counted in `selection.sog_ineligible` instead.
 
 **Second YARN run, same day, whole-day parity (2026-12-13, PR #66).** Run by T2 from code
-`d031f67` on the same restricted copy, as `application_1788279331828_16545` (`master=yarn`,
-Spark 3.5.3; saved status FINISHED/SUCCEEDED; 74.9 s in the driver: 29.2 s read and select,
-15.9 s day run, 27.6 s whole-day parity).
+`f52bdd9` (with both review guards) on the same restricted copy, as
+`application_1788279331828_16555` (`master=yarn`, Spark 3.5.3; saved status
+FINISHED/SUCCEEDED; 75.1 s in the driver: 30.1 s read and select, 15.2 s day run, 27.6 s
+whole-day parity). It replaces an earlier run of the same day from `d031f67`, before the
+guards (`application_1788279331828_16545`), whose receipt differed only in application id,
+code sha and timings.
 - `day_parity` over all 174,026 selected fixes: 20,977,459 pair checks; the time-sweep oracle,
   the segments and the summed per-window profiles each hold 364,099 contacts; 0 missing,
-  0 extra, 0 duplicates. This run is from `d031f67`, before the two review guards above
-  (independent oracle eligibility, unique row keys); a re-run from the guarded code is planned. Window boundaries, carry and stitching lose or invent nothing on this day.
+  0 extra, 0 duplicates. Both guards passed: row keys are unique, and the oracles' own
+  eligibility kept every fix the shared screen kept. Window boundaries, carry and stitching
+  lose or invent nothing on this day.
 - Every other field matches the first run: selection, summary (19,168 segments, 494
   `candidate`), busiest-window parity (3,130 = 3,130), thresholds, config hash and events
-  sha256 `4f661a14…`, so the code changes between `7284855` and `d031f67` changed no result.
+  sha256 `4f661a14…`, so the code changes between `7284855` and `f52bdd9` changed no result.
 - Evidence: `docs/gs07_silver_day_parity_yarn_run.json` (byte-identical cluster output) and
   `docs/gs07_silver_day_parity_yarn_status.txt`; the events file stays private on the cluster.
   `CommittedWholeDayParityRunTests` (7 tests: the 5 above re-run against this receipt, one

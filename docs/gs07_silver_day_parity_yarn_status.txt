@@ -1,24 +1,24 @@
 Application Report : 
-	Application-Id : application_1788279331828_16545
+	Application-Id : application_1788279331828_16555
 	Application-Name : gs07-silver-day
 	Application-Type : SPARK
 	User : vv2466_nyu_edu
 	Queue : default
 	Application Priority : 0
-	Start-Time : 1797143101949
-	Finish-Time : 1797143180866
+	Start-Time : 1797150788048
+	Finish-Time : 1797150867283
 	Progress : 100%
 	State : FINISHED
 	Final-State : SUCCEEDED
-	Tracking-URL : nyu-dataproc-m:18080/history/application_1788279331828_16545/1
+	Tracking-URL : nyu-dataproc-m:18080/history/application_1788279331828_16555/1
 	RPC Port : -1
 	AM Host : 192.168.1.70
-	Aggregate Resource Allocation : 1634163 MB-seconds, 636 vcore-seconds
+	Aggregate Resource Allocation : 1625644 MB-seconds, 633 vcore-seconds
 	Aggregate Resource Preempted : 0 MB-seconds, 0 vcore-seconds
 	Log Aggregation Status : SUCCEEDED
 	Diagnostics : 
 	Unmanaged Application : true
 	Application Node Label Expression : <Not set>
 	AM container Node Label Expression : null
-	TimeoutType : LIFETIME	ExpiryTime : 2026-12-13T11:25:01.949+0000	RemainingTime : 0seconds
+	TimeoutType : LIFETIME	ExpiryTime : 2026-12-13T13:33:08.048+0000	RemainingTime : 0seconds
 

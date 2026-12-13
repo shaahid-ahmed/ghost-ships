@@ -1,6 +1,6 @@
 {
-  "application_id": "application_1788279331828_16545",
-  "code_sha": "d031f67",
+  "application_id": "application_1788279331828_16555",
+  "code_sha": "f52bdd9",
   "config_hash": "466568343ac0add1",
   "day_parity": {
     "duplicates": 0,
@@ -49,9 +49,9 @@
   },
   "seconds": {
     "day_parity": 27.6,
-    "read_select": 29.2,
-    "run_day": 15.9,
-    "total": 74.9
+    "read_select": 30.1,
+    "run_day": 15.2,
+    "total": 75.1
   },
   "selection": {
     "in_box": 243714,

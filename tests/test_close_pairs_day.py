@@ -426,7 +426,7 @@ class CommittedWholeDayParityRunTests(CommittedYarnRunTests):
     def test_receipt_is_a_succeeded_yarn_application(self):
         r = self.r
         self.assertEqual((r["status"], r["code_sha"], r["master"], r["spark_version"]),
-                         ("gs07_silver_day_ok_pair_with_yarn_status", "d031f67", "yarn", "3.5.3"))
+                         ("gs07_silver_day_ok_pair_with_yarn_status", "f52bdd9", "yarn", "3.5.3"))
         self.assertRegex(r["application_id"], r"^application_\d+_\d+$")
         self.assertIn(f"Application-Id : {r['application_id']}\n", self.status)
         self.assertIn("Application-Name : gs07-silver-day\n", self.status)
