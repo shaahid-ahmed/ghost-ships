@@ -228,8 +228,11 @@ class CommittedYarnRunTests(unittest.TestCase):
 
     def test_receipt_is_a_succeeded_yarn_application(self):
         r = self.r
-        self.assertEqual((r["status"], r["master"], r["spark_version"]),
-                         ("gs07_silver_day_ok_pending_yarn_status", "yarn", "3.5.3"))
+        # Byte-identical cluster output from code 7284855, whose driver wrote this status string;
+        # later drivers write "gs07_silver_day_ok_pair_with_yarn_status". Either way the receipt
+        # does not self-certify: the saved status below is what shows SUCCEEDED.
+        self.assertEqual((r["status"], r["code_sha"], r["master"], r["spark_version"]),
+                         ("gs07_silver_day_ok_pending_yarn_status", "7284855", "yarn", "3.5.3"))
         self.assertRegex(r["application_id"], r"^application_\d+_\d+$")
         self.assertIn(f"Application-Id : {r['application_id']}\n", self.status)
         self.assertIn("Application-Name : gs07-silver-day\n", self.status)

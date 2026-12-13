@@ -110,7 +110,7 @@ def main(argv=None) -> int:
                           for s in sorted(run["segments"], key=lambda s: (s.start, s.mmsi_a, s.mmsi_b)))
     used = {k: cfg[k] for k in ENCOUNTER_KEYS}
     receipt = {
-        "status": "gs07_silver_day_ok_pending_yarn_status" if parity["equal"] else "gs07_parity_failed",
+        "status": "gs07_silver_day_ok_pair_with_yarn_status" if parity["equal"] else "gs07_parity_failed",
         "note": ("One bounded day and region. Candidates for review only; port context unknown. "
                  "Pair application_id with a saved `yarn application -status` (SUCCEEDED)."),
         "application_id": spark.sparkContext.applicationId,

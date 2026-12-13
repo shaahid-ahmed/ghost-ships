@@ -196,7 +196,8 @@ class ClosePairsSilverTests(unittest.TestCase):
                     "--receipt", str(receipt), "--events", str(events)]
             self.assertEqual(drv.main(args), 0)
             r = json.loads(receipt.read_text())
-            self.assertEqual(r["status"], "gs07_silver_day_ok_pending_yarn_status")
+            # The receipt never self-certifies: it must be paired with a saved YARN status.
+            self.assertEqual(r["status"], "gs07_silver_day_ok_pair_with_yarn_status")
             self.assertEqual(r["selection"]["selected"], 74)
             self.assertEqual(r["summary"]["segments_by_status"]["candidate"], 1)
             self.assertTrue(r["parity"]["equal"])

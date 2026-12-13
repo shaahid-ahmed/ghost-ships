@@ -608,6 +608,10 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
 - Evidence: `docs/gs07_silver_day_yarn_run.json` (receipt, byte-identical to the cluster
   output) and `docs/gs07_silver_day_yarn_status.txt`. The segment file (MMSIs, events sha256
   `4f661a14…`) stays in the runner's private cluster home and is not committed.
+- The committed receipt says `gs07_silver_day_ok_pending_yarn_status`: the string the driver
+  at `7284855` wrote. It is left verbatim. It means the receipt does not self-certify; the saved
+  status file is what shows SUCCEEDED, and `CommittedYarnRunTests` checks the pairing. Later
+  drivers write `gs07_silver_day_ok_pair_with_yarn_status`, which says the same thing more plainly.
 - The receipt's `audit` is empty because rows Spark drops as too fast never reach the
   Python screen; they are counted in `selection.sog_ineligible` instead.
 
