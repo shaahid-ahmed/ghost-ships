@@ -68,7 +68,7 @@
     "depends_on": [
       "GS-05"
     ],
-    "status": "in_progress",
+    "status": "completed",
     "acceptance": "Prior-only baseline, unique peers excluding focal, endpoint locality, missing files and unknown states tested. Global-sort vs partitioned parity; injected omission controls pass."
   },
   {
