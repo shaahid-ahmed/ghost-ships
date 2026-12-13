@@ -1,0 +1,141 @@
+{
+ "approval_blockers": [
+  "Per-day row counts for the full 366 days (or a defensible seasonal model), not 4 samples.",
+  "The other four owners' MEASURED home quota/free/used bytes.",
+  "A retention decision: at peak sizing with typed-bronze retention AND old/new coexistence the year EXCEEDS current cluster free; publishing-then-deleting the old generation or not retaining typed bronze brings it under free space.",
+  "A replication decision (R=1 measured; R=3 for durability roughly triples footprint and does not fit).",
+  "gold sizing once a gold stage exists."
+ ],
+ "assumptions_and_bounds": [
+  "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
+  "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
+  "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
+  "4 of 5 owners are placeholders at 500 GiB/used=0, not measured homes.",
+  "Measured cluster replication is 1; R=3 shown only as sensitivity."
+ ],
+ "binding_limit": "cluster-wide HDFS free space (~1.29 TiB), NOT the per-home quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full",
+ "cluster_free_bytes": 1419047407616,
+ "kind": "gs13_measured_capacity_projection",
+ "measured_anchor": {
+  "date": "2024-01-02",
+  "rows": 7292731
+ },
+ "measured_physical_bytes_replication_1": {
+  "quarantine": 0,
+  "raw": 198321651,
+  "silver": 1175409239,
+  "typed_bronze": 669366909
+ },
+ "measured_seasonal_rows": {
+  "2024-01-02": 7292731,
+  "2024-04-15": 8498228,
+  "2024-07-15": 9842280,
+  "2024-10-15": 8290061
+ },
+ "per_row_bytes": {
+  "raw": 27.194,
+  "silver": 161.175,
+  "typed_bronze": 91.785
+ },
+ "scenarios": [
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "fits_cluster_free_raw": false,
+   "keep_old_new_coexistence": true,
+   "keep_typed_bronze": true,
+   "planner": {
+    "accepted": false,
+    "error": "shared filesystem free capacity exceeded by plan total"
+   },
+   "replication": 1,
+   "rows_model": "peak",
+   "scenario": "all_stages_peak_R1",
+   "year_total_bytes": 1589794792554,
+   "year_total_gib": 1480.6
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "fits_cluster_free_raw": true,
+   "keep_old_new_coexistence": true,
+   "keep_typed_bronze": true,
+   "planner": {
+    "accepted": false,
+    "error": "shared filesystem free capacity exceeded by plan total"
+   },
+   "replication": 1,
+   "rows_model": "mean",
+   "scenario": "all_stages_mean_R1",
+   "year_total_bytes": 1369882935300,
+   "year_total_gib": 1275.8
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "fits_cluster_free_raw": true,
+   "keep_old_new_coexistence": false,
+   "keep_typed_bronze": true,
+   "planner": {
+    "accepted": true,
+    "days_assigned": 366,
+    "owner_totals_gib": {
+     "ak_t1_nyu_edu": 469.9,
+     "sesh_t5_nyu_edu": 0.0,
+     "sn4272_nyu_edu": 469.9,
+     "vrathod_t3_nyu_edu": 0.0,
+     "vv2466_nyu_edu": 0.0
+    },
+    "status": "capacity_fit_only_not_approval",
+    "year_complete": true
+   },
+   "replication": 1,
+   "rows_model": "peak",
+   "scenario": "no_old_new_coexist_peak_R1",
+   "year_total_bytes": 1009196563194,
+   "year_total_gib": 939.9
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "fits_cluster_free_raw": true,
+   "keep_old_new_coexistence": true,
+   "keep_typed_bronze": false,
+   "planner": {
+    "accepted": true,
+    "days_assigned": 366,
+    "owner_totals_gib": {
+     "ak_t1_nyu_edu": 474.2,
+     "sesh_t5_nyu_edu": 230.7,
+     "sn4272_nyu_edu": 467.8,
+     "vrathod_t3_nyu_edu": 0.0,
+     "vv2466_nyu_edu": 0.0
+    },
+    "status": "capacity_fit_only_not_approval",
+    "year_complete": true
+   },
+   "replication": 1,
+   "rows_model": "peak",
+   "scenario": "no_typed_retention_peak_R1",
+   "year_total_bytes": 1259158254234,
+   "year_total_gib": 1172.7
+  },
+  {
+   "cluster_free_bytes": 1419047407616,
+   "cluster_free_gib": 1321.6,
+   "fits_cluster_free_raw": false,
+   "keep_old_new_coexistence": true,
+   "keep_typed_bronze": true,
+   "planner": {
+    "accepted": false,
+    "error": "no owner fit found by largest-first packing for day 2024-07-13 (size 13031104857); a different assignment may exist, so this is not proof that owner quota/free capacity is insufficient"
+   },
+   "replication": 3,
+   "rows_model": "peak",
+   "scenario": "all_stages_peak_R3",
+   "year_total_bytes": 4769384377662,
+   "year_total_gib": 4441.8
+  }
+ ],
+ "status": "capacity_fit_only_NOT_approval"
+}

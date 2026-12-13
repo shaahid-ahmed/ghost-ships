@@ -160,3 +160,36 @@ The proposal's "100+ GB compressed, ~335 MB/day" is close but high: the real rel
 uncompressed CSV alone is ~400 GiB, which is why bronze Parquet is the pivotal unmeasured
 number: if Parquet lands near 1/4 of CSV, the retained lake is plausible on a shared quota; if
 it lands near 1/1, the year does not fit without a scope decision (PLAN section 8).
+
+## Measured full-year projection (GS-13, 2026-12-13) — a fit, NOT an approval
+
+`scripts/gs13_capacity_projection.py` (receipt `docs/gs13_capacity_projection.json`)
+projects the 366-day footprint from the measured per-stage per-row bytes
+(2024-01-02 anchor, replication 1) applied to a per-day row model, and tests it
+against **measured cluster capacity**.
+
+**Binding limit found:** cluster-wide HDFS free is **1,419,047,407,616 B (~1.29 TiB)**
+(`hdfs dfs -df /`: 3.9 TiB total, 63% used), which is **far below** the aggregate
+of the five 500 GiB home quotas (2.5 TiB). So free cluster space, not the
+per-home quota, decides feasibility.
+
+| Scenario (peak = every day sized at the largest of 4 measured days; R = replication) | Year total | vs 1.29 TiB free |
+|---|---|---|
+| All stages, old/new coexistence, R1 | **1,480.6 GiB** | **EXCEEDS** |
+| All stages, mean rows, R1 | 1,275.8 GiB | exceeds with reserve (planner rejects) |
+| No old/new coexistence (publish-then-delete), peak, R1 | 939.9 GiB | **FITS** (planner OK, 366 days) |
+| No typed-bronze retention, peak, R1 | 1,172.7 GiB | **FITS** (planner OK, 366 days) |
+| All stages, old/new coexistence, R3 | 4,441.8 GiB | grossly EXCEEDS |
+
+(Cross-check: the measured raw compressed total is 83.69 GiB across 366 files; the
+peak row-model raw projection over-provisions above that, as intended for a worst case.)
+
+**Finding:** the retained 2024 lake fits current cluster free space **only** under a
+reduced-retention policy (drop old/new generation coexistence, or do not retain
+typed bronze) at replication 1; full retention or replication 3 does **not** fit.
+
+**Approval blockers (GS-13 stays open until the PO resolves these):** full 366-day
+row counts or a defensible seasonal model (only 4 days measured); the other four
+owners' measured home quota/free/used; a retention-policy decision; a replication
+decision; gold sizing once a gold stage exists. gold = 0 (not built); replay
+checkpoints = 0 (local scratch, outside the HDFS quota per the shard_plan contract).
