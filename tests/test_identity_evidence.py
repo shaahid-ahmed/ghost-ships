@@ -288,10 +288,10 @@ class TestPersistence(unittest.TestCase):
                          (f"{DAY}T00:00:00Z", f"{DAY}T00:05:00Z"))
         self.assertEqual(after["counts"]["episodes"], 2)
 
-    def test_pattern_split_into_single_track_episodes_emits_no_multi_track_record(self):
-        # Pins a documented limitation (no boundary-censored output): NY, 38 min silence,
-        # FAR, 38 min silence, NY. Each episode has one track, so no multi-track record of
-        # any status is emitted; only the two cross-gap speed edges remain.
+    def test_pattern_split_into_single_track_episodes_is_reported_as_censored(self):
+        # NY, 38 min silence, FAR, 38 min silence, NY. Each episode has one track, so no
+        # episode-level multi-track record exists; the split is reported as censored
+        # (never a candidate) instead of disappearing.
         specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
                  [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")] +
                  [spec(t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")])
@@ -302,6 +302,114 @@ class TestPersistence(unittest.TestCase):
                  if e["status"] == "exceeds_review_threshold"]
         self.assertEqual(jumps, [(f"{DAY}T00:02:00Z", f"{DAY}T00:40:00Z"),
                                  (f"{DAY}T00:42:00Z", f"{DAY}T01:20:00Z")])
+        [split] = out["split_patterns"]
+        self.assertEqual(split["status"], "censored_by_episode_gap")
+        self.assertEqual(split["episodes_spanned"], 3)
+        self.assertEqual(split["cross_gap_jumps"], 2)
+        self.assertEqual(sorted(t["n_fixes"] for t in split["tracks"]), [3, 6])
+        self.assertEqual(sorted(t["n_episodes"] for t in split["tracks"]), [1, 2])
+        self.assertEqual(out["counts"]["split_patterns"], 1)
+        self.assertEqual(out["counts"]["persistent_candidates"], 0)
+
+    def test_split_record_is_never_a_candidate_even_for_long_alternation(self):
+        times = ["00:00:00", "00:30:00", "01:00:00", "01:30:00", "02:00:00", "02:30:00"]
+        out = check(positions(*(spec(t, NY if i % 2 == 0 else FAR)
+                                for i, t in enumerate(times))))
+        [split] = out["split_patterns"]
+        self.assertEqual(split["status"], "censored_by_episode_gap")
+        self.assertEqual(split["cross_gap_jumps"], 5)
+        self.assertEqual(out["counts"]["persistent_candidates"], 0)
+        self.assertNotIn("persistent", split["status"])
+
+    def test_the_reviewed_23_hour_return_is_not_misreported_as_split(self):
+        # NY/FAR alternate 3+3 inside episode 0 -- a full pattern on its own -- then one
+        # more, otherwise-compatible NY fix returns 23 h later. The whole-run track
+        # assignment (which ignores gaps) attaches that return fix to the NY track,
+        # so the union of substantial tracks spans both episodes; but the episode-0
+        # fixes alone already give both tracks their clone_min_track_fixes, so nothing
+        # about the real pattern was actually split by the gap. No split record should
+        # claim it was.
+        base = [spec("00:00:00", NY), spec("00:01:00", NY), spec("00:02:00", NY),
+                spec("00:03:00", FAR), spec("00:04:00", FAR), spec("00:05:00", FAR),
+                spec("23:00:00", NY)]
+        out = check(positions(*base))
+        self.assertEqual(out["multi_track"][0]["status"], "transient_multi_track")
+        self.assertEqual(out["split_patterns"], [])
+        self.assertEqual(out["counts"]["split_patterns"], 0)
+
+    def test_a_genuine_persistent_candidate_is_not_misreported_as_split_either(self):
+        # Six alternating fixes inside episode 0 reach clone_min_alternations (2) and
+        # form a persistent_multi_track_candidate entirely within that one episode.
+        # One more compatible NY fix 23 h later must not turn that settled candidate
+        # into a spurious "censored_by_episode_gap" split record.
+        times = ["00:00:00", "00:01:00", "00:02:00", "00:03:00", "00:04:00", "00:05:00"]
+        base = [spec(t, NY if i % 2 == 0 else FAR) for i, t in enumerate(times)]
+        out = check(positions(*base, spec("23:00:00", NY)))
+        self.assertEqual(out["multi_track"][0]["status"], "persistent_multi_track_candidate")
+        self.assertEqual(out["split_patterns"], [])
+
+    def test_split_record_carries_source_day_provenance(self):
+        specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
+                 [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")] +
+                 [spec(t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")])
+        out = check(positions(*specs))
+        [split] = out["split_patterns"]
+        self.assertEqual(split["source_days"], [{"source_date": DAY, "source_sha256": SHA}])
+
+    def test_a_complete_earlier_episode_does_not_suppress_a_later_split(self):
+        # Review of #46 at 1e6f605: an episode with a complete persistent pattern used to
+        # suppress every split record for the MMSI, including an unrelated later pattern
+        # that gaps genuinely split. Suppression must be scoped to the complete pattern.
+        C, D = (-80.0, 30.0), (-77.0, 32.0)
+        later = ([spec(t, C) for t in ("03:00:00", "03:01:00", "03:02:00")] +
+                 [spec(t, D) for t in ("03:40:00", "03:41:00", "03:42:00")])
+        complete = [spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR) for i in range(8)]
+        alone = check(positions(*later))
+        both = check(positions(*complete, *later))
+        self.assertEqual(both["multi_track"][0]["status"], "persistent_multi_track_candidate")
+        [split_alone] = alone["split_patterns"]
+        [split_both] = both["split_patterns"]
+
+        def shape(rec):
+            return sorted((t["n_fixes"], t["start"], t["end"], t["n_episodes"])
+                          for t in rec["tracks"])
+        self.assertEqual(shape(split_both), shape(split_alone))
+        self.assertEqual(shape(split_both), [(3, f"{DAY}T03:00:00Z", f"{DAY}T03:02:00Z", 1),
+                                             (3, f"{DAY}T03:40:00Z", f"{DAY}T03:42:00Z", 1)])
+        self.assertEqual(split_both["episodes_spanned"], 2)
+        self.assertEqual(split_both["cross_gap_jumps"], split_alone["cross_gap_jumps"])
+        # the complete NY/FAR pattern is not folded into the split record
+        keys_complete = {k for r in positions(*complete) for k in [r["source_row_key"]]}
+        self.assertFalse(keys_complete & {k for t in split_both["tracks"]
+                                          for k in t["source_row_keys"]})
+
+    def test_split_record_binds_its_source_snapshot(self):
+        # Review of #46 at 1e6f605: changing only the snapshot left the record unchanged.
+        specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
+                 [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")])
+        rows = positions(*specs)
+        [a] = check(rows)["split_patterns"]
+        self.assertEqual(a["source_snapshot"], rows[0]["source_snapshot"])
+        [b] = check([{**r, "source_snapshot": "c" * 64} for r in rows])["split_patterns"]
+        self.assertEqual(b["source_snapshot"], "c" * 64)
+        self.assertNotEqual(a, b)
+
+    def test_no_split_record_without_two_substantial_tracks_across_episodes(self):
+        cases = {
+            "one track across a gap": [spec(t, NY) for t in
+                                       ("00:00:00", "00:01:00", "00:02:00", "01:00:00",
+                                        "01:01:00")],
+            "one bad fix after a gap": [spec(t, NY) for t in
+                                        ("00:00:00", "00:01:00", "00:02:00")] +
+                                       [spec("01:00:00", FAR)],
+            "both tracks inside one episode": [spec(f"00:{2 * i:02d}:00",
+                                                    NY if i % 2 == 0 else FAR)
+                                               for i in range(8)],
+            "single episode": [spec("00:00:00", NY)],
+        }
+        for name, specs in cases.items():
+            with self.subTest(name):
+                self.assertEqual(check(positions(*specs))["split_patterns"], [])
 
     def test_slow_cross_gap_jump_leaves_no_output(self):
         # Review PR #39 (a1abb65): a split across a long gap is silent. ~310 km in 23 h is
@@ -487,3 +595,135 @@ class TestStaticIdentity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def run(rows, window=None, **overrides):
+    from ghost_ships.detectors.identity_evidence import check_identity_evidence
+    return check_identity_evidence(rows, params(**overrides), max_records=10_000, window=window)
+
+
+def all_records(out):
+    for key in ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track",
+                "split_patterns"):
+        yield from out[key]
+
+
+def rich_fixture():
+    """Every record kind at least once, all on one day."""
+    return positions(
+        spec("00:00:00", NY), spec("00:00:00", NY),                          # duplicate
+        spec("00:00:00", FAR, mmsi="366000001"), spec("00:00:00", NY, mmsi="366000001"),
+        *(spec(f"01:{2 * i:02d}:00", NY if i % 2 == 0 else FAR, mmsi="366000002")
+          for i in range(8)),                                                 # persistent
+        spec("03:00:00", NY, mmsi="366000003"), spec("03:01:00", NY, mmsi="366000003"),
+        spec("03:02:00", FAR, mmsi="366000003"), spec("03:03:00", NY, mmsi="366000003"),
+        spec("03:04:00", NY, mmsi="366000003"),                               # isolated jump
+        *(spec(t, p, mmsi="366000004") for t, p in (
+            ("05:00:00", NY), ("05:01:00", NY), ("05:02:00", NY), ("05:40:00", FAR),
+            ("05:41:00", FAR), ("05:42:00", FAR))))                           # split pattern
+
+
+class TestEventIds(unittest.TestCase):
+    """Stable event IDs (a remaining GS-08 gate): deterministic, unique, config-bound."""
+
+    def test_every_record_has_a_unique_stable_id(self):
+        out = run(rich_fixture())
+        kinds = {k: len(out[k]) for k in ("duplicates", "conflicts", "speed_edges",
+                                          "isolated_jumps", "multi_track", "split_patterns")}
+        self.assertTrue(all(kinds.values()), kinds)  # fixture covers every kind
+        ids = [r["event_id"] for r in all_records(out)]
+        self.assertTrue(all(isinstance(i, str) and len(i) == 32 and
+                            set(i) <= set("0123456789abcdef") for i in ids))
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_ids_do_not_depend_on_input_order(self):
+        rows = rich_fixture()
+        shuffled = list(reversed(rows))
+        self.assertEqual([r["event_id"] for r in all_records(run(rows))],
+                         [r["event_id"] for r in all_records(run(shuffled))])
+
+    def test_ids_change_with_settings_and_snapshot(self):
+        rows = rich_fixture()
+        base_ids = {r["event_id"] for r in all_records(run(rows))}
+        other_cfg = {r["event_id"] for r in all_records(run(rows, clock_tolerance_s=2.0))}
+        self.assertFalse(base_ids & other_cfg)
+        resnap = [{**r, "source_snapshot": "c" * 64} for r in rows]
+        self.assertFalse(base_ids & {r["event_id"] for r in all_records(run(resnap))})
+
+    def test_result_names_detector_version_and_config_hash(self):
+        out = run(rich_fixture())
+        self.assertEqual(out["detector"], "gs08_identity_evidence")
+        self.assertRegex(out["detector_version"], r"^gs08-")
+        self.assertRegex(out["config_hash"], r"^[0-9a-f]{16}$")
+        self.assertNotEqual(out["config_hash"],
+                            run(rich_fixture(), clock_tolerance_s=2.0)["config_hash"])
+        self.assertEqual(run([])["config_hash"], out["config_hash"])
+
+
+class TestWindowCensoring(unittest.TestCase):
+    """Patterns cut by the input window are flagged, not silently treated as complete."""
+
+    WINDOW = (f"{DAY}T00:00:00Z", f"{DAY}T06:00:00Z")
+
+    def test_without_a_window_censoring_is_not_evaluated(self):
+        out = run(rich_fixture())
+        self.assertEqual(out["window"], {"start": None, "end": None, "evaluated": False})
+        for r in out["multi_track"] + out["split_patterns"]:
+            self.assertIsNone(r["left_censored"])
+            self.assertIsNone(r["right_censored"])
+        self.assertEqual(out["counts"]["episodes_left_censored"], 0)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 0)
+
+    def test_episodes_near_the_window_edges_are_flagged(self):
+        # vessel A starts at the window start; vessel B ends 5 min before the window end;
+        # vessel C sits in the middle.
+        rows = positions(
+            *(spec(f"00:0{i}:00", NY if i % 2 == 0 else FAR, mmsi="366000010")
+              for i in range(8)),
+            *(spec(f"05:{50 + i}:00", NY if i % 2 == 0 else FAR, mmsi="366000011")
+              for i in range(6)),
+            *(spec(f"03:0{i}:00", NY if i % 2 == 0 else FAR, mmsi="366000012")
+              for i in range(8)))
+        out = run(rows, window=self.WINDOW)
+        flags = {r["mmsi"]: (r["left_censored"], r["right_censored"]) for r in out["multi_track"]}
+        self.assertEqual(flags, {"366000010": (True, False), "366000011": (False, True),
+                                 "366000012": (False, False)})
+        self.assertEqual(out["window"], {"start": self.WINDOW[0], "end": self.WINDOW[1],
+                                         "evaluated": True})
+        self.assertEqual(out["counts"]["episodes_left_censored"], 1)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 1)
+
+    def test_single_track_episodes_at_the_edges_are_counted(self):
+        # No record of any kind, but the edge episodes are visible in the counts.
+        rows = positions(spec("00:01:00", NY), spec("00:02:00", NY),
+                         spec("05:58:00", FAR, mmsi="366000020"))
+        out = run(rows, window=self.WINDOW)
+        self.assertEqual(out["multi_track"], [])
+        self.assertEqual(out["counts"]["episodes_left_censored"], 1)
+        self.assertEqual(out["counts"]["episodes_right_censored"], 1)
+
+    def test_split_records_carry_edge_flags(self):
+        # The split pattern's last report is 05:42: 8 min before a 05:50 window end is
+        # within the 10 min episode gap (censored); 18 min before 06:00 is not.
+        near = (f"{DAY}T00:00:00Z", f"{DAY}T05:50:00Z")
+        [split] = run(rich_fixture(), window=near)["split_patterns"]
+        self.assertEqual((split["left_censored"], split["right_censored"]), (False, True))
+        [split] = run(rich_fixture(), window=self.WINDOW)["split_patterns"]
+        self.assertEqual((split["left_censored"], split["right_censored"]), (False, False))
+
+    def test_censoring_does_not_change_ids_or_statuses(self):
+        a, b = run(rich_fixture()), run(rich_fixture(), window=self.WINDOW)
+        strip = ("left_censored", "right_censored")
+        self.assertEqual([{k: v for k, v in r.items() if k not in strip} for r in all_records(a)],
+                         [{k: v for k, v in r.items() if k not in strip} for r in all_records(b)])
+
+    def test_rows_outside_the_window_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "window"):
+            run(positions(spec("07:00:00", NY)), window=self.WINDOW)
+
+    def test_malformed_windows_fail_closed(self):
+        rows = positions(spec("00:01:00", NY))
+        for bad in ((self.WINDOW[1], self.WINDOW[0]), (self.WINDOW[0], self.WINDOW[0]),
+                    ("2024-01-02 00:00:00", self.WINDOW[1]), (self.WINDOW[0],)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "window"):
+                run(rows, window=bad)

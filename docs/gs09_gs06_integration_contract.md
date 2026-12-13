@@ -22,11 +22,46 @@ snapshot:
 - `retracted` — a previously open provisional whose return arrived short of the
   gap threshold.
 
+### Exact emission/release rule (spec, so parity is a check against a spec)
+
+A file replay applies each receipt as its own tick (no idle tick between
+receipts) and a single trailing global flush tick. Therefore:
+
+- A **closed `unknown`** is released **per MMSI**, once *that vessel's own*
+  event-time watermark has advanced **at least** `allowed_lateness_seconds`
+  (inclusive, `>=`) past the gap's end — i.e. the vessel's maximum observed
+  event time satisfies `max_event_time - gap_end >= allowed_lateness_seconds`.
+  A gap ending at the vessel's last observed event is therefore never released.
+- A trailing **`provisional`** is emitted at the flush tick only when the
+  **global** event timeline (the maximum event time across *all* replayed
+  MMSIs) extends **strictly more than** (`>`) the idle threshold
+  (`min_gap_seconds`) past this MMSI's last event.
+- A file replay emits **no `retracted`** (that requires an idle tick before a
+  short return, which a file replay has none).
+
+`batch_alerts` in `ghost_ships.replay.driver` recomputes exactly this spec,
+independently of the state machine, and `replay_day` must stay equal to it.
+
 Each transition carries: `participants` (single MMSI), `window_start`,
 `window_end` (both source event UTC; `window_end` is `None` while open),
-`alert_id` (a `kind="alert"` `episode_id` under the verified scope),
 `source_snapshot`, and `pending_gs06 = True`. `event_id`/`canonical_event_id`
-are always `None` here.
+are always `None` here. The trailing `provisional` (and, outside a file replay,
+a `retracted`) carries a `kind="alert"` `episode_id` (`alert_id`) under the
+verified scope.
+
+**A closed `unknown` from a file replay carries `alert_id = None`**: it has no
+provisional precursor (no idle tick minted one), so no alert id exists. GS-06
+therefore maps a file-replay closed gap to its canonical event **by window
+identity** (`source_snapshot`, MMSI, `window_start`, `window_end`), not by
+`alert_id`; only alerts that were provisional first map by `alert_id`.
+
+**Open decision (GS-09 × GS-06, settle before `finalize_window` integration):**
+whether a closed `unknown` should instead mint its own `kind="alert"`
+`episode_id` from the gap's start observation — so `finalize_window(alert_ids=…)`
+always has an id to map — versus the by-window mapping above. The batch-parity
+test freezes only the *current* behavior (`alert_id = None` for file-replay
+closed gaps), **not** this decision; changing it is a single, separately
+reviewed change to `replay.state`/this contract.
 
 ## The GS-06 surface the replay WILL consume (GS-06 implements; do not build here)
 

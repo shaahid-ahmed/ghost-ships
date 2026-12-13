@@ -48,11 +48,33 @@ isolated jumps and multi-track records are built per episode and reset at each l
 so a report hours later cannot add switches or co-presence to an earlier episode. Each
 multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 
-**Split patterns are not reported as such.** A multi-track record is emitted only for an
-episode that itself contains two or more tracks. If gaps (or a window boundary) split a
-pattern so that each episode has a single track, **no multi-track record is emitted at
-all**: not a transient record, and no censoring flag. A trace can remain only through the
-positive-dt speed path, and only inside one window; often there is none:
+**Split patterns are reported as censored, never as candidates -- when the gap itself is
+load-bearing.** A multi-track record is emitted only for an episode that itself contains two
+or more tracks. To keep a pattern that gaps split apart from disappearing, each MMSI with more
+than one episode is also assigned tracks over its whole run, ignoring the gaps; tracks with at
+least `clone_min_track_fixes` fixes are substantial. Each **pair** of substantial tracks is
+judged on its own:
+
+- **complete:** some single episode supplies `clone_min_track_fixes` fixes from *both* tracks,
+  so that pattern was fully observable inside the episode and is reported, if at all, by that
+  episode's multi-track record. A fix the whole-run assignment attaches from a later episode
+  (a compatible return visit, say) does not make the gap load-bearing.
+- **split:** no single episode does, and the pair's fixes span more than one episode.
+
+A `split_patterns` record with status `censored_by_episode_gap` is emitted when at least one
+pair is split. A complete pair elsewhere in the same MMSI's run never suppresses it. A track
+that already forms a complete pair is attributed to that pattern and is not re-paired across
+gaps with unrelated tracks (conservative: a split involving such a track is not reported).
+The record lists the tracks that belong to split pairs (fixes, start, end, number of
+episodes, row keys), `episodes_spanned`, `cross_gap_jumps` (episode boundaries where a jump
+between those tracks' fixes exceeds the clock-bounded review threshold), the run's
+`source_snapshot`, and `source_days` (the `source_date`/`source_sha256` pairs behind those
+row keys). It carries no switch or co-presence count and never becomes a candidate:
+persistence across gaps is not evaluated, so it is neither evidence for nor against a
+pattern.
+
+Separately from any `split_patterns` record, the positive-dt speed path evaluates the pair of
+reports on either side of each gap like any other pair:
 
 - **Across an episode gap, inside one window:** the speed path evaluates the pair of reports
   on either side of the gap like any other pair, so it can leave one of two edges or none:
@@ -68,19 +90,23 @@ positive-dt speed path, and only inside one window; often there is none:
     counted in `positive_dt_pairs_evaluated`).
 - **Across a window boundary:** there is **no cross-window speed edge at all**, because no
   state is carried between windows (GS-09). The same two reports evaluated in separate
-  windows produce no edge and no evaluated pair.
+  windows produce no edge and no evaluated pair. A pattern cut by a window boundary cannot
+  be completed either, but it is no longer invisible when the window is declared: records
+  whose episodes lie within one episode gap of a declared window's edge are flagged
+  `left_censored`/`right_censored` (see "Window-boundary censoring" below), on both
+  `split_patterns` and `multi_track` records.
 
-So interrupted persistent patterns are under-reported, and the absence of output is silent:
-it is not evidence that no pattern exists. Boundary-censored multi-track output is not
-implemented. Tests pin every case:
-`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` (a fast jump
-across a gap leaves an `exceeds_review_threshold` edge),
-`test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent` (a jump in the clock-tolerance
-band across a 601 s gap leaves a `clock_sensitive` edge),
-`test_slow_cross_gap_jump_leaves_no_output` and
-`test_separate_windows_have_no_cross_window_edge` (no output at all), and
-`test_limitations_do_not_claim_a_cross_gap_edge_always_appears` (the returned limitations
-text names both statuses and the silent case).
+Patterns that no split record covers (a single substantial track on each side, a split
+involving a track of a complete pattern) can therefore be under-reported, and absence of
+output is not evidence that no pattern exists. Tests pin every case:
+`test_pattern_split_into_single_track_episodes_is_reported_as_censored`,
+`test_a_complete_earlier_episode_does_not_suppress_a_later_split`,
+`test_split_record_binds_its_source_snapshot`,
+`test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent`,
+`test_slow_cross_gap_jump_leaves_no_output`,
+`test_separate_windows_have_no_cross_window_edge`,
+`test_limitations_do_not_claim_a_cross_gap_edge_always_appears` and, for the window flags
+specifically, `test_split_records_carry_edge_flags`.
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
@@ -116,13 +142,42 @@ churn is **not recoverable** from this source. With `identity_churn_enabled: fal
 default) churn is `not_evaluated`; if enabled it is an exploratory count of distinct
 normalised names over the supplied rows only, still labelled with these limitations.
 
+## Window-boundary censoring
+
+`check_identity_evidence(..., window=(start, end))` takes the span the input covers (UTC
+`...Z`, end exclusive). Every row must fall inside it, or the run fails. Each multi-track
+and split record gets `left_censored`/`right_censored`: true when its (first/last) episode
+lies within `identity_episode_max_gap_minutes` of the window's start/end, i.e. the pattern
+may continue outside the window. `counts.episodes_left_censored`/`episodes_right_censored`
+count edge episodes of every kind, so single-track patterns cut at an edge (which produce no
+record) are visible in aggregate. Without a window the result says
+`window.evaluated: false` and the flags are null. Flags never change statuses or event IDs.
+`scripts/identity_evidence_full_day.py` declares the calendar day as the window; the prefix
+probe declares none (its cut is a sampling choice, stated with its results). The flags are a
+local censoring signal, not cross-window state (GS-09).
+
+Author-reported local check (ad hoc, 2026-12-12, local VM; the full-day script's
+manifest-path check refuses the VM's mount path, so this ran the same library calls
+directly): on the 2024-01-01 200,000-row prefix with the calendar day declared as the
+window, the partitioned (256 buckets) and in-memory results are identical, including all 46
+event IDs (all unique). 10,843 of 13,410 episodes and all 7 multi-track/split records are
+`left_censored` (the prefix covers 00:00-00:47, so most patterns may have begun on
+2023-12-31); none is `right_censored`, because a prefix cut is not a window edge, which is
+why the prefix probe declares no window.
+
+## Event IDs
+
+Every record has a stable `event_id` (32 hex): a SHA-256 over `gs08_identity_evidence`, the
+detector version (`gs08-reference-0.1`), the config hash (16 hex over every setting), the
+source snapshot, the record kind, the MMSI, the record's times and its sorted row keys, the
+same recipe GS-06 uses. The result also names `detector`, `detector_version` and
+`config_hash`. IDs do not depend on input order, bucket count or the window; they change
+when any setting or the snapshot changes. They are GS-08-local: the versioned GS-05 event
+schema (alert IDs, provisional/final, run IDs) is not built.
+
 ## Tests
 
-`tests/test_identity_evidence.py` (44 tests; the first 27 were written and observed failing
-before the module existed, each round of PR #39 review tests before its fix; three pin
-silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all,
-one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of
-staying silent -- and passed when first run, as expected) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (62 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; three pin silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all, one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of staying silent -- and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition, the stable `event_id` and window-boundary censoring) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
@@ -155,6 +210,7 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | `isolated_jump` | 2 |
 | persistence episodes | 13,410 |
 | multi-track records (persistent candidates) | 6 (3) |
+| `censored_by_episode_gap` split patterns | 1 (re-run 2026-12-13 after the per-pair load-bearing rule and snapshot binding; other counts unchanged) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 
@@ -163,11 +219,52 @@ record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
+## Full-day path (MMSI-partitioned, single machine)
+
+The in-memory prefix path holds every row; a whole day (about 7.3M rows) does not fit a
+small machine that way. `ghost_ships.detectors.identity_partitioned` runs two passes:
+pass 1 streams the whole day once through the GS-05 row adapter, counts quarantined rows
+by reason and writes each bronze row's ordinal and 17 raw strings to an MMSI bucket (stable
+CRC-32 of the MMSI; gzip CSV in a temporary folder) plus a pass-1 summary; pass 2 re-adapts,
+projects and checks one bucket at a time and merges in MMSI order. Every GS-05 grouping and
+every GS-08 check is per MMSI, so the split cannot change any result. Pass 2 refuses a
+bucket whose row count differs from the pass-1 summary, a summary for another source or
+bucket count, and a bucket over `max_bucket_records` (no partial result). The decoder must
+exit 0 after the whole stream, or nothing is reported.
+
+`tests/test_identity_partitioned.py` (11 tests) checks the merged output equals one in-memory
+pass for 1, 2, 3 and 7 buckets on a fixture with every path (including the 23-hour-return
+episode case and quarantine rows), plus conservation, the bucket bound, foreign provenance,
+stale buckets and a tampered bucket.
+
+Real-data parity, 2026-12-09 on the local Cowork VM (Python 3.10.12, 256 buckets):
+
+```bash
+python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --parity-prefix 200000
+```
+
+On the same 200,000-row prefix, identity, static-identity and projection results are
+identical between the in-memory and partitioned paths (largest bucket 1,365 rows; counts as
+in the prefix table above; 77.1 s for both paths together).
+
+Full day: `python3 scripts/identity_evidence_full_day.py --date 2024-01-01 --out
+data/gold/q3_identity/2024-01-01-full-day.json`. **Not yet run**: the run outlasts the
+session's remote-command limit, so it is to be run locally and its summary recorded here.
+**The full-day acceptance gate is not met by the figures above.** The 200,000-row prefix
+and parity numbers are a bounded sample (author-reported, not an identifier-free committed
+artifact); they establish that the partitioned path matches the in-memory path on that
+prefix, nothing about the complete day. Do not cite this section as a full-day result until
+a real complete-day run is made, its aggregate (no MMSIs, no vessel names, source-bound to
+the archive digest and row count) is committed with its hash, and a test pins that hash the
+way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
+
 ## Remaining for GS-08
 
-- Read persisted `silver/positions` once GS-05 publishes it; full-day and multi-day runs.
+- Read persisted `silver/positions` once GS-05 publishes it; record the full-day run (path
+  built, see above) and multi-day runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
 - Spark implementation with exact parity to this reference.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
   thresholds stay provisional until frozen on calibration slices (GS-10).
-- Stable event IDs and the versioned event schema (GS-05 event contract).
+- The versioned GS-05 event schema (alert IDs, provisional/final, run IDs); GS-08 records
+  carry local stable `event_id`s only.
