@@ -11,8 +11,11 @@ Stack as decided and instructor-approved per GS-00 (2026-11-19): Spark/HDFS requ
 helper tests, GitHub Actions and synthetic U0 UI. A real Spark 3.5.3-on-YARN/HDFS roundtrip
 now passed on 100 synthetic integers; see nyu_environment.md. Distributed AIS work on the cluster so far: the GS-13
 raw-Parquet capacity probe (Spark), the GS-06 coverage grid (two Hadoop Streaming MapReduce
-jobs on YARN, one source day, identical to Spark and the oracle) and the GS-06 Q1 pilot on Spark/YARN
-(5 raw days read from HDFS, all 2,640 events identical to the oracle; q1_coverage_gaps.md). No Dask,
+jobs on YARN, one source day, identical to Spark and the oracle) the GS-06 Q1 pilot on Spark/YARN
+(5 raw days read from HDFS, all 2,640 events identical to the oracle; q1_coverage_gaps.md), and the
+GS-06 Q1 dev month on Spark/YARN (February 2024, one region, 57 raw days read from HDFS; the pilot
+day's gaps reproduced; runner-reported execution, not lake input or capacity evidence;
+q1_month_run.json). No Dask,
 streaming, MongoDB or Kafka analysis has run. Listing a package is not
 execution evidence.
 

@@ -17,6 +17,13 @@ import tempfile
 HEADER = "mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,vessel_type,status,length,width,draft,cargo,transceiver".split(",")
 SCHEMA_VERSION = "noaa-ais-2024-snake-case-v1"
 PARSER_VERSION = "ghost-ships-csv-v1"
+# GS-05 #22: records that the frozen CSV parser frames cleanly but whose field
+# count is not the frozen width are quarantined row-by-row (blank line or
+# wrong field count), never silently dropped and never failing the whole day.
+# Genuinely unrecoverable corruption (non-UTF-8, CSV syntax error, bad header,
+# decoder failure, no data rows) still fails the day closed. Bumping this
+# version changes the disposition policy and therefore stage/typed identity.
+QUARANTINE_POLICY_VERSION = "ghost-ships-quarantine-v1"
 UTC_PROVENANCE = {
     "source": "https://www.fisheries.noaa.gov/inport/item/73064",
     "dictionary": "https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf",
@@ -26,16 +33,24 @@ UTC_PROVENANCE = {
 CATEGORIES = ("valid", "missing", "malformed", "sentinel", "invalid", "format_unavailable")
 
 
-# Candidate AIS patterns, NOT an asserted NOAA 2024 null mapping; frozen policy is flags-only.
-# Authoritative sentinel/code-table verification is carried to GS-05. Never repair raw
-# values. Zero dimensions stay numeric; 2025+ code-table filters are not applied.
+# Legacy AIS in-band "unavailable" sentinels. MEASURED ABSENT in the real 2024
+# csv2/csv2024 export (0 of 33,923,300 rows across four seasonally-spread days;
+# docs/gs05_source_convention_scan.json). That export uses the NOAA Marine Cadastre
+# 2025-present schema, where "unavailable" is a BLANK (null), not an in-band value
+# (docs/data_dictionary.md, "2024-export sentinel/code authority — resolved").
+# These are kept as a defensive flag only: raw values are never repaired, and the
+# NOAA FAQ scopes heading 511 to pre-2015 data. Zero dimensions stay numeric;
+# 2025-present code-table (vessel_type/status/cargo) domains are not applied as
+# rejection filters.
 SENTINELS = {"longitude": 181.0, "latitude": 91.0, "sog": 102.3,
              "cog": 360.0, "heading": 511.0}
 SENTINEL_POLICY = {
     "values": SENTINELS,
-    "interpretation": "candidate AIS patterns; NOAA 2024 source mapping unconfirmed; flags only",
-    "blank": "only the exact empty CSV value is missing; whitespace is not repaired",
-    "code_domains": "2018–2024 mapping unconfirmed; no 2025+ code-table filters applied",
+    "interpretation": "legacy AIS in-band sentinels; measured absent in the 2024 csv2 export "
+                      "(blank=unavailable per the 2025-present dictionary); defensive flag only",
+    "blank": "the exact empty CSV value is 'missing' (the export's null convention); whitespace is not repaired",
+    "code_domains": "2025-present vessel_type/status/cargo lookup domains recorded for interpretation, not applied as filters",
+    "authority": "docs/data_dictionary.md (resolved); evidence docs/gs05_source_convention_scan.json",
 }
 NUMERIC = {"longitude", "latitude", "sog", "cog", "heading", "vessel_type",
            "status", "length", "width", "draft", "cargo"}
@@ -103,12 +118,17 @@ def _inspect_csv(stream, date: str) -> dict:
         raise ValueError("CSV header differs from frozen 2024 physical schema")
     fields: dict[str, dict[str, int]] = {name: dict.fromkeys(CATEGORIES, 0) for name in HEADER}
     total = receipts = positions = format_invalid = flagged = 0
+    blank_records = wrong_field_count = 0
     minimum = maximum = None
     outside = valid_times = 0
     for row in reader:
         total += 1
         if len(row) != len(HEADER):
             format_invalid += 1
+            if len(row) == 0:
+                blank_records += 1
+            else:
+                wrong_field_count += 1
             for counts in fields.values():
                 counts["format_unavailable"] += 1
             continue
@@ -129,6 +149,11 @@ def _inspect_csv(stream, date: str) -> dict:
         "row_count": total, "header": header, "schema_version": SCHEMA_VERSION,
         "format_valid": not format_invalid, "scan_complete": True,
         "parser_version": PARSER_VERSION, "utc_provenance": dict(UTC_PROVENANCE),
+        "quarantine_policy_version": QUARANTINE_POLICY_VERSION,
+        "structural_disposition": {
+            "bronze_candidate": total - format_invalid, "quarantine": format_invalid,
+            "by_reason": {"blank_record": blank_records, "wrong_field_count": wrong_field_count},
+        },
         "sentinel_policy": SENTINEL_POLICY,
         "time_coverage": {
             "minimum_utc": minimum.replace(" ", "T") + "Z" if minimum else None,
@@ -223,8 +248,12 @@ def validate_file(path: Path, date: str, *, decoder: str = "zstd") -> dict:
         if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) != (
                 after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns):
             raise ValueError("source file changed during validation")
-        if not report["format_valid"] or not report["row_count"]:
-            raise ValueError("CSV row width invalid or daily file has no data rows")
+        # GS-05 #22: cleanly-framed wrong-width/blank records are quarantined
+        # row-by-row downstream (see structural_disposition), not fatal. Only a
+        # file with no data rows at all fails here; unrecoverable corruption
+        # (header, CSV syntax, non-UTF-8, decoder) already raised above.
+        if not report["row_count"]:
+            raise ValueError("daily file has no data rows")
         report["status"] = "validated"
         return report
     except (OSError, ValueError) as exc:

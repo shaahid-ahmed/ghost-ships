@@ -5,10 +5,13 @@
 GitHub protection for `main` is enabled and read-back verified: PR + one approval,
 up-to-date passing `stdlib-tests`, stale-review dismissal, resolved conversations, and
 administrator enforcement. Force pushes/deletion disabled. Snapshot:
-main_branch_protection.json. PRs #28 and #34 merged the bounded GS-05 row,
-receipt and conflict adapters; #37 merged a bounded GS-06 YARN pilot and #36
-completed GS-03. The GS-05 source-bound day stage described below remains on
-this feature branch until reviewed and merged.
+main_branch_protection.json. PRs #28/#34 merged the bounded GS-05 adapters;
+#40/#44/#47 added source-bound staging and typed row-value parity; #49/#51
+landed the silver contracts, one-day YARN read-back and row-level quarantine.
+GS-05 is **completed** (#55 published the selected HDFS generation with
+crash/rerun recovery; #62 resolved the 2024-export sentinel/code authority
+and real quarantine parity on a measured basis). Full-year execution and
+GS-13 capacity approval remain separate, still-unmet delivery gates.
 
 ## README-per-PR policy
 
@@ -109,7 +112,7 @@ context, never "far from port". GS-07 has not wired the layer in yet; its `>= 10
 port points` threshold was written for WPI points and needs a polygon-distance definition
 before use.
 
-## GS-05 — in progress
+## GS-05 — completed
 
 A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
@@ -127,9 +130,11 @@ fixture tests cover input-set verification, including adversarial path, ETag
 and during-validation manifest-append cases; the full local suite ran 362
 tests (10 Spark skips). `verify_input_set` derives an input-set identifier from the latest GS-02 manifest
 and revalidated full compressed archives; by itself it cannot bind arbitrary
-projected rows to those bytes. **Neither silver table is persisted.**
+projected rows to those bytes. The bounded in-memory projection is historical
+context: persisted silver branches now exist in a one-day local writer and a
+one-day YARN/HDFS run (see below), not as a selected HDFS snapshot.
 
-On this feature branch, `lake.stage.stage_day` ties one day of raw evidence to
+Merged in PR #40, `lake.stage.stage_day` ties one day of raw evidence to
 the compressed bytes actually fed to zstd. It verifies the GS-02 source set,
 streams each physical adapted row into private JSONL, checks decoder/CSV EOF,
 consumed-byte digest and source-day row count, then reserves a no-clobber
@@ -149,8 +154,177 @@ decoder input and edited existing stage. See [partial contract](gs05_evidence_co
 The GS-03 prerequisite is complete (Principal Ports registered 2026-12-08);
 the old row-contract work was independent of it. The one-day YARN/HDFS raw-string-only capacity probe
 succeeded after NYU reauthentication; it does not implement GS-05 typed bronze.
-Remaining: typed bronze/quarantine and both silver Parquet branches, global
-grouping, published snapshot pointer/recovery, carries and event ID rules.
+The remaining GS-05 gate is **not** another local typed writer: #49 merged
+the silver projection, durable local silver writer, event IDs/carry and local
+snapshot publisher; #51 merged row-level quarantine (issue #22 closed). A
+one-day YARN/HDFS silver write and read-back also succeeded. The merged
+optional PyArrow writer converts the verified JSONL stage to
+private typed bronze/quarantine Parquet with original strings, nullable parsed
+numeric fields, UTC receipts, row provenance, a quarantine-reason manifest,
+output byte budgets and no-clobber readiness. Synthetic tests include a real
+outside-source-day quarantine and a bad-coordinate heard receipt. At the time of that writer
+run this was not Spark/HDFS or a persisted silver handoff; see [typed pilot](gs05_typed_bronze_pilot.md).
+The first 2024-01-02 local conversion (before post-audit code changes)
+produced **7,292,731 bronze + 0 quarantine rows**, **669,366,909 Parquet
+bytes** in **1,251.1 s**, including source/stage checks and footer/checksum
+read-back. The **current audited writer** then completed a separate full-day
+run in **609.87 s total**: the same row/byte counts, 7,292,731 receipts and
+valid positions, ready marker, private permissions, and both output file hashes
+verified again by read-back against its aggregate manifest. Neither timing is
+a pure conversion benchmark or a cluster result. Before the new verifier,
+these footer/hash checks alone did not establish decoded row-value parity.
+This one winter day is not annual capacity evidence.
+The read-only `verify_typed_day`, merged in #47, streams both
+Parquet branches against each physical stage row, re-decodes the archive with a
+consumed-byte hash, reconciles aggregate counts and rechecks source/stage files.
+Synthetic tests reject resealed typed values, forged stages/aggregates, a
+changed archive and a stage rewrite between passes. A complete 2024-01-02 run at `f934a76` compared all **7,292,731**
+physical rows and decoded typed fields, recomputed 7,292,731 bronze/0 quarantine,
+7,292,731 receipts and valid positions, and matched the stage/output digests in
+**1,470.96 s** including source, stage, Parquet and archive read-backs. The
+identifier-free aggregate is [gs05_parity_2024-01-02.json](gs05_parity_2024-01-02.json).
+Zero real quarantine rows means that branch's value parity remains synthetic-
+fixture-only. This local result is not silver, HDFS or annual capacity evidence.
+
+Merged PR #49 adds the remaining local GS-05 contract code, with 34 Spark
+and 573 total tests recorded at that PR's head (historical, not the current suite):
+- `lake.silver_spark.project_silver_day` — a bounded, read-only **Spark**
+  projection of one complete typed bronze day into `heard_at` (every usable
+  receipt; invalid coordinates retained as null) and `positions` (valid-only),
+  with global exact-raw-tuple `duplicate_multiplicity` and same-MMSI/time
+  `same_time_conflict`; it rejects forged provenance, duplicate physical keys
+  and any typed/raw mismatch before returning a branch.
+- `lake.silver_day.write_silver_day` — persists both branches for one day as
+  private Parquet after re-running the full source-bound typed parity audit:
+  per-file checksums, a manifest, Spark read-back of exact counts/schema, a
+  no-clobber destination, and a ready marker written only after an fsync of
+  durable contents. A crash before the marker leaves an unready day for manual
+  recovery (tested); reruns are no-clobber and reject tampered Parquet.
+- `lake.event_identity` — pure deterministic scope-bound alert/final event IDs,
+  provisional→final late-merge mapping without rewriting published IDs, and
+  contiguous UTC day carry (incl. Dec 31→Jan 1; missing days marked unknown).
+- `lake.publication` — a local POSIX atomic selected-snapshot publisher and
+  recovery primitive (immutable generations, verified manifest, no-clobber,
+  interrupted-rerun safe). **Not** HDFS atomicity.
+- `lake.distributed_day` — a fail-closed one-day HDFS handoff planner (source
+  digests, typed schema, counts, target URIs) that performs no cluster write.
+
+The HDFS planner does not implement atomic selected-snapshot publication.
+PR #51 merged row-level cleanly-framed blank and wrong-width quarantine
+(closed #22), with legacy clean-day compatibility; non-UTF-8, syntax, header
+and decoder errors still fail closed. The real Jan-2 day had zero quarantine,
+so nonzero quarantine remains fixture-tested only.
+
+GS-05 is now **completed** (PR #62). The two acceptance residuals that had
+kept it open — the authoritative 2024-export sentinel/code mapping and real
+row-level quarantine parity — are both resolved on a measured basis: a
+four-day real-file scan (33,923,300 rows) showed the `csv2/csv2024` export
+carries the 2025-present schema with blank-as-unavailable (zero legacy
+`102.3`/`360.0`/`511` sentinels, zero out-of-domain values), and zero
+structurally-malformed rows (so quarantine is a fixture-validated fail-safe
+with no real rows to parity-test). Selected HDFS snapshot/recovery, atomic
+publish and crash/rerun recovery were demonstrated on-cluster (#55).
+
+Carried forward as explicit **out-of-acceptance** caveats (not GS-05 gates):
+true simultaneous multi-host lock contention and stale-lock reclaim are
+unproven, the manifest digest is not an immutability lease over later-streamed
+bytes, and there is still **no full-year lake run or GS-13 capacity approval** —
+full-year execution and capacity are GS-13/GS-14 delivery gates, not GS-05.
+
+**Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
+(7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
+to HDFS and `scripts/gs05_silver_day_yarn.py` ran `project_silver_day` on
+**YARN** (`application_1788279331828_16250`, `master=yarn`, 4 executors, Spark
+3.5.3). It wrote both silver branches to `hdfs:///user/sn4272_nyu_edu/ghost-ships/silver-runs/20261212T011353Z`
+and read each back at exactly **7,292,731 `heard_at` / 7,292,731 `positions`**
+with the frozen 15-column schema (1.1 GiB output; home quota 497.5 G free after).
+`yarn application -status` independently reports FINISHED / SUCCEEDED
+(`docs/gs05_silver_day_yarn_status.txt`); the receipt is
+`docs/gs05_silver_day_yarn_run.json`. This proves the distributed projection and
+HDFS read-back for one bounded day. It is **not** a published selected-snapshot
+lake (the atomic pointer/recovery is local POSIX only), not a full-year run, and
+not GS-13 capacity approval.
+
+## GS-05 HDFS selected-generation protocol — draft branch only
+
+A synthetic-only `lake.hdfs_publication` contract now exercises staging →
+immutable generation selection, a selected pointer, read-back, and crash/rerun
+cases. Link-aware path checks reject staged/generation/pointer symlinks and
+ambiguous `?`/`#` URIs; changed or incomplete generations fail closed. This
+contract **requires**, but does not supply or prove, a real HDFS backend with
+atomic overwrite of the pointer, a cross-host lock, and an independent
+source/table verifier. Its `atomic_overwrite=True` backend flag is an assertion,
+not a cluster measurement. No HDFS pointer was published, no cross-user shard
+index was selected, and no quota release follows. Keep GS-05 `in_progress`.
+
+### GS-05 real HDFS backend + bounded on-cluster verification — this branch
+
+`lake.hdfs_backend.HdfsBackend` now supplies a concrete, link-aware backend for
+the above protocol (it does **not** reimplement the protocol's selection logic).
+It reaches a real Hadoop `FileContext` through the PySpark JVM gateway: link-aware
+`lstat` (`getFileLinkStatus`, non-following), exclusive create, same-filesystem
+rename with and without `Options.Rename.OVERWRITE`, and a namenode-arbitrated
+exclusive-create lock (`.publish.lock`). All raw JVM glue is isolated behind a
+small `_Ops` surface so the adapter is testable in process. Targeted tests
+(`tests/test_lake_hdfs_backend.py`, demonstrated RED→GREEN: 8 errors with the
+module absent → 8 OK) run the **actual** `publish_hdfs_snapshot`/`read_hdfs_selected`
+protocol through the adapter against an in-process FileContext emulation backed by
+a temp dir with real OS symlinks.
+
+A bounded on-cluster check (`scripts/gs05_hdfs_backend_cluster_check.py`, run with
+a `local[1]` client driver on `nyu-dataproc-m`, Hadoop 3.3.6, tiny KB fixtures
+under the caller's own HDFS home, all removed after; evidence in
+`docs/gs05_hdfs_backend_cluster_run.json`) **PROVED on real HDFS**: (1) an atomic
+selected-pointer swap via same-directory overwrite rename (old bytes fully
+replaced, source pending file gone, no `.selected.pending` residue); (2)
+crash/recovery — an exception before the pointer move left the prior selection
+intact and non-corrupt with the half-published generation present-but-unselected,
+and a rerun recovered to the new generation; (3) link-aware `lstat` classifying a
+real directory/file; plus the all-or-nothing cross-directory generation rename and
+single-process exclusive-create lock mutual exclusion.
+
+**Honest boundaries (unproven obligations).** This HDFS has symlinks **disabled
+server-side** (`createSymlink` → `UnsupportedOperationException: Symlinks not
+supported`), so end-to-end symlink *rejection* is proven only by the local
+emulation (real OS symlinks), not by a real HDFS symlink; the namespace is
+inherently link-free. True simultaneous **multi-host lock contention was NOT
+executed** — only single-process acquire/block/release — and a crashed holder's
+stale lock is not auto-reclaimed (no lease/TTL). A pre-submit read-back hash does
+not prove the bytes a later worker consumes. No full-year run, replication/spill
+measurement, or GS-13 capacity approval. HDFS rename atomicity is real within a
+namespace (demonstrated here); it does **not** hold for object-store filesystems
+that emulate rename by copy. GS-05 remains `in_progress`.
+
+**One-day HDFS selection, with pre-selection validation.** The first run
+(`docs/gs05_publish_silver_day_run.json`) selected the real Jan-2 silver
+generation and read back 7,292,731 rows per branch, but checked only the
+`positions` schema and did so *after* moving the selected pointer. Its status
+`passed` describes those original gates only. That JSON contains verbatim
+runner fields plus explicitly labelled post-run annotations under `provenance`;
+it must not be used as proof of a pre-selection validation.
+
+A fresh, no-clobber run (`scripts/gs05_publish_silver_day.py`, raw **runner
+printed** JSON `docs/gs05_publish_silver_day_preverified_run.json`) selected a
+separate root `silver-lake-reviewed-2024-01-02` from the same source. **Before**
+any pointer move, the real verifier required `_SUCCESS` in both branches,
+7,292,731 rows in each, both exact frozen 15-column schemas, and every row's
+`source_snapshot=99d28685…`, `source_sha256=43bf674d…`, `source_date` and `date`
+2024-01-02 and matching source filename. The verifier is coded to reject
+null/mismatched labels (negative-tested locally), and it required a non-null
+HDFS checksum for every file in the live run, then repeated verification
+after the rename and pointer selection. `preselection_verified=true`,
+`postselection_verified=true`, `heard_at_schema_ok=true`, and `status=passed`;
+the original YARN output remained intact. An independent `hdfs dfs -cat` of the
+new selected pointer and `hdfs dfs -count` of the new generation confirmed the
+expected generation/snapshot and 36 files / 1,175,409,239 B. The command used
+`--master local[1] --deploy-mode client` on `nyu-dataproc-m` under the PO's own
+HDFS home; those command/host details are explanatory metadata here, **not
+runner fields in the JSON**. This remains one bounded day, not a full-year lake
+or GS-13 approval. The row-label checks prove consistency with the declared
+#49 receipt, not independent raw-archive authentication or a lease on bytes
+later workers consume. The runner refuses an existing root without deletion.
+The pre-selection Spark regressions are wired into the hosted `spark-parity`
+job, so a green stdlib job with optional Spark skips cannot mask this gate.
 
 ## GS-06 — in progress (T1)
 
@@ -205,9 +379,130 @@ bugs are caught. PR #37 review fixes: source binding inside the job, runner clai
 table recomputed; the first run (`_14646`, same events, pre-submit provenance only) is superseded.
 Record in q1_spark_yarn_run.json.
 
-Open: Spark job on the GS-05 lake, more days/regions on YARN, a scaling measurement, injected-omission
-controls on real traffic. Team decision needed: the baseline needs four
-prior weeks, so the Q1 dev window must be February or later with January loaded.
+Injected-omission controls on the real pilot traffic (rerun 2026-12-10 after PR #43 review; `q1_controls`,
+`scripts/q1_injected_controls.py`): 30 densely reporting vessels had ~90 minutes of their own reports
+deleted and 10 moving vessels likewise. All 40 injected gaps were recovered with exactly the injected
+endpoints. Focal-only and local outage are judged against an independent reference prediction of
+each gap's class (not only "never supported"): focal-only 28 `supported`, 2 `unknown` (sparse peers),
+30/30 as predicted; simultaneous local outage 30/30 `coverage_drop` as predicted, so all 28 adequately
+covered cases went `supported` -> `coverage_drop`. The verdict needs that positive contrast and the
+full requested selection (30/30 near, 10/10 far, from 332 and 145 eligible vessels); a short selection
+is `incomplete`, never a pass. Missing source day: 30/30 `unknown`
+(`ingestion_hole`). Emptied baseline: 30/30 `unknown` (`zero_baseline`). Far endpoints: 10/10 `unknown`
+(`endpoints_far_apart`). Each injected gap's classification on its exact neighbourhood subset equals
+classification against all receipts (40/40). These are detector-correctness tests on injected
+omissions, not recall or precision. 16 tests, including detectors that always say `unknown` or always
+`supported` (both fail), no adequately covered case (fails) and a short selection (`incomplete`). Record in
+q1_injected_controls.json.
+
+Q1 dev month on Spark/YARN (2026-12-10; `scripts/q1_month.py`, two-pass read in `q1_spark_input`):
+February 2024, NY Bight, all 29 days evaluated against a 28-day January baseline (dev window agreed by the
+team). Application `application_1788279331828_15797` (runner-reported; a saved `yarn application -status`
+shows FINISHED / SUCCEEDED, 2,123 s wall), 4 executors: 57 hash-bound days, 425,692,758 rows read,
+17,010,876 receipts, 953 focal vessels, 15,808 events, each in exactly one bucket: 4,593 counted in the
+study (final, February, both endpoints in the core box), 3,491 February finals with an endpoint outside
+the core, 563 censored on February days, 6,813 finals and 348 censored on the January baseline days. Of
+the 4,593: 3,474 `supported`, 47 `coverage_drop`, 1,072 `unknown` (23.3% of the 4,593; mostly `long_gap`,
+then `sparse_peers`). 1,272 s read/parse and 847 s detection; not a scaling measurement. All 17 report
+checks pass (the saved YARN status and the pilot run are both required: without either the report
+is `incomplete`, tested), including that the run was a YARN application named in the runner log (a
+`local[2]` run fails, tested) and the pilot day: all 94 gaps the one-day pilot counted on 2024-02-05 are reproduced
+identically, and the 78 extra ones there all ended after the pilot's window end (2024-02-06 00:00 UTC;
+58 on Feb 6, the rest by Feb 22): 70 right-censored in the pilot, 8 too close to its end to start a gap.
+The exact spec is committed (q1_month_spec_2024-02.json) so every source hash can be checked against
+NOAA; the application, timings and per-day counts are runner-reported. No month-long single-node oracle.
+Not GS-13 capacity evidence: an unapproved historical experiment, not to be repeated before a
+recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json.
+
+Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
+controls on other days/regions/window lengths.
+
+## GS-09 — draft in-memory replay fixture (not landed on `main`)
+
+`replay.state` models one event-time-ordered MMSI with separate replay UTC
+and historical source time. It emits provisional alerts after the strict
+threshold, retracts on short returns, and records unresolved closed candidates
+as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
+same-time receipt raises rather than silently discarding evidence. Fixture
+checks cover future-only provisional invariance, duplicate handling and
+missing source-window rejection. No real file replay, source-window proof,
+coverage peer/baseline classification, compatible canonical ID, durable state,
+sink acknowledgement or end-to-end detector parity exists. GS-09 remains
+`planned` on the merged task manifest; this branch is a partial review slice.
+
+### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+
+`ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
+without entering GS-06's lane:
+
+- **File source.** `read_heard_at_day` reads a *persisted* silver `heard_at` day
+  (the frozen 15-column GS-05 contract, schema validated exactly via PyArrow)
+  and returns deterministically ordered receipts. `replay_day` drives one
+  `replay.state` per MMSI in strict source-event-time order.
+- **Source-window verification.** The id scope is bound to the single verified
+  `source_snapshot`; mixed snapshots in one day are rejected and a declared
+  expected snapshot is enforced. `replay_day` additionally rejects any
+  receipt whose snapshot differs from the verified source, and a restored
+  checkpoint refuses a different snapshot, config hash, detector or version.
+  Because every `alert_id` is an `episode_id` under that scope, a changed
+  source cannot silently reuse an id.
+- **Window invariance.** Receipts are grouped into contiguous event-time windows
+  only for batching/checkpoint cadence; each receipt is its own replay tick and
+  the trailing flush tick is global, so ordered alerts and final per-MMSI state
+  do not depend on `window_seconds` (mirrors the GS-06 chunk-parity property).
+- **Durable checkpoint/restore.** `save_checkpoint`/`load_checkpoint` persist
+  per-MMSI state, the window cursor and already-emitted alert fingerprints with
+  an atomic write + fsync. Restore reproduces identical state and resuming never
+  re-emits or mutates a past alert. 15 targeted tests (gated on the optional
+  PyArrow profile only for the file-read cases).
+
+**Still fixture/contract-only or deferred.** No GS-06 coverage peer/baseline
+classification, no canonical gap/final id, and **no `final`/`censored` event** is
+emitted — every transition is `provisional`/`unknown`/`retracted` labelled
+`pending_gs06` with `canonical_event_id = None`. The exact GS-06 interface the
+replay will consume and its invariants are frozen in
+`docs/gs09_gs06_integration_contract.md` (a doc contract, **not** an
+implementation; GS-06/T1 owns it). Replay arrival time is a deterministic offset
+of source event time, not a measured sink acknowledgement; trailing unconfirmed
+closed gaps stay pending under the lateness watermark rather than being emitted.
+No Spark, no live feed, no multi-vessel watermark, no deployed replay.
+
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+
+The driver had only ever run on PyArrow-written fixtures. Running it on the real
+published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
+`source_snapshot 99d28685…`) surfaced and fixed two things fixtures hid:
+
+1. **Timestamp contract mismatch (fixed).** GS-05 writes `event_time_utc` via
+   Spark under a UTC session; by default it lands as `timestamp[ns]`, tz-**naive**
+   (INT96). The driver's `_validate_schema` required `timestamp[us, tz=UTC]`, so
+   it rejected real GS-05 output outright. The validator now accepts any
+   timestamp precision with tz `UTC` or `None` (`read_heard_at_day` stamps UTC);
+   a non-timestamp type is still rejected. Two regression tests pin this
+   (`test_reads_real_gs05_style_naive_nanosecond_timestamps`,
+   `test_non_timestamp_event_time_is_still_rejected`), now wired into the hosted
+   `spark-parity` gate via `make test-spark`.
+2. **Real same-time conflicts (fail-closed, deferred).** Real AIS contains
+   same-event-time receipts for a vessel (GS-05 flags `same_time_conflict` /
+   `duplicate_multiplicity`). The single-MMSI replay state refuses to fabricate
+   an order and raises. The runner partitions MMSIs into clean vs conflicting,
+   replays the clean set, and **counts** the conflicting ones (set aside whole,
+   never dropped row-by-row). Resolving them needs a conflict policy and is
+   deferred.
+
+Evidence: `scripts/gs09_real_day_replay.py`, `docs/gs09_real_day_replay_run.json`,
+status `passed`. On the first event-time hour of the real day — **299,993 rows /
+11,420 MMSIs** — 1 MMSI (53 rows) was deferred for a same-time conflict and
+**11,419 MMSIs / 299,940 rows** replayed. With a replay silence cadence of 600 s
+(a replay parameter, **not** the GS-06 coverage threshold), it emitted **2,439
+transitions: 792 `provisional`, 1,647 `unknown`, zero `final`/`censored`**
+(acquisition 601–3595 s, median 1281 s). All invariants held on real rows: exact
+frozen-schema validation, single `source_snapshot` binding, window-length
+invariance (60 s vs single window: identical ordered alerts and final states),
+and a mid-run checkpoint save→restore that reproduced identical state and
+finished without re-emitting a past alert. Still bounded: one hour of one day,
+no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
+live feed; GS-09 stays `planned`/partial on the manifest.
 
 ## GS-13 — in progress, not approved
 
@@ -252,13 +547,15 @@ provisional 10 min), so a return after a longer gap cannot add switches (the rev
 23-hour case is a regression test); inputs need a real calendar `source_date`, one
 `source_snapshot` per call and one `source_sha256` per day, and the docs state these are
 shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake.
-Third review: the docs no longer claim a split pattern always leaves a speed edge. An edge
-across an episode gap is reported only if its clock-bounded speed exceeds the review
-threshold (a slow cross-gap pair is only counted), and there is no cross-window edge without
-carried state; both silent cases are now regression tests. Fourth review: the returned
+Third review: the docs no longer claim a split pattern always leaves a speed edge. A slow
+cross-gap pair is only counted, not reported, and there is no cross-window edge without
+carried state; both silent cases are now regression tests. (The third-review text also said
+a cross-gap edge appears only as `exceeds_review_threshold`; the fourth review below
+corrected that, and a fifth review removed the same "only if" wording from the published
+docs.) Fourth review: the returned
 `CHECK_LIMITATIONS` text itself still claimed a cross-gap edge, when reported, is always
 `exceeds_review_threshold`; a 601 s gap can instead have nominal speed just over the review
-threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Bounded real-data probe on the first 200,000 rows of
+threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Fifth review: `docs/q3_identity_evidence.md` ("Split patterns") and the third-review sentence above still stated the edge as reported "only if" its clock-bounded speed exceeds the threshold; both now list all three outcomes (`exceeds_review_threshold`, `clock_sensitive`, nothing) and the q3 test list names the clock-sensitive regression test. Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
@@ -288,7 +585,69 @@ Remaining: persisted silver input (blocked on GS-05), cross-window state with GS
 chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
 stable event IDs.
 
-## GS-07 — in progress (T2), synthetic fixtures only
+**Owner-shard capacity planner (this branch).** Per the PO's direction to work
+within the team's five separate 500 GiB quotas (not a scope cut),
+`lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
+planner. It consumes explicit *measured physical HDFS peak* bytes per day
+(raw, typed bronze, quarantine, silver, gold, checkpoints, replication
+overhead and old/new snapshot coexistence), five individually measured owner
+quotas/free/**already-used home bytes**/reserved-headroom each with a
+syntactically validated, non-future measurement date (not independent proof),
+and a shared-filesystem free + reserve cap; it packs largest-day-first
+(best-fit) and returns date→owner assignments and per-owner totals. The binding
+per-owner ceiling is `min(quota − used, free) − reserved_headroom`: existing
+home usage is a measured input, so a 500 GiB-quota home already holding 14 GiB
+is planned only for the ~486 GiB it can still accept, not the full quota (which
+would raise `DSQuotaExceededException` mid-run). It refuses
+missing/duplicate 2024 dates, fewer than five measured owners for a full year,
+unmeasured/future/naive-timestamp owner inputs, usage already over quota,
+headroom exceeding the remaining ceiling, and any owner or shared-free
+oversubscription; a bounded pilot is labelled `pilot_*`. The
+result status is explicitly `*_not_approval`. Packing is a deterministic
+heuristic: a refusal means no fit was found by largest-first packing, **not**
+proof that capacity is insufficient (a different assignment may exist). 19
+fail-closed tests cover a synthetic 366-day year, skew-aware packing,
+quota-as-binding-limit, existing-usage-as-binding-limit, best-fit-vs-worst-fit
+placement, impossible/future/naive stamps, unknown/private/unmeasured quotas and
+every cap. The byte inputs are synthetic placeholders: real per-owner quotas,
+used bytes, seasonal
+typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
+read ACLs and the atomic selected index remain unverified. A capacity fit is
+not a run authorization; GS-13 stays `in_progress`.
+**Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
+replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
+bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
+typed bronze 669,366,909; silver 586,036,263 + 589,372,976; quarantine 0) scaled
+over four measured seasonal days, and tests the year against measured cluster
+free (`hdfs dfs -df /`: 3.9 TiB total, 1.29 TiB free). The binding limit is
+cluster-wide free space, NOT the five 500 GiB home quotas (2.5 TiB aggregate):
+the shared cluster is 63% full. On a fresh first publish or under unimplemented per-day cleanup, peak-sized
+full retention at R1 is **939.9 GiB steady-state** plus one day's ~1.48 GiB
+silver-swap transient; it fits while preserving a separate 100 GiB reserve.
+Retaining an old silver generation per day (#55 does not clean up; 1,480.6 GiB) and per-day publish at R3
+(2,819.7 GiB) do not fit. Receipt `docs/gs13_capacity_projection.json`;
+worksheet `docs/capacity_worksheet.md`; 12 tests. **Fit is not approval**: only
+4/366 row-count days and one day's stage bytes are measured; gold=0 (not built),
+checkpoints=0 (local scratch). sn4272's usage is directly measured; ak12486's
+13.9 G of 500 G (2026-12-11) is author-reported and approximated as GiB; the
+other three owners are placeholders. The cluster-free snapshot must be re-read
+before any full-year run. The PO still needs a defensible full-year row model,
+independently measured current home quota/free/used readings, publish/retention
+and replication decisions, and gold sizing. GS-13 stays `in_progress`.
+
+## Report drafts (T3 sections; GS-15 not started)
+
+`docs/report/q3_identities.md` drafts the Q3 method (4.3) and results (5.3);
+`docs/report/q5_gfw_and_validation.md` drafts T3's parts of 5.5 (GFW access and
+comparability) and 7 (GFW eligible subset, Q3 confounds, source limits). Only recorded
+figures are used: the GS-08 2024-01-01 prefix probe from PR #39 and the GS-04 acceptance and
+2026-11-28 runs from `docs/gfw_probe.md` and the pinned acceptance summary (merged with
+GS-04 close #38, figures rechecked after the merge); Q3 figures are labelled conditional on
+PR #39. Full-day, dev-month and
+year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
+Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
+
+## GS-07 — in progress (T2), synthetic fixtures and one real YARN day
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
 - `fix_from_position` maps a GS-05 `silver/positions` row
@@ -365,12 +724,67 @@ Each of 28 deliberate mutations made the suite fail. Twelve target the review fi
 
 The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
 
+One-day silver reader and day run (PR #54, branch `t2/gs-07-silver-day`; **run once on YARN**,
+see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
+2024-01-02, 7,292,731 rows, YARN app `_16250`). This adds:
+- `close_pairs_silver.select_fixes` (Spark): requires the frozen 15-column positions schema
+  and a UTC session; fails closed on rows from another day, sub-second times or mixed
+  snapshots; keeps rows inside the study box widened by the contact radius whose speed could
+  still form a contact (missing/NaN SOG kept, as in the reference screen); formats
+  `event_time_utc` on the JVM in UTC (collecting a `TimestampType` into Python goes through
+  the host timezone); fails the whole day over `encounter_silver_max_rows`; then passes every
+  collected row through `fix_from_position`. The three selection counts and the row cap come
+  from one aggregation scan; if the collected rows differ from that count (the input changed
+  between scans), the day fails closed.
+- `close_pairs_day`: `run_day` over contiguous windows with carry (open segments at the end
+  of the day are reported `open`; window length does not change the result), `parity_window`
+  against an all-pairs oracle (fails closed over `encounter_parity_max_fixes` rather than
+  sampling), `busiest_window`, an identifier-free `summarize` and private `segment_record`s.
+- `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
+  region on YARN; an identifier-free receipt plus a private events file (never committed),
+  no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
+- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 16 Spark
+  (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
+  locally on PySpark 3.5.3 with JDK 11. Each of 29 deliberate mutations of the reader, day
+  run and driver made them fail, with an unmutated control passing. Five more pure-Python
+  tests pin the committed receipt (below): paired with its saved YARN status, bound to the
+  GS-05 day's row count and snapshot, internally consistent, current with config, and
+  identifier-free. Each of 10 edits to copies of the receipt/status made them fail.
+
+**YARN run, 2024-01-02, NY Bight (2026-12-12).** Run by T2 on NYU Dataproc from code
+`7284855`, as `application_1788279331828_16481` (`master=yarn`, Spark 3.5.3, 4 executors x 2
+cores requested by the runner; the saved `yarn application -status` reports FINISHED/SUCCEEDED; 45.8 s in the driver:
+28.1 s read and select, 15.5 s day run). Input: the PO-made, ACL-restricted read-only copy of
+the GS-05 #49 positions day (`hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions`;
+the PO checked all 17 Parquet part-file checksums against the original). The receipt binds it
+to #49: 7,292,731 input rows, snapshot `99d28685…`.
+- Selection: 243,714 rows in the widened box; 69,688 known-fast dropped; 174,026 fixes from
+  397 vessels collected (cap 1,000,000).
+- Day run (24 one-hour windows): 8,650,048 comparisons, 4,230,846 candidate pairs, 364,099
+  exact contacts, largest bucket 55 fixes.
+- 19,168 segments: 494 `candidate` (supported span >= 2 h; min 2.02 h, median 3.45 h, max
+  21.42 h), 18,211 `below_min_span`, 230 `unknown` and 233 `open` at day end. 238 segments
+  carry `unknown` evidence, all for missing SOG. All 19,168 touch the core box.
+- Parity on the busiest 10-minute window (16:00-16:10 UTC, 1,429 fixes): bucketed and
+  all-pairs contacts are both 3,130; 0 missing, 0 extra.
+- Evidence: `docs/gs07_silver_day_yarn_run.json` (receipt, byte-identical to the cluster
+  output) and `docs/gs07_silver_day_yarn_status.txt`. The segment file (MMSIs, events sha256
+  `4f661a14…`) stays in the runner's private cluster home and is not committed.
+- The committed receipt says `gs07_silver_day_ok_pending_yarn_status`: the string the driver
+  at `7284855` wrote. It is left verbatim. It means the receipt does not self-certify; the saved
+  status file is what shows SUCCEEDED, and `CommittedYarnRunTests` checks the pairing. Later
+  drivers write `gs07_silver_day_ok_pair_with_yarn_status`, which says the same thing more plainly.
+- The receipt's `audit` is empty because rows Spark drops as too fast never reach the
+  Python screen; they are counted in `selection.sog_ineligible` instead.
+
 Still open:
-- No real AIS data has been run. The persisted GS-05 `silver/positions` and its
-  global Spark conflict/duplicate grouping do not exist yet; only a bounded
-  in-memory projection is tested.
-- No Spark implementation and no cluster run.
-- No bucket profile of real dense traffic.
+- One real day only. Parity covers one 10-minute window, not the whole day.
+- The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
+  likely berthed or anchored vessels. The 494 are proximity candidates for review, not
+  encounters, transfers or intent.
+- That every segment touches the core box is measured, not explained (the margin is ~500 m).
+- One region (NY Bight) and one day only; the close-pair search runs on the Spark driver in
+  pure Python, not distributed.
 - No stable event IDs (GS-05 contract).
 - `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
   which raises the contact count but not the supported span.
@@ -382,7 +796,10 @@ Still open:
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
 
-## GS-12 — still in progress
+## GS-12 — completed (T2)
+
+Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets
+the GS-12 acceptance text as written; multi-day / dev-month views move to GS-17.
 
 U0 synthetic-fixture review page exists. U1 (pilot map) merged via PR #33 and
 is backed by a genuinely produced detector run, not hand-written records:
@@ -442,15 +859,16 @@ as text. Each of 14 builder mutations, 14 mutations of the first review fixes, 1
 second-round fixes and 6 of the digest pinning made the suite fail (two further mutants were equivalent: a redundant
 `isfinite` was removed; escaping inside the "counts match" branch cannot change output).
 
-Still open for U1:
-- One evaluation day and one region, not the "3-day/dev-month build" the UI plan names.
-- Gap detector only. No GS-07 close-pair events until GS-05 persists `silver/positions`.
+Limits of the delivered U1 (carried to GS-17 where they are scope):
+- One evaluation day and one region. Multi-day / dev-month views, and how to display the
+  February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
+- Gap detector only. No GS-07 close-pair events in U1: GS-07 ran one day on YARN (PR #54),
+  but its segments are not wired into the map.
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector
   version or config) builds as `UNVERIFIED_RUN` until its digests are reviewed into
   `PILOT_ANCHOR` together with its committed summary.
-- Completion of GS-12 is the product owner's call.
 
 ## GS-04 — completed (T3)
 

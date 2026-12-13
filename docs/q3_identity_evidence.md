@@ -51,27 +51,36 @@ multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 **Split patterns are not reported as such.** A multi-track record is emitted only for an
 episode that itself contains two or more tracks. If gaps (or a window boundary) split a
 pattern so that each episode has a single track, **no multi-track record is emitted at
-all**: not a transient record, and no censoring flag. A trace remains only in two narrow
-cases, and often there is none:
+all**: not a transient record, and no censoring flag. A trace can remain only through the
+positive-dt speed path, and only inside one window; often there is none:
 
-- **Across an episode gap, inside one window:** the positive-dt speed path evaluates the pair
-  of reports on either side of the gap. It reports an `exceeds_review_threshold` edge only if
-  that pair's clock-bounded speed exceeds the review threshold. A long gap divides the
-  distance by a long time, so the implied speed is often below the threshold and **nothing is
-  reported**: two reports about 310 km apart, 23 hours apart, give two episodes, zero
-  multi-track records and zero reported speed edges (the pair is only counted in
-  `positive_dt_pairs_evaluated`).
+- **Across an episode gap, inside one window:** the speed path evaluates the pair of reports
+  on either side of the gap like any other pair, so it can leave one of two edges or none:
+  - `exceeds_review_threshold`, if the pair's clock-bounded lower-bound speed exceeds the
+    review threshold;
+  - `clock_sensitive`, if only its nominal speed exceeds the threshold (the lower bound,
+    computed with `dt + 2 x identity_clock_tolerance_seconds`, does not). This happens for a
+    gap just past the episode limit: a 601 s gap with nominal speed about 50.08 kn and lower
+    bound about 49.92 kn at the default 1 s tolerance and 50 kn threshold;
+  - **nothing**, if neither speed exceeds the threshold. A long gap divides the distance by a
+    long time, so this is common: two reports about 310 km apart, 23 hours apart, give two
+    episodes, zero multi-track records and zero reported speed edges (the pair is only
+    counted in `positive_dt_pairs_evaluated`).
 - **Across a window boundary:** there is **no cross-window speed edge at all**, because no
   state is carried between windows (GS-09). The same two reports evaluated in separate
   windows produce no edge and no evaluated pair.
 
 So interrupted persistent patterns are under-reported, and the absence of output is silent:
 it is not evidence that no pattern exists. Boundary-censored multi-track output is not
-implemented. Tests pin all three cases:
+implemented. Tests pin every case:
 `test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` (a fast jump
-across a short gap does leave an edge),
+across a gap leaves an `exceeds_review_threshold` edge),
+`test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent` (a jump in the clock-tolerance
+band across a 601 s gap leaves a `clock_sensitive` edge),
 `test_slow_cross_gap_jump_leaves_no_output` and
-`test_separate_windows_have_no_cross_window_edge` (no output at all).
+`test_separate_windows_have_no_cross_window_edge` (no output at all), and
+`test_limitations_do_not_claim_a_cross_gap_edge_always_appears` (the returned limitations
+text names both statuses and the silent case).
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
