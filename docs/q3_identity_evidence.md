@@ -140,7 +140,7 @@ normalised names over the supplied rows only, still labelled with these limitati
 
 ## Tests
 
-`tests/test_identity_evidence.py` (49 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; three pin silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all, one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of staying silent -- and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (51 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; three pin silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all, one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of staying silent -- and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
@@ -173,7 +173,7 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | `isolated_jump` | 2 |
 | persistence episodes | 13,410 |
 | multi-track records (persistent candidates) | 6 (3) |
-| `censored_by_episode_gap` split patterns | 1 (recorded before the load-bearing-gap fix; needs a re-run against this condition before being cited again) |
+| `censored_by_episode_gap` split patterns | 1 (re-run 2026-12-13 after the per-pair load-bearing rule and snapshot binding; other counts unchanged) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 
