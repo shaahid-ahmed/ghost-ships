@@ -417,7 +417,7 @@ recorded PO authorization (see q1_coverage_gaps.md). Record in q1_month_run.json
 Open: Spark job on the GS-05 lake, more regions/months on YARN, a scaling measurement, injected
 controls on other days/regions/window lengths.
 
-## GS-09 — draft in-memory replay fixture (not landed on `main`)
+## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
 
 `replay.state` models one event-time-ordered MMSI with separate replay UTC
 and historical source time. It emits provisional alerts after the strict
@@ -425,10 +425,11 @@ threshold, retracts on short returns, and records unresolved closed candidates
 as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
 same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
-missing source-window rejection. No real file replay, source-window proof,
-coverage peer/baseline classification, compatible canonical ID, durable state,
-sink acknowledgement or end-to-end detector parity exists. GS-09 remains
-`planned` on the merged task manifest; this branch is a partial review slice.
+missing source-window rejection. GS-09 is now **`in_progress`** on the merged
+task manifest: the in-memory replay state, the file-source driver, durable
+checkpoint and a real one-day slice are merged (PRs through #61). Still missing
+for completion: coverage peer/baseline classification and compatible canonical
+IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
 
 ### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
 
@@ -502,7 +503,7 @@ invariance (60 s vs single window: identical ordered alerts and final states),
 and a mid-run checkpoint save→restore that reproduced identical state and
 finished without re-emitting a past alert. Still bounded: one hour of one day,
 no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
-live feed; GS-09 stays `planned`/partial on the manifest.
+live feed; GS-09 is `in_progress` on the manifest (real one-day slice merged in #61).
 
 ## GS-13 — in progress, not approved
 
@@ -521,6 +522,11 @@ and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layo
 GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
 at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
+A measured full-year projection that feeds these real per-stage bytes into
+`shard_plan` and tests the 366-day lake against measured cluster free space is
+proposed in **#64 (in review)**; its headline is that cluster-wide HDFS free
+(~1.29 TiB), not the five 500 GiB home quotas, is the binding limit. GS-13 stays
+`in_progress` and unapproved until that lands and the PO resolves its blockers.
 Full-year execution is **not approved**; no annual download was started.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
