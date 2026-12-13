@@ -27,6 +27,7 @@
   "same_time_conflict_rows_deferred": 53,
   "source": {
     "claimed_window": "event_time_utc in [2024-01-02T00:00:00+00:00, 2024-01-02T01:00:00+00:00)",
+    "day": "2024-01-02",
     "generation": "silver-2024-01-02",
     "observed_event_time_max": "2024-01-02T00:59:59+00:00",
     "observed_event_time_min": "2024-01-02T00:00:00+00:00",
@@ -39,8 +40,8 @@
     "unknown": 1647
   },
   "timing_seconds": {
-    "read": 4.23,
-    "replay_two_windowings": 22.78
+    "read": 4.17,
+    "replay_two_windowings": 22.66
   },
   "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed 2024-01-02 silver heard_at. Not a full day, Q1 baseline, or live feed; no final/censored/canonical id emitted.",
   "windows_at_60s": 60

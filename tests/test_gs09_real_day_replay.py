@@ -57,5 +57,24 @@ class WindowValidationTests(unittest.TestCase):
             mod._parse_instant("2024-01-02T00:00:00")
 
 
+class DeriveDayTests(unittest.TestCase):
+    def test_provenance_day_follows_the_validated_window_not_a_constant(self):
+        # seshxnk14 (#61): Feb-5 data with a correct Feb-5 window must report a
+        # Feb-5 day/generation, never a hardcoded Jan-2.
+        feb_start = datetime(2024, 2, 5, 0, 0, tzinfo=timezone.utc)
+        feb_end = datetime(2024, 2, 5, 1, 0, tzinfo=timezone.utc)
+        self.assertEqual(mod.derive_day(feb_start, feb_end), "2024-02-05")
+        self.assertEqual(mod.derive_day(START, END), "2024-01-02")
+
+    def test_full_day_window_is_single_day(self):
+        self.assertEqual(
+            mod.derive_day(START, datetime(2024, 1, 3, 0, 0, tzinfo=timezone.utc)),
+            "2024-01-02")
+
+    def test_window_spanning_two_days_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "spans more than one UTC day"):
+            mod.derive_day(START, datetime(2024, 1, 3, 0, 0, 1, tzinfo=timezone.utc))
+
+
 if __name__ == "__main__":
     unittest.main()

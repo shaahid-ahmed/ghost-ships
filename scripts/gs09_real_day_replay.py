@@ -2,8 +2,8 @@
 """GS-09: run the file-source replay driver on a REAL bounded Jan-2 heard_at slice.
 
 Bounded by design: the pure per-MMSI replay materializes rows in memory, so this
-replays one real event-time window (the first hour of the published, reviewed
-2024-01-02 silver ``heard_at`` generation), not the whole 7.29M-row day. It
+replays one real event-time window (e.g. the first hour of a published, reviewed
+silver ``heard_at`` generation), not a whole multi-million-row day. It
 exercises the Lane-S pieces on real rows — schema validation, single-snapshot
 source binding, window-length invariance, and durable checkpoint/restore — and
 asserts the honesty boundary (no ``final``/``censored``/canonical id; GS-06 owns
@@ -22,7 +22,7 @@ import json
 import statistics
 import tempfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ghost_ships.replay import driver as drv
@@ -52,6 +52,23 @@ def _parse_instant(value: str) -> datetime:
     if t.tzinfo is None:
         raise ValueError(f"window bound {value!r} must carry a UTC offset (e.g. ...Z)")
     return t.astimezone(timezone.utc)
+
+
+def derive_day(start: datetime, end: datetime) -> str:
+    """Return the single UTC calendar day the validated window covers.
+
+    The provenance labels (day, generation, description) must come from the
+    validated input, not a hardcoded constant. Refuse a window that spans more
+    than one UTC day, so the day label is unambiguous: feeding February-5 data
+    with a February-5 window yields a February-5 report, never a Jan-2 one.
+    """
+    day = start.date()
+    last = (end - timedelta(microseconds=1)).date()
+    if day != last:
+        raise ValueError(
+            f"window [{start.isoformat()}, {end.isoformat()}) spans more than one UTC "
+            f"day ({day}..{last}); run one day at a time so provenance is unambiguous")
+    return day.isoformat()
 
 
 def check_window(receipts, start: datetime, end: datetime):
@@ -90,6 +107,8 @@ def main() -> int:
     ap.add_argument("--min-gap-seconds", type=int, default=600,
                     help="replay silence threshold (replay cadence, NOT the GS-06 coverage threshold)")
     ap.add_argument("--allowed-lateness-seconds", type=int, default=300)
+    ap.add_argument("--generation", default=None,
+                    help="silver generation label; default derived from the validated window day (silver-YYYY-MM-DD)")
     args = ap.parse_args()
     min_gap_seconds = args.min_gap_seconds
     allowed_lateness_seconds = args.allowed_lateness_seconds
@@ -109,6 +128,9 @@ def main() -> int:
     window_start = _parse_instant(args.window_start)
     window_end = _parse_instant(args.window_end)
     observed_min, observed_max = check_window(receipts, window_start, window_end)
+    # Provenance labels come from the validated window, never a hardcoded day.
+    day = derive_day(window_start, window_end)
+    generation = args.generation or f"silver-{day}"
 
     # Real AIS contains same-event-time receipts for a vessel (GS-05 flags these as
     # same_time_conflict / duplicate_multiplicity). The single-MMSI replay state
@@ -173,11 +195,12 @@ def main() -> int:
     acq = sorted(a.acquisition_seconds for a in fine.alerts
                  if a.status == "provisional" and a.acquisition_seconds is not None)
     evidence = {
-        "what": "GS-09 file-source replay on a REAL bounded slice of the reviewed "
-                "2024-01-02 silver heard_at. Not a full day, Q1 baseline, or live feed; "
+        "what": f"GS-09 file-source replay on a REAL bounded slice of the reviewed "
+                f"{day} silver heard_at. Not a full day, Q1 baseline, or live feed; "
                 "no final/censored/canonical id emitted.",
         "source": {
-            "generation": "silver-2024-01-02",
+            "day": day,
+            "generation": generation,
             "source_snapshot": args.expected_snapshot,
             "claimed_window": f"event_time_utc in [{window_start.isoformat()}, {window_end.isoformat()})",
             "observed_event_time_min": observed_min.isoformat(),
