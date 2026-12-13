@@ -3,9 +3,9 @@
 **Status: in progress.** The decision code is the pure-Python reference in
 `ghost_ships.detectors.identity_evidence`. A **local-mode Spark path**
 (`identity_evidence_spark`, below) partitions by MMSI and calls that same code on executors;
-it is tested for exact parity on fixtures and one bounded local probe. Neither path reads a
-persisted lake (GS-05 has not published `silver/positions`), neither has run on YARN, and
-neither carries state across windows.
+it is tested for exact parity on fixtures and one bounded local probe. A **persisted-silver
+reader** (`identity_evidence_silver`) reads one GS-05 `silver/positions` day straight into
+that Spark path; neither path has run on YARN, and neither carries state across windows.
 Everything it emits is a *candidate inconsistency* for review. An identity conflict is a
 conflict: it is not evidence of spoofing, of a second physical transmitter, of a cloned
 hull, or of intent.
@@ -237,11 +237,11 @@ identity (bronze rows) stays in the reference.
 **Input and output limits.** `positions_frame` is a driver-side loader for fixtures and
 bounded probes: rows pass through the driver before Spark sees them, so it requires an
 explicit `max_rows` and raises on the first row over it, before anything reaches Spark
-(stdlib tests in the same file). It is not a lake reader; reading a persisted
-`silver/positions` table on the executors is not built. Per-vessel results are collected
-to the driver; no size limit for that has been measured, and no full-day or larger run has
-been made on this path. `max_records_per_mmsi` bounds one vessel's buffer on an executor,
-not the run's total memory or disk.
+(stdlib tests in the same file). It is not a lake reader itself; reading a persisted
+`silver/positions` table on the executors is `identity_evidence_silver.select_positions_day`
+(below). Per-vessel results are collected to the driver; no size limit for that has been
+measured, and no full-day or larger run has been made on this path. `max_records_per_mmsi`
+bounds one vessel's buffer on an executor, not the run's total memory or disk.
 
 `tests/test_identity_evidence_spark.py` (9 tests, run by `make test-spark` and the
 spark-parity CI job; skipped without pyspark/Java) compares complete result dicts with the
@@ -277,6 +277,30 @@ On the same 200,000-row prefix as above, the Spark result is identical to the re
 not evidence that a full day is feasible on this path; the output JSON is not committed. This is local mode on one machine, not a
 cluster run, and not a speed comparison. In this VM log4j prints a host-name warning to
 stdout before the JSON summary; it is environmental, not part of the result.
+
+## Persisted-silver reader (branch `t3/gs-08-silver-reader`)
+
+`ghost_ships.detectors.identity_evidence_silver.select_positions_day` reads one persisted
+GS-05 `silver/positions` day (`docs/gs05_publish_silver_day_run.json`: generation
+`silver-2024-01-02`, 7,292,731 rows) on Spark and returns a DataFrame matching
+`identity_evidence_spark.POSITION_SCHEMA` exactly, ready for `check_identity_evidence_spark`
+with no conversion. Unlike GS-07's `close_pairs_silver` (a spatial/speed study box), it keeps
+every valid-position row of the day: identity evidence needs a vessel's whole day, not a
+region. It requires the frozen schema and a UTC session, checks every row belongs to the
+requested `source_date` and one `source_snapshot`, requires whole-second UTC times (formatted
+to canonical `...Z` on the JVM, never collected as `TimestampType`), and fails the whole day
+closed if the row count exceeds `max_rows` -- no box/speed filter to size the day down first,
+so this bounds the day's full row count.
+
+`scripts/gs08_silver_day.py` is the bounded one-day driver (mirrors GS-07's
+`gs07_silver_day.py`): reads the positions day, runs `check_identity_evidence_spark`, and
+writes an identifier-free `--receipt` (counts, params, limitations, application id) and a
+private `--events` JSONL (one evidence record per line, with MMSIs) -- refusing to overwrite
+either. `scripts/run_gs08_silver_yarn.sh` is the YARN runner (mirrors
+`run_gs07_silver_yarn.sh`); it has not yet been run on a cluster, so there is no
+`docs/gs08_*_yarn_status.txt` receipt yet. `tests/test_identity_evidence_silver.py` covers
+schema drift, the UTC-session/host-timezone requirement, day/snapshot/cap fail-closed checks,
+and end-to-end equality with the pure-Python reference.
 
 ## Full-day path (MMSI-partitioned, single machine)
 
@@ -319,11 +343,11 @@ way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
 
 ## Remaining for GS-08
 
-- Read persisted `silver/positions` once GS-05 publishes it; record the full-day run (path
-  built, see above) and multi-day runs.
+- A cluster (YARN) run of the persisted-silver reader (script and runner are ready, see
+  above; needs a cluster run and the resulting receipt/yarn-status committed) and multi-day
+  runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
-- A cluster (YARN) run of the Spark path, after PO sign-off, and a persisted output table
-  instead of collecting to the driver.
+- A persisted output table instead of collecting results to the driver.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
   thresholds stay provisional until frozen on calibration slices (GS-10).
 - The versioned GS-05 event schema (alert IDs, provisional/final, run IDs); GS-08 records

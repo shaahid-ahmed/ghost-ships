@@ -22,9 +22,10 @@ every scenario and a seeded random multi-vessel set, at several partition counts
 Limits, stated as they are:
 
 - Input: ``positions_frame`` builds the DataFrame from rows held on the driver; it is a
-  bounded loader for fixtures and probes (``max_rows`` required), not a lake reader. Reading
-  a persisted ``silver/positions`` table on the executors is not built (GS-05 has not
-  published one).
+  bounded loader for fixtures and probes (``max_rows`` required), not a lake reader. A
+  persisted GS-05 ``silver/positions`` day is read by
+  ``identity_evidence_silver.select_positions_day``, which returns a DataFrame already
+  matching ``POSITION_SCHEMA``; that reader has not yet been run on a cluster.
 - Output: per-vessel results are collected to the driver. No size limit for this has been
   measured; no full-day or larger run has been made on this path.
 - Run-wide memory/disk use is not bounded by ``max_records_per_mmsi``, which bounds one
@@ -57,8 +58,8 @@ def positions_frame(spark, rows, *, max_rows: int):
     Driver-side loader for fixtures and bounded probes only: the rows pass through the
     driver's memory before Spark sees them. ``max_rows`` is required and is enforced as
     rows are read, so the first row over the bound raises before anything reaches Spark.
-    It is not a lake reader; a persisted ``silver/positions`` table would be read by
-    Spark directly (not built).
+    It is not a lake reader; a persisted ``silver/positions`` day is read by
+    ``identity_evidence_silver.select_positions_day``.
     """
     if type(max_rows) is not int or max_rows < 1:
         raise ValueError("max_rows must be a positive integer")
