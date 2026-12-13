@@ -44,7 +44,8 @@ POSITION_SCHEMA = (
     "source_row_key string, source_snapshot string, schema_version string, mmsi string, "
     "event_time_utc string, longitude double, latitude double, sog_knots double, "
     "qc_flags array<string>, same_time_conflict boolean, duplicate_multiplicity long")
-_LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track")
+_LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track",
+         "split_patterns")
 
 
 def positions_frame(spark, rows, *, max_rows: int):
@@ -142,6 +143,8 @@ def check_identity_evidence_spark(df, params: IdentityParams, *, max_records_per
             counts[k] += res["counts"][k]
         snapshots.update(res["source_snapshots"])
     return {**merged, "counts": counts, "source_snapshots": sorted(snapshots),
+            "detector": template["detector"], "detector_version": template["detector_version"],
+            "config_hash": template["config_hash"], "window": template["window"],
             "params": template["params"], "limitations": template["limitations"]}
 
 
