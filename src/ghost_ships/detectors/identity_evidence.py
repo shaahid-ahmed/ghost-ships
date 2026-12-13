@@ -41,14 +41,21 @@ and are reported by ``static_identity_report`` with the provider-correction limi
 NOAA/BOEM correct some identity attributes using AVID, so raw broadcast churn is not
 recoverable from this source.
 
-Not yet done: carrying track state across windows (GS-09 replay state), a Spark
-implementation, reading persisted ``silver/positions`` (GS-05 has not published it),
-class-sensitive thresholds, stable event IDs, and any calibrated threshold.
+Every record carries a stable ``event_id`` (detector, version, config hash, source
+snapshot, kind, MMSI, times and sorted row keys); with an optional ``window`` the output
+flags records near the window's edges as censored and counts edge episodes.
+
+Not yet done: carrying track state across windows (GS-09 replay state), reading
+persisted ``silver/positions`` (GS-05 has not published it), the versioned GS-05 event
+schema (these IDs follow its recipe but are GS-08-local), class-sensitive thresholds, and
+any calibrated threshold.
 """
 from __future__ import annotations
 
 import bisect
 import datetime
+import hashlib
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -58,6 +65,9 @@ from typing import NamedTuple
 from ghost_ships.common.geo import NM_PER_M, haversine_m, implied_knots
 from ghost_ships.detectors.spoofing import is_clone
 from ghost_ships.ingest.validation import classify
+
+DETECTOR = "gs08_identity_evidence"
+DETECTOR_VERSION = "gs08-reference-0.1"  # bump when any output-affecting rule changes
 
 CHECK_LIMITATIONS = (
     "Candidates are position/identity inconsistencies for human review, not proof of "
@@ -85,8 +95,10 @@ CHECK_LIMITATIONS = (
     "its nominal speed does, which a gap just past the clock-tolerance margin can still "
     "produce); a slow cross-gap pair leaves no reported edge either, so a split can be "
     "entirely silent (no multi-track record, no split_patterns record, no speed edge). "
-    "Across a window boundary no cross-window edge exists at all, and a pattern cut by a "
-    "window boundary is never flagged either way, since no state crosses a window.",
+    "Across a window boundary no cross-window edge exists at all, since no state crosses a "
+    "window. When the caller declares the window, records whose episodes lie within the "
+    "episode gap of an edge are flagged left_censored/right_censored and edge episodes are "
+    "counted; without a declared window, censoring is not evaluated (flags are null).",
     "Input checks cover shape and consistency only (real source day, one snapshot, one "
     "digest per day); they do not authenticate archives or rows until GS-05 binds rows "
     "to a verified lake.",
@@ -238,12 +250,52 @@ def _dist(a, b) -> float:
     return haversine_m(a.lat, a.lon, b.lat, b.lon)
 
 
-def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -> dict:
-    """Run the three separate paths and the persistence check over a bounded window."""
+def config_hash(params: "IdentityParams") -> str:
+    """16-hex digest of every setting; part of each event ID."""
+    settings = {k: getattr(params, k) for k in params.__dataclass_fields__}
+    return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _utc_seconds(ts: str) -> float:
+    return datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=datetime.timezone.utc).timestamp()
+
+
+def _parse_window(window):
+    """None, or (start, end) canonical UTC ``...Z`` strings with start < end (end exclusive)."""
+    if window is None:
+        return None
+    if (not isinstance(window, (tuple, list)) or len(window) != 2 or
+            not all(isinstance(w, str) and _UTC_ISO.fullmatch(w) for w in window)):
+        raise ValueError("window must be (start, end) canonical UTC ...Z strings")
+    start, end = (_utc_seconds(w) for w in window)
+    if not start < end:
+        raise ValueError("window start must be before window end")
+    return tuple(window), start, end
+
+
+def _event_id(chash: str, snapshot, kind: str, mmsi: str, anchor, row_keys) -> str:
+    key = json.dumps([DETECTOR, DETECTOR_VERSION, chash, snapshot, kind, mmsi, anchor,
+                      sorted(row_keys)])
+    return hashlib.sha256(key.encode()).hexdigest()[:32]
+
+
+def check_identity_evidence(rows, params: IdentityParams, *, max_records: int,
+                            window=None) -> dict:
+    """Run the three separate paths and the persistence check over a bounded window.
+
+    ``window`` is optional ``(start, end)`` (UTC ``...Z``, end exclusive) naming the span the
+    input covers. With it, every input row must fall inside, and multi-track and split
+    records whose episodes lie within ``episode_max_gap_s`` of an edge are flagged
+    ``left_censored``/``right_censored`` (the pattern may continue outside the window); edge
+    episodes of any kind are counted. Without it, censoring is not evaluated (flags None).
+    Window flags never change statuses or event IDs.
+    """
     if not isinstance(params, IdentityParams):
         raise ValueError("params must be IdentityParams")
     if type(max_records) is not int or max_records < 1:
         raise ValueError("max_records must be a positive integer")
+    parsed = _parse_window(window)
     staged = []
     for rec in rows:
         if len(staged) >= max_records:
@@ -259,6 +311,18 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
         digests[o.source_date].add(o.source_sha256)
     if any(len(v) > 1 for v in digests.values()):
         raise ValueError("one source_date carries more than one source_sha256")
+    if parsed is not None:
+        _, w_start, w_end = parsed
+        outside = [o for o in staged if not w_start <= o.t < w_end]
+        if outside:
+            raise ValueError(f"{len(outside)} row(s) fall outside the declared window, e.g. "
+                             f"{outside[0].time}; refusing to flag censoring against it")
+
+    def edges_of(t_first: float, t_last: float):
+        if parsed is None:
+            return None, None
+        return (t_first - w_start <= params.episode_max_gap_s,
+                w_end - t_last <= params.episode_max_gap_s)
 
     by_mmsi = defaultdict(lambda: defaultdict(list))
     for o in staged:
@@ -268,6 +332,7 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
     duplicates, conflicts, edges, jumps, multi, splits = [], [], [], [], [], []
     evaluated = 0
     n_episodes = 0
+    left_edge = right_edge = 0
     row_provenance = {o.row_key: (o.source_date, o.source_sha256) for o in staged}
     for mmsi in sorted(by_mmsi):
         steps = []  # (t, time, [points]) in time order
@@ -338,6 +403,9 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
             episodes[-1].append(step)
         n_episodes += len(episodes)
         for ep in episodes:
+            left, right = edges_of(ep[0][0], ep[-1][0])
+            left_edge += bool(left)
+            right_edge += bool(right)
             tracks, label = _assign_tracks(ep, thr, tol)
             sizes = Counter(label.values())
             for i in range(1, len(ep) - 1):
@@ -355,13 +423,40 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
             if len(tracks) > 1:
                 record = _multi_track_record(mmsi, ep, tracks, label, params)
                 record.update(episode_start=ep[0][1], episode_end=ep[-1][1],
-                              episode_seconds=len(ep))
+                              episode_seconds=len(ep), left_censored=left,
+                              right_censored=right)
                 multi.append(record)
         if len(episodes) > 1:
-            record = _split_record(mmsi, episodes, params, row_provenance,
+            found = _split_record(mmsi, episodes, params, row_provenance,
                                    staged[0].snapshot)
-            if record is not None:
+            if found is not None:
+                record, (t_first, t_last) = found
+                record["left_censored"], record["right_censored"] = edges_of(t_first, t_last)
                 splits.append(record)
+
+    chash = config_hash(params)
+    snapshot = staged[0].snapshot if staged else None
+    for d in duplicates:
+        d["event_id"] = _event_id(chash, snapshot, "duplicate", d["mmsi"],
+                                  [d["time"], d["position"]], d["source_row_keys"])
+    for c in conflicts:
+        c["event_id"] = _event_id(chash, snapshot, "conflict", c["mmsi"], [c["time"]],
+                                  c["source_row_keys"])
+    for e in edges:
+        e["event_id"] = _event_id(chash, snapshot, "speed_edge", e["mmsi"],
+                                  [e["time_from"], e["time_to"]],
+                                  e["source_row_keys_from"] + e["source_row_keys_to"])
+    for j in jumps:
+        j["event_id"] = _event_id(chash, snapshot, "isolated_jump", j["mmsi"], [j["time"]],
+                                  j["source_row_keys"])
+    for m in multi:
+        m["event_id"] = _event_id(chash, snapshot, "multi_track", m["mmsi"],
+                                  [m["episode_start"], m["episode_end"]],
+                                  [k for tr in m["tracks"] for k in tr["source_row_keys"]])
+    for sp in splits:
+        sp["event_id"] = _event_id(chash, snapshot, "split_pattern", sp["mmsi"],
+                                   [tr["start"] for tr in sp["tracks"]],
+                                   [k for tr in sp["tracks"] for k in tr["source_row_keys"]])
 
     return {
         "duplicates": duplicates, "conflicts": conflicts, "speed_edges": edges,
@@ -376,10 +471,14 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int) -
                 sum(e["status"] == "exceeds_review_threshold" for e in edges),
             "edges_clock_sensitive": sum(e["status"] == "clock_sensitive" for e in edges),
             "isolated_jumps": len(jumps), "episodes": n_episodes,
+            "episodes_left_censored": left_edge, "episodes_right_censored": right_edge,
             "multi_track_records": len(multi), "split_patterns": len(splits),
             "persistent_candidates":
                 sum(m["status"] == "persistent_multi_track_candidate" for m in multi)},
         "source_snapshots": sorted({o.snapshot for o in staged}),
+        "detector": DETECTOR, "detector_version": DETECTOR_VERSION, "config_hash": chash,
+        "window": ({"start": parsed[0][0], "end": parsed[0][1], "evaluated": True}
+                   if parsed is not None else {"start": None, "end": None, "evaluated": False}),
         "params": {k: getattr(params, k) for k in params.__dataclass_fields__},
         "limitations": list(CHECK_LIMITATIONS),
     }
@@ -405,7 +504,7 @@ def _assign_tracks(steps, thr, tol):
     return tracks, label
 
 
-def _split_record(mmsi, episodes, params, row_provenance, snapshot) -> dict | None:
+def _split_record(mmsi, episodes, params, row_provenance, snapshot):
     """Censored record for multi-track patterns that episode gaps actually split apart.
 
     Tracks are assigned over the MMSI's whole run, ignoring episode gaps; tracks with at
@@ -425,6 +524,10 @@ def _split_record(mmsi, episodes, params, row_provenance, snapshot) -> dict | No
     the episodes those tracks span, and cross-gap jumps between those tracks' fixes. It
     binds the run's ``source_snapshot`` and source days. It is never a candidate and
     carries no switch or co-presence count.
+
+    Returns ``(record, (t_first, t_last))`` -- the spanned episodes' first and last times,
+    for the caller to flag ``left_censored``/``right_censored`` against a declared window --
+    or ``None`` if no pair is split.
     """
     thr, tol = params.review_max_knots, params.clock_tolerance_s
     steps = [step for ep in episodes for step in ep]
@@ -461,6 +564,7 @@ def _split_record(mmsi, episodes, params, row_provenance, snapshot) -> dict | No
                _lower_knots(_dist(a, b), b.t - a.t, tol) > thr for a in last for b in first):
             jumps += 1
     days = sorted({row_provenance[k] for i in reported for p in tracks[i] for k in p.row_keys})
+    span = (episodes[spanned[0]][0][0], episodes[spanned[-1]][-1][0])
     return {
         "mmsi": mmsi, "status": "censored_by_episode_gap",
         "reason": "two or more substantial tracks reach clone_min_track_fixes only by "
@@ -474,7 +578,7 @@ def _split_record(mmsi, episodes, params, row_provenance, snapshot) -> dict | No
                     "end": tracks[i][-1].time, "n_episodes": len(episodes_of[i]),
                     "source_row_keys": [k for p in tracks[i] for k in p.row_keys]}
                    for i in reported],
-    }
+    }, span
 
 
 def _multi_track_record(mmsi, steps, tracks, label, params) -> dict:

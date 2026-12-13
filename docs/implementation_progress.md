@@ -601,9 +601,16 @@ full-day acceptance gate (a committed, identifier-free, source-bound aggregate w
 pinned hash and test) is still unmet; the 200,000-row prefix remains the only committed
 evidence, and no complete-day or GS-05-persisted run exists.
 
-Remaining: full-day identity analysis of persisted silver input, cross-window state with
-GS-09 and chunk parity, a Spark version with exact parity, class-sensitive thresholds and
-sweeps, stable event IDs.
+Stable event IDs and window-boundary censoring (branch `t3/gs-08-event-ids-window`): every
+record has a deterministic `event_id` (detector, version, config hash, snapshot, kind, MMSI,
+times, row keys); an optional declared window flags records within one episode gap of an edge
+as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
+partitioned full-day path (the full-day script declares the calendar day).
+
+Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
+chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
+the versioned GS-05 event schema.
+
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
 `lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
@@ -633,7 +640,6 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
-
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
