@@ -4,6 +4,8 @@ GS-08 preserves contradictory points before cleaning, separates duplicate and
 same-time conflict cases, and checks persistence/clock error. NOAA static fields
 may be provider-corrected: raw broadcast identity churn is not recoverable from
 them. Prototype defaults are not physical laws. See PLAN.md section 5.
+The GS-08 evidence paths live in ``ghost_ships.detectors.identity_evidence``;
+``is_clone`` here is only the separation predicate it reuses.
 """
 from __future__ import annotations
 

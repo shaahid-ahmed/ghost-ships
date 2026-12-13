@@ -88,7 +88,7 @@
     "depends_on": [
       "GS-05"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "Duplicate/equal-time conflict/positive-dt speed paths separate; clock noise and persistent clones tested; provider-modified static identity limitations reported."
   },
   {
