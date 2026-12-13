@@ -36,6 +36,10 @@ def main(argv=None) -> int:
     ap.add_argument("--date", default="2024-01-01")
     ap.add_argument("--max-rows", type=int, default=200_000)
     ap.add_argument("--raw-dir", default=str(ROOT / "data/raw"))
+    ap.add_argument("--spark-parity", action="store_true",
+                    help="also run the prefix through the Spark path (local mode) and exit 1 "
+                         "unless its result equals the reference exactly")
+    ap.add_argument("--spark-partitions", type=int, default=8)
     args = ap.parse_args(argv)
     if args.max_rows < 1:
         ap.error("--max-rows must be positive")
@@ -84,7 +88,32 @@ def main(argv=None) -> int:
             "mmsis_with_more_than_one_original_name": sum(n > 1 for n in multi),
             "churn_status": sorted({v["churn_status"] for v in static["vessels"].values()})},
     }
+    if args.spark_parity:
+        import os
+        import time
+        os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
+        os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+        from pyspark.sql import SparkSession
+        from ghost_ships.detectors import identity_evidence_spark as ies
+        spark = (SparkSession.builder.master("local[2]").appName("gs08-prefix-parity")
+                 .config("spark.ui.enabled", "false")
+                 .config("spark.sql.session.timeZone", "UTC")
+                 .config("spark.ui.showConsoleProgress", "false").getOrCreate())
+        spark.sparkContext.setLogLevel("ERROR")
+        try:
+            started = time.monotonic()
+            spark_result = ies.check_identity_evidence_spark(
+                ies.positions_frame(spark, projected["positions"], max_rows=args.max_rows), params,
+                max_records_per_mmsi=args.max_rows, num_partitions=args.spark_partitions)
+            seconds = round(time.monotonic() - started, 1)
+        finally:
+            spark.stop()
+        summary["spark_parity"] = {"identical": spark_result == result,
+                                   "partitions": args.spark_partitions,
+                                   "master": "local[2]", "spark_seconds": seconds}
     print(json.dumps(summary, indent=2, sort_keys=True))
+    if args.spark_parity and not summary["spark_parity"]["identical"]:
+        return 1
     return 0
 
 

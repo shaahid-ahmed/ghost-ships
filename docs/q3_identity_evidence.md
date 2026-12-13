@@ -1,8 +1,11 @@
 # Q3 identity/position evidence (GS-08, T3)
 
-**Status: in progress.** A pure-Python reference implementation exists in
-`ghost_ships.detectors.identity_evidence`; it is not a Spark job, does not read a persisted
-lake (GS-05 has not published `silver/positions`), and carries no state across windows.
+**Status: in progress.** The decision code is the pure-Python reference in
+`ghost_ships.detectors.identity_evidence`. A **local-mode Spark path**
+(`identity_evidence_spark`, below) partitions by MMSI and calls that same code on executors;
+it is tested for exact parity on fixtures and one bounded local probe. Neither path reads a
+persisted lake (GS-05 has not published `silver/positions`), neither has run on YARN, and
+neither carries state across windows.
 Everything it emits is a *candidate inconsistency* for review. An identity conflict is a
 conflict: it is not evidence of spoofing, of a second physical transmitter, of a cloned
 hull, or of intent.
@@ -219,6 +222,62 @@ record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS
 thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
 recorded here.
 
+## Spark path (local mode)
+
+`ghost_ships.detectors.identity_evidence_spark` runs the same checks on Spark. Run-wide
+fail-closed checks are Spark aggregates (no duplicate `source_row_key`, one
+`source_snapshot`, one `source_sha256` per `source_date`). The rows are repartitioned by MMSI
+and sorted within partitions, and each vessel's rows go through `check_identity_evidence` on
+the executors, so validation, thresholds and decisions are the reference's own code. The
+per-vessel bound (`max_records_per_mmsi`) is enforced while rows are buffered, so one huge
+MMSI group fails before it is held in executor memory (`tests/test_identity_spark_batching.py`,
+stdlib tests, no Spark needed). The driver merges per-vessel results in MMSI order. Static
+identity (bronze rows) stays in the reference.
+
+**Input and output limits.** `positions_frame` is a driver-side loader for fixtures and
+bounded probes: rows pass through the driver before Spark sees them, so it requires an
+explicit `max_rows` and raises on the first row over it, before anything reaches Spark
+(stdlib tests in the same file). It is not a lake reader; reading a persisted
+`silver/positions` table on the executors is not built. Per-vessel results are collected
+to the driver; no size limit for that has been measured, and no full-day or larger run has
+been made on this path. `max_records_per_mmsi` bounds one vessel's buffer on an executor,
+not the run's total memory or disk.
+
+`tests/test_identity_evidence_spark.py` (9 tests, run by `make test-spark` and the
+spark-parity CI job; skipped without pyspark/Java) compares complete result dicts with the
+reference on every hand-written scenario, a seeded random set of 40 vessels and changed
+settings, at 1, 3 and 8 partitions, plus empty input and fail-closed cases (mixed snapshots,
+two digests for a day, duplicate row keys, an impossible source day inside a partition, the
+per-vessel bound).
+
+**Spark-parity CI failure at `45fcbd7`.** The reference gained `split_patterns` and the
+run-level `detector`/`detector_version`/`config_hash`/`window` fields (via `#46` and the
+event-ID work) after this path's merge was written; the merge still only concatenated the
+five original record lists and carried only `params`/`limitations`, so `test_seeded_random_vessels`
+failed a full-dict comparison (missing `split_patterns` and the four run-level keys). Fixed
+by adding `split_patterns` to the merged lists and carrying `detector`, `detector_version`,
+`config_hash` and `window` from a reference call on an empty batch (these do not vary per
+vessel, so there is nothing to merge), plus an assertion that the merged result's keys equal
+the reference's, the same guard `identity_partitioned.py` already uses. Every list's records
+already carried their own `event_id`, computed inside the per-vessel reference call with the
+same `config_hash`/`source_snapshot` on every vessel; only the top-level keys were missing.
+Verified with real Spark (`local[2]`, pyspark 3.5.3): all 9 tests pass, including the two
+fixtures that previously failed.
+
+Real-data parity, 2026-12-09 UTC on the local Cowork VM (PySpark 3.5.3 from
+`requirements-dev.lock`, Java 11, `local[2]`, 8 partitions):
+
+```bash
+python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000 --spark-parity
+```
+
+On the same 200,000-row prefix as above, the Spark result is identical to the reference
+(`spark_parity.identical: true`). These are **author-reported local probe figures**
+(Spark stage 16.5 s, and 22.5 s on the re-run after the buffering fix), not benchmarks and
+not evidence that a full day is feasible on this path; the output JSON is not committed. This is local mode on one machine, not a
+cluster run, and not a speed comparison. In this VM log4j prints a host-name warning to
+stdout before the JSON summary; it is environmental, not part of the result.
+
 ## Full-day path (MMSI-partitioned, single machine)
 
 The in-memory prefix path holds every row; a whole day (about 7.3M rows) does not fit a
@@ -263,7 +322,8 @@ way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
 - Read persisted `silver/positions` once GS-05 publishes it; record the full-day run (path
   built, see above) and multi-day runs.
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
-- Spark implementation with exact parity to this reference.
+- A cluster (YARN) run of the Spark path, after PO sign-off, and a persisted output table
+  instead of collecting to the driver.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
   thresholds stay provisional until frozen on calibration slices (GS-10).
 - The versioned GS-05 event schema (alert IDs, provisional/final, run IDs); GS-08 records

@@ -648,9 +648,16 @@ times, row keys); an optional declared window flags records within one episode g
 as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
 partitioned full-day path (the full-day script declares the calendar day).
 
+Local-mode Spark path (branch `t3/gs-08-spark`): `identity_evidence_spark` partitions by
+MMSI and calls the reference's `check_identity_evidence` on executors, with exact parity
+in 9 fixture tests (hosted `spark-parity` job) and on one author-reported local
+200,000-row probe (`--spark-parity`, `local[2]`); the driver input requires an explicit
+`max_rows` and the per-vessel executor buffer is bounded. Not a lake reader, no YARN run,
+no full-day run on this path, and it does not yet carry the event IDs above.
+
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
-the versioned GS-05 event schema.
+chunk parity, a lake-reading and YARN run of the Spark path, class-sensitive thresholds
+and sweeps, the versioned GS-05 event schema.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
@@ -681,7 +688,6 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
-
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
