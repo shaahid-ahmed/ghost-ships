@@ -73,6 +73,44 @@ class TestParams(unittest.TestCase):
                 ClosePairParams.from_config(missing)
 
 
+class TestCoverDecision(unittest.TestCase):
+    """PO decision on #8: GS-07 uses an equivalent conservative cover, not H3."""
+    ROOT = os.path.join(os.path.dirname(__file__), "..")
+
+    def read(self, rel):
+        with open(os.path.join(self.ROOT, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_h3_resolution_is_not_read_by_gs07(self):
+        fixes = (track("367000001", 40.5, -74.0, 0, 600, 30, "a") +
+                 track("367000002", 40.5 + 100 * DEG_PER_M, -74.0, 15, 615, 30, "b"))
+        want = as_rowsets(exact_contacts(fixes, P)[0])
+        self.assertTrue(want)
+        for res in (0, 7, 15, "not-a-number"):
+            with self.subTest(h3_resolution=res):
+                p = ClosePairParams.from_config(dict(CFG, h3_resolution=res))
+                self.assertEqual(p, P)
+                self.assertEqual(as_rowsets(exact_contacts(fixes, p)[0]), want)
+
+    def test_docs_record_the_cover_decision_and_keep_the_shared_key(self):
+        import json
+        import re
+        wording = "H3 or an equivalent conservative cover, with brute-force parity"
+        tasks = {t["id"]: t for t in json.loads(self.read("docs/tasks.json"))}
+        self.assertIn(wording, tasks["GS-07"]["acceptance"])
+        self.assertNotIn("derive H3 in GS-07", tasks["GS-07"]["acceptance"])
+        line = next(l for l in self.read("configs/config.yaml").splitlines()
+                    if l.startswith("h3_resolution:"))
+        self.assertRegex(line, r"^h3_resolution: 7 #")  # annotated, not removed
+        self.assertIn("not read by GS-07", line)
+        row = next(l for l in self.read("docs/thresholds.md").splitlines()
+                   if l.startswith("| `h3_resolution` |"))
+        self.assertIn("Not read by GS-07", row)
+        contract = self.read("docs/silver_positions_contract.md")
+        self.assertNotIn("using `h3_resolution` from config", contract)
+        self.assertRegex(self.read("PLAN.md"), re.escape("H3 or an equivalent conservative cover"))
+
+
 class TestScreen(unittest.TestCase):
     def test_every_row_is_either_eligible_or_audited(self):
         fixes = [

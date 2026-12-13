@@ -188,7 +188,9 @@ Detailed field policy: [data dictionary](docs/data_dictionary.md). Starter confi
   receipts, retaining same-time contradictory fixes with explicit conflict flags;
   `silver/heard_at` separately retains usable receipts even when positions fail QC.
   Reported SOG is nullable and missing speed is never slow by default. GS-07 derives
-  H3/time-bin candidates (not stored by GS-05) and proves conservative-covering parity.
+  candidates from H3 or an equivalent conservative cover, with brute-force parity, plus time
+  bins (not stored by GS-05). By PO decision on #8 it uses an equivalent latitude-band /
+  longitude-cell cover with exact distances and does not read `h3_resolution`.
   Field names, types, nullability and the remaining implementation gates are in
   [the silver positions contract](docs/silver_positions_contract.md). A bounded
   in-memory `project_evidence` now derives receipt/position rows and computes exact

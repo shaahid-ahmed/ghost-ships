@@ -95,7 +95,7 @@ A draft synthetic HDFS selected-generation protocol (new `lake.hdfs_publication`
 requires a real link-aware backend, cross-host lock and independent verifier;
 it is **not** a working HDFS publisher or authorization for bulk ingest.
 GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
-including bad-coordinate positions. T2 derives H3.
+including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 The draft GS-09 `replay.state` is an in-memory single-MMSI fixture only:

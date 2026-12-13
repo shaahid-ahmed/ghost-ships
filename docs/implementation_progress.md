@@ -587,7 +587,14 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
 - Bucketed candidate generation over latitude bands, longitude cells and time bins. Each fix
   queries the exact bounding box of its spherical cap, so poles and the antimeridian are
   covered, and `ceil(tolerance / bin)` time bins on each side. The contract allows this
-  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used.
+  "equivalent conservative cover" in place of H3, so `h3_resolution` is not used. The PO
+  accepted this on #8 (option 1, 2026-12-13): the GS-07 acceptance text in `docs/tasks.json`,
+  the board and PLAN now reads "H3 or an equivalent conservative cover, with brute-force
+  parity", and `h3_resolution` is annotated (not removed) in config and `docs/thresholds.md`
+  as not read by GS-07. Completion gate set by the PO: real-data parity across the whole
+  2024-01-02 day from a bounded YARN run with an identifier-free receipt (the whole-day check
+  is in draft PR #66 and has not run on real data). Port context, stable IDs,
+  `duplicate_multiplicity` and a sensitivity sweep are confirmed follow-ups, not gates.
 - An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
   both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
   `unknown`, with its reasons recorded.
