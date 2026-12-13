@@ -11,8 +11,8 @@ expected_source_days: 366
 sample_dates: ["2024-01-01", "2024-01-02", "2024-01-03"] # plumbing only
 # Additional calibration/holdout windows must be selected and frozen at M0.
 dev_month: "2024-01"
-partition_cols: ["date"] # H3 is a column, not a directory partition
-h3_resolution: 7 # provisional; choose covering with brute-force parity test
+partition_cols: ["date"] # if used, an H3 candidate index is not a directory partition
+h3_resolution: 7 # provisional; not read by GS-07, which uses an equivalent conservative cover (PO decision on #8); kept for other lanes
 capacity_reserved_fraction: 0.30
 
 dark_gap_min_minutes: 60
@@ -36,6 +36,8 @@ encounter_time_tolerance_seconds: 60
 encounter_max_contact_gap_minutes: 5
 encounter_candidate_bin_minutes: 5
 encounter_unknown_port_policy: retain_with_unknown_context
+encounter_silver_max_rows: 1000000 # GS-07 one-day reader: rows collected after box+speed filter; over it the day fails, never truncates
+encounter_parity_max_fixes: 20000 # GS-07 brute-force O(n^2) parity window budget; over it fails rather than samples
 
 ui_max_events: 500 # U1 display budget per snapshot, not a detector threshold
 

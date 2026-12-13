@@ -55,7 +55,27 @@ class TestRowValidation(unittest.TestCase):
         self.assertEqual(report["position_disposition"], {"usable": 0, "unusable": 5, "no_receipt": 1})
         for counts in report["fields"].values():
             self.assertEqual(sum(counts.values()), 6)
-        self.assertIn("unconfirmed", report["sentinel_policy"]["interpretation"])
+        # Resolved policy: the 2024 csv2 export uses blank=unavailable (measured),
+        # the legacy in-band sentinels are a defensive flag, raw is never repaired.
+        policy = report["sentinel_policy"]
+        self.assertIn("measured absent", policy["interpretation"])
+        self.assertIn("defensive flag", policy["interpretation"])
+        self.assertNotIn("unconfirmed", policy["interpretation"])
+        self.assertIn("gs05_source_convention_scan.json", policy["authority"])
+
+    def test_export_null_convention_blank_is_missing_and_legacy_sentinel_still_flagged(self):
+        # The resolved authority: in the real 2024 csv2 export an unavailable
+        # sog/cog/heading is a BLANK (classified 'missing'); the legacy in-band
+        # sentinels never occur but must still be flagged (not converted) if seen.
+        self.assertEqual(val.classify("sog", ""), "missing")
+        self.assertEqual(val.classify("cog", ""), "missing")
+        self.assertEqual(val.classify("heading", ""), "missing")
+        self.assertEqual(val.classify("sog", "102.3"), "sentinel")
+        self.assertEqual(val.classify("cog", "360.0"), "sentinel")
+        self.assertEqual(val.classify("heading", "511"), "sentinel")
+        # A real in-domain value stays valid; raw strings are never repaired.
+        self.assertEqual(val.classify("sog", "12.5"), "valid")
+        self.assertEqual(val.classify("heading", "106"), "valid")
 
     def test_timestamp_syntax_calendar_and_source_day_are_explicit(self):
         values = ["2024-01-02 00:00:00", "2024-01-03 00:01:02",
@@ -155,11 +175,18 @@ class TestCompressedValidation(unittest.TestCase):
                 self.assertFalse(report["scan_complete"])
 
     def test_format_rejection_and_missing_decoder_cannot_validate(self):
-        for text in [csv_text([ROW], HEADER[::-1]), csv_text([ROW[:-1]]),
+        # Unrecoverable corruption still fails the whole day closed.
+        for text in [csv_text([ROW], HEADER[::-1]),
                      csv_text([ROW]) + '"broken', csv_text([])]:
             self.write_zstd(text)
             with self.assertRaises(val.ValidationError):
                 val.validate_file(self.path, "2024-01-02")
+        # GS-05 #22: a cleanly-framed wrong-width record is quarantined, not fatal.
+        self.write_zstd(csv_text([ROW, ROW[:-1]]))
+        report = val.validate_file(self.path, "2024-01-02")
+        self.assertEqual(report["status"], "validated")
+        self.assertEqual(report["structural_disposition"]["quarantine"], 1)
+        self.assertFalse(report["format_valid"])
         self.write_zstd(csv_text([ROW]))
         with self.assertRaises(val.ValidationError) as caught:
             val.validate_file(self.path, "2024-01-02", decoder="/nonexistent/gs02-zstd")

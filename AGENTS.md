@@ -61,6 +61,14 @@ Lane assignments were **activated 2026-11-19** after all handles joined and GS-0
 7. **Report honestly.** "Blocked", "unknown" and "not implemented" are acceptable results.
    Inventing numbers, labels, or output you did not actually produce is the one unforgivable
    failure here (see `AGENT_RULES.md`).
+8. **Quota is per owner, not an account to borrow.** The PO chose a five-person,
+   per-owner-shard plan for the approved 366 days; it is a plan, not GS-13 approval.
+   Each member must authenticate as themselves, confirm their own live quota,
+   authorize narrowly scoped cross-user read ACLs, and own only their immutable
+   day partitions. Respect the shared filesystem's live free space as well as
+   each 30%-reserved owner budget. Never use teammates' credentials or broad
+   world ACLs; never start a bulk run or delete raw/old evidence to fit.
+   Details and stop gates: `docs/capacity_worksheet.md`.
 
 ## Commands
 
@@ -73,20 +81,25 @@ make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
 Batch/streaming entrypoints and `dashboard/app.py` remain fail-fast stubs. U0 static UI is
 runnable via `make ui`. `scripts/ingest.py` supports the validated three-day pilot;
 `make sample` is still an intentionally failing entrypoint, not a successful ingest path.
-GS-05 is in progress with a stdlib evidence/receipt adapter and bounded in-memory
-`project_evidence` grouping. `docs/silver_positions_contract.md` is the PO-approved
-GS-07 handoff; `docs/silver_heard_at_contract.md` proposes the T1/GS-06 receipt
-handoff. T4 preserves bad-position `heard_at` receipts, exact raw duplicates and
-same-time conflicting fixes; T2 derives H3. These projections are **not** Spark
-Parquet tables: an input-set ID is derived from the latest GS-02 manifest
-and full-file revalidation via `verify_input_set`. The feature-branch
-`stage_day` binds one complete 2024 archive's **consumed compressed bytes**
-to a private, read-back-checked JSONL copy of every physical row (7,292,731
-rows on 2024-01-02). This is not typed bronze, quarantine Parquet or either
-silver table; there is **no** global grouping, atomic published snapshot,
-automatic crash recovery or annual capacity approval. GS-13 remains unapproved.
+GS-05 is `completed`: #49 wrote and read back both silver branches on YARN for
+2024-01-02 (7,292,731 rows each); #51 added row-level quarantine; #55 proved
+selected-generation pointer swap and crash/recovery on real HDFS; #62 resolved
+the 2024 source-value convention on four measured days (33.9M rows). Nonzero
+structural quarantine remains fixture-only because those scanned days had no
+malformed rows. This is one published, reviewed day, **not** a 366-day lake or
+GS-13 capacity approval. Multi-host lock contention, stale-lock reclamation,
+and streamed-byte immutability remain unproven operational obligations.
+GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
+including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
+GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
+checkpoint and bounded real one-day replay slice have merged through #61.
+Provisional/retracted/unknown transitions are **not** GS-06 final or censored
+events; replay clocks are not sink-acknowledgement latency. Keep GS-09 short of
+`completed` until GS-06 coverage/baseline integration, canonical final IDs,
+exact eligible batch parity, finalization metrics and deployed replay land.
+Reject same-time or late unsupported evidence visibly.
 
 ## Verified cluster environment
 

@@ -27,7 +27,7 @@ Owner: T2 (map/UI lane), with the question owners supplying the views they will 
 | Iteration | Milestone | What ships | Backed by | Acceptance |
 |---|---|---|---|---|
 | **U0** | M0 (done) | `dashboard/u0_review.html` — event table, filters, evidence panel, limits, abstention pills, synthetic banner | hand-written fixture | Opens via `make ui`; banner names the fixture; tests assert the banner, the schema keys and the absence of intent words |
-| **U1** | M1 | Pilot map + table: event markers from the 3-day/dev-month build, basemap, time brush, row↔map linking. First cut: `dashboard/u1_pilot_map.html` from the GS-06 one-day NY Bight pilot via `scripts/build_ui_snapshot.py` | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
+| **U1** | M1 (done, GS-12) | Pilot map + table: event markers, basemap, time brush, row↔map linking. Delivered U1 is `dashboard/u1_pilot_map.html` built from the GS-06 **one-day NY Bight pilot** (2024-02-05) via `scripts/build_ui_snapshot.py`; PO decision on #13 closed GS-12 on this cut. Multi-day / dev-month views (and the display cap they need) are GS-17 scope. Gap detector only: GS-07 close-pair events are not in U1: GS-07 has one real YARN day (PR #54) but its segments are not wired into the map (GS-17 scope) | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
 | **U2** | M2 | Review workspace: per-detector views, evidence charts (peer-coverage per bin, pair separation over time), two-reviewer labelling with reason codes, side-by-side flagged vs unflagged | dev-month detector output | A reviewer can label 50 events without leaving the UI; labels export with sampling weights for GS-10 |
 | **U3** | M3 | Replay console: live alert feed with provisional → final transitions, the three delay metrics, state/eviction counters, run-manifest page with per-day status | replay + full-year manifests | Alerts appear with correct clock semantics; a censored/evicted alert is visibly marked, not dropped |
 | **U4** | M4 | Demo build: five per-question views matching the presentation slots, bounded full-year extracts, uncertainty read-outs, GFW agreement panel (or its blocker), one-click example tour | full-year gold + evaluation | Demo script runs end to end inside the UI; every number on screen traceable to an artifact |
@@ -56,5 +56,5 @@ make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
 python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
 ```
 
-`dashboard/app.py` stays a fail-fast stub until GS-12 wires the UI to real `gold/` data; the
-static U0 page is the honest stand-in until then.
+`dashboard/app.py` stays a fail-fast stub; GS-12 delivered U0/U1 as static pages (U1 reads a
+built real-pilot snapshot). Any served application is GS-17 scope.

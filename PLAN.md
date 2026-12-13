@@ -7,15 +7,21 @@ Every PR also updates README.md content in the same PR. The required `stdlib-tes
 checks this against the PR merge base; reviewers verify accuracy, not just a changed file.
 Merged temporary source branches are automatically deleted by GitHub repository settings.
 
-**Status (2026-12-08): pilot ingestion, packaged cluster runtime and bounded
-reference context completed; the approved analytical pipeline and full-year lake
-are NOT complete.** GS-01/02/03 are complete; GS-05/13 remain in progress,
-with GS-13 capacity unapproved. GS-05 has a bounded in-memory receipt/position
-projection and a verified input-set reader. A feature-branch one-day private
-JSONL stage now hashes the compressed bytes it decodes and reconciles every
-physical row to the validated 2024-01-02 source; **it is not typed Parquet,
-published silver, or an annual lake**. Current acceptance gaps,
-progress and ownership: [implementation progress](docs/implementation_progress.md).
+**Status (2026-12-12):** GS-01/02/03/04 and GS-12 are complete; GS-05
+remains in progress, GS-13 capacity is unapproved, and the full-year lake and
+deployed demo are NOT complete. GS-05 source→typed row-value parity matched
+all **7,292,731** Jan-2 physical rows. Merged #49 added local silver
+publication, deterministic event/carry contracts and one-day YARN/HDFS
+`heard_at`/`positions` read-back (7,292,731 rows each, app `_16250`); #51
+added row-level cleanly-framed quarantine (issue #22 closed). The local POSIX
+atomic snapshot publisher is **not** an HDFS selected-snapshot/recovery
+implementation; 2024-export sentinel authority remains unresolved (see
+[source/field contract](docs/data_dictionary.md)). A draft
+`lake.hdfs_publication` protocol is synthetic-only: no backend, cross-host
+lock or remote verifier has yet been cluster-tested. It does not complete the
+selected-HDFS-snapshot gate.
+Full-year execution belongs to GS-14 after GS-13 approval; the one-day run
+does not prove annual capacity. [GS-05 evidence](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
 Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
@@ -86,7 +92,7 @@ release precedes M3 full-year execution and M4 final evaluation. GFW access, ref
 checks, environment checks, and benchmark harness discovery start in M0, not the final week.
 
 - HDFS + Parquet + Spark SQL/DataFrames remain the batch target. Default physical partitions
-  are **UTC date only**. H3 is a column/candidate index, not a high-cardinality directory key.
+  are **UTC date only**. An H3 candidate index, if used, is a column, not a high-cardinality directory key.
 - Repartition/sort by MMSI for track windows and by time/spatial key for pair candidates;
   file partitioning alone does not satisfy either shuffle layout. Preserve full published
   sampling in bronze and identity evidence; use detector-specific views only after measuring
@@ -182,7 +188,9 @@ Detailed field policy: [data dictionary](docs/data_dictionary.md). Starter confi
   receipts, retaining same-time contradictory fixes with explicit conflict flags;
   `silver/heard_at` separately retains usable receipts even when positions fail QC.
   Reported SOG is nullable and missing speed is never slow by default. GS-07 derives
-  H3/time-bin candidates (not stored by GS-05) and proves conservative-covering parity.
+  candidates from H3 or an equivalent conservative cover, with brute-force parity, plus time
+  bins (not stored by GS-05). By PO decision on #8 it uses an equivalent latitude-band /
+  longitude-cell cover with exact distances and does not read `h3_resolution`.
   Field names, types, nullability and the remaining implementation gates are in
   [the silver positions contract](docs/silver_positions_contract.md). A bounded
   in-memory `project_evidence` now derives receipt/position rows and computes exact
@@ -334,6 +342,13 @@ precision target. An uninformative detector stays visibly experimental, not sile
 
 ## 6. T4: replay semantics, state and latency
 
+A draft single-MMSI pure-state fixture on this branch emits provisional,
+retracted and `unknown` transitions, but **not** final/censored GS-06 events:
+there is no verified source window, coverage classification, canonical GS-06
+ID or file/sink/checkpoint integration. Out-of-order and same-time conflicting
+receipts fail visibly rather than silently losing evidence. It does not meet
+the replay MVP, GS-09 acceptance, batch parity or sink-ack latency gate below.
+
 Required replay MVP: positional inconsistencies plus provisional/final gap lifecycle.
 Streaming encounters are optional because pair state and two-hour evidence need a separate
 feasibility gate. Batch window code is not automatically a supported streaming query.
@@ -435,7 +450,7 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline is **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-06, M1/M2 missed their exit gates and M3 is not verified; these dates are missed targets, not completed milestones.** GS-05 has bounded receipt/conflict and source-set verification only; GS-13 capacity is not approved. Do not silently claim all 366 days or reduce scope. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
+The deadline was **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-12, these delivery dates are missed targets, not completed milestones.** GS-05 has merged one-day typed/silver evidence and a YARN read-back, but no selected HDFS snapshot/recovery; GS-13 capacity is not approved. The PO directed a five-person, per-owner-quota sharding plan rather than a silent cut of the approved 366-day year; see [capacity worksheet](docs/capacity_worksheet.md). Other owners' live quota and cross-user access are unverified, and the shared filesystem has only 1.3 TiB available at the last read. Do not bulk ingest until those gates, seasonal measurements and explicit per-owner consent are recorded. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|

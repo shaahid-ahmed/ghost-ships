@@ -63,8 +63,10 @@ spark-submit --master yarn --deploy-mode client \
 ```
 
 The driver reads its submitted local config/lock; executors read distributed copies through
-SparkFiles. It validates locked artifacts, imports the complete project from ZIP on worker
-hosts, verifies every layer/checkpoint URI, writes/reads 100 synthetic rows, and runs a finite
+SparkFiles. It validates locked artifacts and imports the complete project
+from ZIP on two partitions on **one** YARN container on `nyu-dataproc-w-0`
+(not evidence of two worker hosts or concurrent executors). It verifies every
+layer/checkpoint URI, writes/reads 100 synthetic rows, and runs a finite
 file-source stream that persists real checkpoint metadata under the selected root. It
 compares row count and sum, records a JSON report, then stops the query and Spark.
 
@@ -85,5 +87,12 @@ This is runtime plumbing evidence, NOT AIS detector validation or a benchmark.
 See [runtime evidence](runtime_verification.json) for measured application ID, actual worker
 host/interpreter/import paths, dependency versions, source archive hash and stream counts.
 The original [cluster smoke](cluster_verification.json) remains dated historical evidence.
+Both partition probes in the runtime report used **one** YARN container on
+`nyu-dataproc-w-0`; the two `workers` array entries are partition observations,
+not distinct hosts or distinct executor containers. This run cannot establish
+worker placement across multiple nodes. Separately, a local three-day
+`verify_pilot.py` timing measured 21,873,664 rows in 283.37 s wall on Python
+3.12.10; see [timing aggregate](pilot_validation_timing_2026-12-12.json).
+That local measurement is neither YARN validation speed nor annual capacity.
 JupyterHub-to-cluster linkage is not required by this SSH submission profile and is not
 claimed verified. Full-year capacity remains GS-13; this work does not approve an annual run.
