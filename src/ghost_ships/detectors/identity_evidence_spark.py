@@ -11,7 +11,10 @@ persistence and the isolated-jump check depend only on one MMSI's rows. Spark th
    executors. Validation, thresholds and decision rules are the reference's own code, not a
    second implementation; ``max_records_per_mmsi`` is enforced while each vessel's rows are
    buffered, so an oversized group fails before it is held in memory;
-4. merges per-vessel results on the driver in MMSI order, summing counts.
+4. merges per-vessel results on the driver in MMSI order: concatenates every record
+   list (including split_patterns), sums counts, and carries the run-constant
+   metadata (detector, detector_version, config_hash, window, params, limitations)
+   from a reference call on an empty batch, since those do not vary per vessel.
 
 ``tests/test_identity_evidence_spark.py`` checks the merged result equals the reference on
 every scenario and a seeded random multi-vessel set, at several partition counts.
@@ -19,9 +22,10 @@ every scenario and a seeded random multi-vessel set, at several partition counts
 Limits, stated as they are:
 
 - Input: ``positions_frame`` builds the DataFrame from rows held on the driver; it is a
-  bounded loader for fixtures and probes (``max_rows`` required), not a lake reader. Reading
-  a persisted ``silver/positions`` table on the executors is not built (GS-05 has not
-  published one).
+  bounded loader for fixtures and probes (``max_rows`` required), not a lake reader. A
+  persisted GS-05 ``silver/positions`` day is read by
+  ``identity_evidence_silver.select_positions_day``, which returns a DataFrame already
+  matching ``POSITION_SCHEMA``; that reader has not yet been run on a cluster.
 - Output: per-vessel results are collected to the driver. No size limit for this has been
   measured; no full-day or larger run has been made on this path.
 - Run-wide memory/disk use is not bounded by ``max_records_per_mmsi``, which bounds one
@@ -45,7 +49,7 @@ POSITION_SCHEMA = (
     "event_time_utc string, longitude double, latitude double, sog_knots double, "
     "qc_flags array<string>, same_time_conflict boolean, duplicate_multiplicity long")
 _LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track",
-         "split_patterns")
+          "split_patterns")
 
 
 def positions_frame(spark, rows, *, max_rows: int):
@@ -54,8 +58,8 @@ def positions_frame(spark, rows, *, max_rows: int):
     Driver-side loader for fixtures and bounded probes only: the rows pass through the
     driver's memory before Spark sees them. ``max_rows`` is required and is enforced as
     rows are read, so the first row over the bound raises before anything reaches Spark.
-    It is not a lake reader; a persisted ``silver/positions`` table would be read by
-    Spark directly (not built).
+    It is not a lake reader; a persisted ``silver/positions`` day is read by
+    ``identity_evidence_silver.select_positions_day``.
     """
     if type(max_rows) is not int or max_rows < 1:
         raise ValueError("max_rows must be a positive integer")
@@ -142,10 +146,13 @@ def check_identity_evidence_spark(df, params: IdentityParams, *, max_records_per
         for k in counts:
             counts[k] += res["counts"][k]
         snapshots.update(res["source_snapshots"])
-    return {**merged, "counts": counts, "source_snapshots": sorted(snapshots),
-            "detector": template["detector"], "detector_version": template["detector_version"],
-            "config_hash": template["config_hash"], "window": template["window"],
-            "params": template["params"], "limitations": template["limitations"]}
+    merged_result = {**merged, "counts": counts, "source_snapshots": sorted(snapshots),
+                     "detector": template["detector"], "detector_version": template["detector_version"],
+                     "config_hash": template["config_hash"], "window": template["window"],
+                     "params": template["params"], "limitations": template["limitations"]}
+    if set(merged_result) != set(template):
+        raise AssertionError("merged result keys differ from the reference result")
+    return merged_result
 
 
 __all__ = ["POSITION_FIELDS", "POSITION_SCHEMA", "positions_frame", "per_vessel_results",

@@ -250,6 +250,20 @@ settings, at 1, 3 and 8 partitions, plus empty input and fail-closed cases (mixe
 two digests for a day, duplicate row keys, an impossible source day inside a partition, the
 per-vessel bound).
 
+**Spark-parity CI failure at `45fcbd7`.** The reference gained `split_patterns` and the
+run-level `detector`/`detector_version`/`config_hash`/`window` fields (via `#46` and the
+event-ID work) after this path's merge was written; the merge still only concatenated the
+five original record lists and carried only `params`/`limitations`, so `test_seeded_random_vessels`
+failed a full-dict comparison (missing `split_patterns` and the four run-level keys). Fixed
+by adding `split_patterns` to the merged lists and carrying `detector`, `detector_version`,
+`config_hash` and `window` from a reference call on an empty batch (these do not vary per
+vessel, so there is nothing to merge), plus an assertion that the merged result's keys equal
+the reference's, the same guard `identity_partitioned.py` already uses. Every list's records
+already carried their own `event_id`, computed inside the per-vessel reference call with the
+same `config_hash`/`source_snapshot` on every vessel; only the top-level keys were missing.
+Verified with real Spark (`local[2]`, pyspark 3.5.3): all 9 tests pass, including the two
+fixtures that previously failed.
+
 Real-data parity, 2026-12-09 UTC on the local Cowork VM (PySpark 3.5.3 from
 `requirements-dev.lock`, Java 11, `local[2]`, 8 partitions):
 

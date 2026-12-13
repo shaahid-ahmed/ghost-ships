@@ -438,9 +438,50 @@ same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
 missing source-window rejection. GS-09 is now **`in_progress`** on the merged
 task manifest: the in-memory replay state, the file-source driver, durable
-checkpoint and a real one-day slice are merged (PRs through #61). Still missing
-for completion: coverage peer/baseline classification and compatible canonical
-IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
+checkpoint, a real one-day slice and exact eligible-batch parity are merged
+(PRs through #61 and the batch-parity PR). Still missing for completion:
+coverage peer/baseline classification and compatible canonical IDs (GS-06
+integration), separate finalization metrics, and a deployed replay.
+
+### GS-09 exact eligible-batch parity (merged)
+
+`ghost_ships.replay.driver.batch_alerts` recomputes, from scratch and sharing no
+code with the stateful windowed engine, the alert set the replay must emit over
+one verified day of eligible receipts. Working per MMSI over the event-time
+sequence, it marks a closed candidate gap (`unknown`) for each consecutive pair
+whose source silence strictly exceeds `min_gap_seconds`, but only once the
+per-MMSI event-time watermark has advanced `allowed_lateness_seconds` past the
+gap end (so a gap ending at an MMSI's last observed event is never released);
+and a single trailing open `provisional` for an MMSI's last event when the
+**global** timeline extends more than `min_gap_seconds` past it. It never
+produces `retracted` (a file replay has no idle tick before a short return) or
+any `final`/`censored`/canonical event, and fails closed on a foreign snapshot
+or a same-time conflict exactly as the engine does. The property
+`batch_alerts(...) == replay_parity_keys(replay_day(...))` — compared on the
+identity/semantic fingerprint, independent of the replay clock — holds for the
+merged scenario at every window length. This is a stronger check than
+window-length invariance (which only compares two windowings of the same
+engine): it pins the state machine to the intended gap semantics. 7 tests cover
+the scenario across windows, a multi-vessel mix of released/unreleased gaps and
+trailing candidates, the exact release-watermark boundary (±1 s), the
+fail-closed cases, the empty day, and a load-bearing check that dropping an
+eligible vessel breaks parity (so the equality is not vacuously true). Still
+replay-domain and `pending_gs06`: this is not detector accuracy, a full day, or
+a live feed, and finalization metrics still await the GS-06 seam (GS-06/T1's
+lane).
+
+Following AleenaBoscoK's #71 review: the exact emission/release rule the oracle
+reproduces (closed `unknown` released per MMSI at `>= allowed_lateness_seconds`
+past the gap end; trailing `provisional` on the global timeline at
+`> min_gap_seconds`; no `retracted` in a file replay) is now stated as a spec in
+`docs/gs09_gs06_integration_contract.md`, so parity is a check against the spec,
+not only against the engine. The contract also records that a file-replay closed
+`unknown` carries `alert_id = None` (mapped to a GS-06 canonical event by window
+identity), and flags as an open GS-09×GS-06 decision — to settle before the
+`finalize_window` integration — whether a closed gap should instead mint its own
+`kind="alert"` id. `scripts/gs09_real_day_replay.py` now also asserts and records
+`batch_parity_matches_independent_recompute` on the real bounded slice, so the
+next real run captures parity beyond the synthetic scenarios.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
 

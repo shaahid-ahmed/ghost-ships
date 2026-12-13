@@ -229,6 +229,90 @@ class ReplayEngineTests(unittest.TestCase):
                            allowed_lateness_seconds=900, base_clock=CLOCK, window_seconds=3600)
 
 
+class BatchParityTests(unittest.TestCase):
+    """Exact eligible-batch parity: the stateful, windowed replay engine must
+    emit exactly what an independent declarative recomputation derives from the
+    per-MMSI event sequence, for every window length."""
+
+    def _replay(self, receipts, *, window_seconds, verified=None, min_gap=3600, lateness=900):
+        return drv.replay_day(verified or _verified(), receipts, min_gap_seconds=min_gap,
+                              allowed_lateness_seconds=lateness, base_clock=CLOCK,
+                              window_seconds=window_seconds)
+
+    def test_scenario_replay_matches_independent_batch_for_every_window(self):
+        receipts = _receipts(SCENARIO)
+        batch = drv.batch_alerts(_verified(), receipts, min_gap_seconds=3600,
+                                 allowed_lateness_seconds=900)
+        # Non-trivial: the eligible batch does produce alerts to agree on.
+        self.assertTrue(batch)
+        for window_seconds in (60, 3600, 10 ** 9):
+            result = self._replay(receipts, window_seconds=window_seconds)
+            self.assertEqual(drv.replay_parity_keys(result), batch,
+                             f"batch parity broke at window_seconds={window_seconds}")
+
+    def test_multi_vessel_mixed_gaps_returns_and_trailing_match_batch(self):
+        C, D, E = "367000003", "367000004", "367000005"
+        spec = [
+            (C, 0, 0), (C, 100, 1), (C, 110, 2), (C, 300, 3), (C, 305, 4),  # one released gap + one unreleased
+            (D, 50, 5), (D, 500, 6),       # long gap ending before its last? last=500, gap ends at last -> no unknown
+            (E, 0, 7), (E, 1000, 8),       # holds global max; gap ends at last -> nothing
+        ]
+        receipts = _receipts(spec)
+        batch = drv.batch_alerts(_verified(), receipts, min_gap_seconds=3600,
+                                 allowed_lateness_seconds=900)
+        result = self._replay(receipts, window_seconds=60)
+        self.assertEqual(drv.replay_parity_keys(result), batch)
+        self.assertEqual(drv.replay_parity_keys(self._replay(receipts, window_seconds=10 ** 9)),
+                         batch)
+        statuses = sorted(s for _, s, *_ in batch)
+        # C: unknown(0,100) + trailing provisional(305); D: trailing provisional(500); E: nothing.
+        self.assertEqual(statuses, ["provisional", "provisional", "unknown"])
+
+    def test_release_watermark_boundary_is_exact(self):
+        # gap (0, 70min) = 4200s > min_gap; a later same-MMSI event at 85min sets
+        # the per-MMSI watermark. The closed gap is released as unknown iff the
+        # watermark has advanced >= lateness past the gap end (85-70 == 15min).
+        receipts = _receipts([(MMSI_A, 0, 0), (MMSI_A, 70, 1), (MMSI_A, 85, 2)])
+        at_boundary = drv.batch_alerts(_verified(), receipts, min_gap_seconds=3600,
+                                       allowed_lateness_seconds=900)
+        self.assertEqual([s for _, s, *_ in at_boundary], ["unknown"])
+        self.assertEqual(drv.replay_parity_keys(
+            self._replay(receipts, window_seconds=60, lateness=900)), at_boundary)
+        just_over = drv.batch_alerts(_verified(), receipts, min_gap_seconds=3600,
+                                     allowed_lateness_seconds=901)
+        self.assertEqual(just_over, [], "a watermark one second short must not release the gap")
+        self.assertEqual(drv.replay_parity_keys(
+            self._replay(receipts, window_seconds=60, lateness=901)), just_over)
+
+    def test_parity_equality_is_load_bearing_not_vacuous(self):
+        # Dropping a genuinely eligible vessel from the batch MUST break parity,
+        # proving the equality is not trivially true on empty/partial sets.
+        receipts = _receipts(SCENARIO)
+        full = self._replay(receipts, window_seconds=60)
+        without_b = tuple(r for r in receipts if r.mmsi != MMSI_B)
+        partial = drv.batch_alerts(_verified(), without_b, min_gap_seconds=3600,
+                                   allowed_lateness_seconds=900)
+        self.assertNotEqual(drv.replay_parity_keys(full), partial)
+
+    def test_batch_and_engine_agree_on_empty_day(self):
+        self.assertEqual(drv.batch_alerts(_verified(), (), min_gap_seconds=3600,
+                                          allowed_lateness_seconds=900), [])
+        result = self._replay((), window_seconds=60)
+        self.assertEqual(drv.replay_parity_keys(result), [])
+
+    def test_batch_fails_closed_on_same_time_conflict_like_the_engine(self):
+        rows = _receipts([(MMSI_A, 0, 0), (MMSI_A, 0, 1)])  # same instant, distinct keys
+        with self.assertRaisesRegex(ValueError, "same-time conflict"):
+            drv.batch_alerts(_verified(), rows, min_gap_seconds=3600, allowed_lateness_seconds=900)
+        with self.assertRaisesRegex(ValueError, "same-time conflict"):
+            self._replay(rows, window_seconds=3600)
+
+    def test_batch_rejects_receipts_from_a_foreign_snapshot(self):
+        with self.assertRaisesRegex(ValueError, "snapshot"):
+            drv.batch_alerts(_verified("f" * 64), _receipts(SCENARIO),
+                             min_gap_seconds=3600, allowed_lateness_seconds=900)
+
+
 class CheckpointTests(unittest.TestCase):
     def _plan_and_cp(self):
         receipts = _receipts(SCENARIO)

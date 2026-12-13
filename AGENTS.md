@@ -94,11 +94,13 @@ including bad-coordinate positions. T2 derives the spatial cover (H3 or an equiv
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
-checkpoint and bounded real one-day replay slice have merged through #61.
-Provisional/retracted/unknown transitions are **not** GS-06 final or censored
-events; replay clocks are not sink-acknowledgement latency. Keep GS-09 short of
-`completed` until GS-06 coverage/baseline integration, canonical final IDs,
-exact eligible batch parity, finalization metrics and deployed replay land.
+checkpoint, bounded real one-day replay slice and exact eligible-batch parity
+have merged through #61 and this PR. Provisional/retracted/unknown transitions
+are **not** GS-06 final or censored events; replay clocks are not
+sink-acknowledgement latency. `batch_alerts` recomputes the expected alert set
+independently of the state machine and must stay equal to `replay_day`. Keep
+GS-09 short of `completed` until GS-06 coverage/baseline integration, canonical
+final IDs, finalization metrics and deployed replay land.
 Reject same-time or late unsupported evidence visibly.
 
 ## Verified cluster environment
