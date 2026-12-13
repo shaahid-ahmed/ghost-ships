@@ -11,7 +11,10 @@ persistence and the isolated-jump check depend only on one MMSI's rows. Spark th
    executors. Validation, thresholds and decision rules are the reference's own code, not a
    second implementation; ``max_records_per_mmsi`` is enforced while each vessel's rows are
    buffered, so an oversized group fails before it is held in memory;
-4. merges per-vessel results on the driver in MMSI order, summing counts.
+4. merges per-vessel results on the driver in MMSI order: concatenates every record
+   list (including split_patterns), sums counts, and carries the run-constant
+   metadata (detector, detector_version, config_hash, window, params, limitations)
+   from a reference call on an empty batch, since those do not vary per vessel.
 
 ``tests/test_identity_evidence_spark.py`` checks the merged result equals the reference on
 every scenario and a seeded random multi-vessel set, at several partition counts.
@@ -44,7 +47,8 @@ POSITION_SCHEMA = (
     "source_row_key string, source_snapshot string, schema_version string, mmsi string, "
     "event_time_utc string, longitude double, latitude double, sog_knots double, "
     "qc_flags array<string>, same_time_conflict boolean, duplicate_multiplicity long")
-_LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track")
+_LISTS = ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track",
+          "split_patterns")
 
 
 def positions_frame(spark, rows, *, max_rows: int):
@@ -141,8 +145,13 @@ def check_identity_evidence_spark(df, params: IdentityParams, *, max_records_per
         for k in counts:
             counts[k] += res["counts"][k]
         snapshots.update(res["source_snapshots"])
-    return {**merged, "counts": counts, "source_snapshots": sorted(snapshots),
-            "params": template["params"], "limitations": template["limitations"]}
+    merged_result = {**merged, "counts": counts, "source_snapshots": sorted(snapshots),
+                     "detector": template["detector"], "detector_version": template["detector_version"],
+                     "config_hash": template["config_hash"], "window": template["window"],
+                     "params": template["params"], "limitations": template["limitations"]}
+    if set(merged_result) != set(template):
+        raise AssertionError("merged result keys differ from the reference result")
+    return merged_result
 
 
 __all__ = ["POSITION_FIELDS", "POSITION_SCHEMA", "positions_frame", "per_vessel_results",
