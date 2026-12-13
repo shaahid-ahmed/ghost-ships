@@ -431,7 +431,7 @@ checkpoint and a real one-day slice are merged (PRs through #61). Still missing
 for completion: coverage peer/baseline classification and compatible canonical
 IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
 
-### GS-09 file-source replay driver + durable checkpoint (this branch, honest status)
+### GS-09 file-source replay driver + durable checkpoint (merged)
 
 `ghost_ships.replay.driver` adds the Lane-S pieces the in-memory fixture lacked,
 without entering GS-06's lane:
@@ -468,7 +468,7 @@ of source event time, not a measured sink acknowledgement; trailing unconfirmed
 closed gaps stay pending under the lateness watermark rather than being emitted.
 No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
-### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (merged #61)
 
 The driver had only ever run on PyArrow-written fixtures. Running it on the real
 published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
@@ -522,11 +522,13 @@ and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layo
 GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
 at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
-A measured full-year projection that feeds these real per-stage bytes into
-`shard_plan` and tests the 366-day lake against measured cluster free space is
-proposed in **#64 (in review)**; its headline is that cluster-wide HDFS free
-(~1.29 TiB), not the five 500 GiB home quotas, is the binding limit. GS-13 stays
-`in_progress` and unapproved until that lands and the PO resolves its blockers.
+A measured full-year projection feeding real per-stage bytes into `shard_plan`
+is proposed in **#64 (in review, changes requested)**. Its cluster-free input
+is a single dated measurement of a shared filesystem, not durable headroom.
+The proposed per-day retention scenario assumes a fresh first publish or
+old-generation cleanup that #55 does not implement; a retained generation for
+each day can exceed the measured free space. GS-13 stays `in_progress` and
+unapproved until review and the PO's capacity decisions are complete.
 Full-year execution is **not approved**; no annual download was started.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
