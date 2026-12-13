@@ -92,7 +92,7 @@ release precedes M3 full-year execution and M4 final evaluation. GFW access, ref
 checks, environment checks, and benchmark harness discovery start in M0, not the final week.
 
 - HDFS + Parquet + Spark SQL/DataFrames remain the batch target. Default physical partitions
-  are **UTC date only**. H3 is a column/candidate index, not a high-cardinality directory key.
+  are **UTC date only**. An H3 candidate index, if used, is a column, not a high-cardinality directory key.
 - Repartition/sort by MMSI for track windows and by time/spatial key for pair candidates;
   file partitioning alone does not satisfy either shuffle layout. Preserve full published
   sampling in bronze and identity evidence; use detector-specific views only after measuring

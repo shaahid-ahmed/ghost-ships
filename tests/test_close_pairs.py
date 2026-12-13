@@ -110,6 +110,20 @@ class TestCoverDecision(unittest.TestCase):
         self.assertNotIn("using `h3_resolution` from config", contract)
         self.assertRegex(self.read("PLAN.md"), re.escape("H3 or an equivalent conservative cover"))
 
+    def test_gs05_handoff_does_not_claim_literal_h3(self):
+        # PO on #8: the GS-05 sentence must match the accepted cover; GS-05 status is untouched.
+        import json
+        tasks = {t["id"]: t for t in json.loads(self.read("docs/tasks.json"))}
+        gs05 = tasks["GS-05"]["acceptance"]
+        self.assertNotIn("H3 is derived in GS-07", gs05)
+        self.assertIn("The spatial cover (H3 or an equivalent) is derived in GS-07, "
+                      "not persisted by GS-05.", gs05)
+        self.assertEqual(tasks["GS-05"]["status"], "completed")
+        self.assertNotIn("H3 is derived in GS-07", self.read("docs/execution_board.md"))
+        line = next(l for l in self.read("configs/config.yaml").splitlines()
+                    if l.startswith("partition_cols:"))
+        self.assertNotIn("H3 is a column", line)
+
 
 class TestScreen(unittest.TestCase):
     def test_every_row_is_either_eligible_or_audited(self):

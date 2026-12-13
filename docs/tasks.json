@@ -59,7 +59,7 @@
       "GS-03"
     ],
     "status": "completed",
-    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; H3 is derived in GS-07, not persisted by GS-05."
+    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; The spatial cover (H3 or an equivalent) is derived in GS-07, not persisted by GS-05."
   },
   {
     "id": "GS-06",

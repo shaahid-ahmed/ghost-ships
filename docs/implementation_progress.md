@@ -592,8 +592,11 @@ A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`
   the board and PLAN now reads "H3 or an equivalent conservative cover, with brute-force
   parity", and `h3_resolution` is annotated (not removed) in config and `docs/thresholds.md`
   as not read by GS-07. Completion gate set by the PO: real-data parity across the whole
-  2024-01-02 day from a bounded YARN run with an identifier-free receipt (the whole-day check
-  is in draft PR #66 and has not run on real data). Port context, stable IDs,
+  2024-01-02 day from a bounded YARN run with an identifier-free receipt. A whole-day result
+  is submitted in PR #66, pending independent review and merge; it is not treated as verified
+  here. With the PO's authorization on #8, the GS-05 handoff sentence in `docs/tasks.json` and
+  the board now reads "The spatial cover (H3 or an equivalent) is derived in GS-07, not
+  persisted by GS-05."; GS-05's status and the rest of its acceptance are unchanged. Port context, stable IDs,
   `duplicate_multiplicity` and a sensitivity sweep are confirmed follow-ups, not gates.
 - An exact haversine/time predicate with canonical pairs. A contact is `confident` only if
   both SOGs are known and slow and neither fix has `same_time_conflict`. Otherwise it is
