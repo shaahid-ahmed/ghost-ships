@@ -81,28 +81,25 @@ make sample   # NOT IMPLEMENTED (GS-02): exits nonzero by design
 Batch/streaming entrypoints and `dashboard/app.py` remain fail-fast stubs. U0 static UI is
 runnable via `make ui`. `scripts/ingest.py` supports the validated three-day pilot;
 `make sample` is still an intentionally failing entrypoint, not a successful ingest path.
-GS-05 stays `in_progress`. Merged #49 implements Spark global silver
-grouping, a durable local silver writer, event IDs/carry and local POSIX
-snapshot recovery; its YARN run wrote/read back both silver branches for
-2024-01-02 (7,292,731 each). Merged #51 adds row-level quarantine (issue
-#22 closed) while non-UTF-8/syntax/header/decoder failures remain fail-closed.
-The source-bound typed Parquet parity audit matched all 7,292,731 Jan-2 rows,
-with zero real quarantined rows (nonzero quarantine fixture-tested only).
-Neither the one-day YARN run nor the local atomic publisher demonstrates
-HDFS selected-snapshot pointer/recovery. The authoritative 2024-export
-sentinel/code mapping is unresolved; GS-13 annual capacity is unapproved.
-A draft synthetic HDFS selected-generation protocol (new `lake.hdfs_publication`)
-requires a real link-aware backend, cross-host lock and independent verifier;
-it is **not** a working HDFS publisher or authorization for bulk ingest.
+GS-05 is `completed`: #49 wrote and read back both silver branches on YARN for
+2024-01-02 (7,292,731 rows each); #51 added row-level quarantine; #55 proved
+selected-generation pointer swap and crash/recovery on real HDFS; #62 resolved
+the 2024 source-value convention on four measured days (33.9M rows). Nonzero
+structural quarantine remains fixture-only because those scanned days had no
+malformed rows. This is one published, reviewed day, **not** a 366-day lake or
+GS-13 capacity approval. Multi-host lock contention, stale-lock reclamation,
+and streamed-byte immutability remain unproven operational obligations.
 GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
-including bad-coordinate positions. T2 derives H3.
+including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
-The draft GS-09 `replay.state` is an in-memory single-MMSI fixture only:
-provisional/retracted/unknown transitions are not verified final or censored
-GS-06 events, and its clocks are not measured sink acknowledgement latency.
-Keep GS-09 planned until a reviewed, source-bound file replay and parity path
-land; reject same-time/late unsupported evidence visibly.
+GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
+checkpoint and bounded real one-day replay slice have merged through #61.
+Provisional/retracted/unknown transitions are **not** GS-06 final or censored
+events; replay clocks are not sink-acknowledgement latency. Keep GS-09 short of
+`completed` until GS-06 coverage/baseline integration, canonical final IDs,
+exact eligible batch parity, finalization metrics and deployed replay land.
+Reject same-time or late unsupported evidence visibly.
 
 ## Verified cluster environment
 

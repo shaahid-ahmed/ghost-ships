@@ -202,6 +202,14 @@ class ClosePairsSilverTests(unittest.TestCase):
             self.assertEqual(r["summary"]["segments_by_status"]["candidate"], 1)
             self.assertTrue(r["parity"]["equal"])
             self.assertGreater(r["parity"]["brute_force_contacts"], 0)
+            dp = r["day_parity"]  # whole day: time-sweep oracle vs the segments' contacts
+            self.assertTrue(dp["equal"], dp)
+            self.assertEqual(dp["scope"], "whole_day")
+            self.assertEqual(dp["n_fixes"], r["selection"]["selected"])
+            self.assertEqual(dp["oracle_contacts"], dp["segment_contacts"])
+            self.assertEqual(dp["oracle_contacts"], r["summary"]["exact_contacts"])
+            self.assertGreater(dp["oracle_contacts"], 0)
+            self.assertIn("day_parity", r["seconds"])
             self.assertEqual(r["events"]["count"], 1)
             self.assertEqual(r["events"]["sha256"], hashlib.sha256(events.read_bytes()).hexdigest())
             self.assertEqual(r["thresholds"]["encounter_max_meters"], 500)
@@ -229,6 +237,45 @@ class ClosePairsSilverTests(unittest.TestCase):
                 self.assertEqual(r["parity"]["missing"], 1)
         finally:
             cpd._bucketed = real
+
+    def test_driver_exits_nonzero_when_whole_day_parity_fails(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import gs07_silver_day as drv
+        real = cpd._sweep
+
+        def drop_one(f, p):
+            got, checks = real(f, p)
+            return set(sorted(got, key=sorted)[1:]), checks
+        cpd._sweep = drop_one  # the day's segments now hold a contact the oracle lacks
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                src = Path(d) / "positions"
+                self.frame(self.two_vessels()).write.parquet(str(src))
+                receipt = Path(d) / "receipt.json"
+                rc = drv.main(["--positions", str(src), "--source-date", DAY, "--region", "ny_bight",
+                               "--receipt", str(receipt), "--events", str(Path(d) / "e.jsonl")])
+                self.assertEqual(rc, 1)
+                r = json.loads(receipt.read_text())
+                self.assertEqual(r["status"], "gs07_parity_failed")
+                self.assertTrue(r["parity"]["equal"])  # the window check alone would have passed
+                self.assertEqual(r["day_parity"]["extra"], 1)
+        finally:
+            cpd._sweep = real
+
+    def test_driver_fails_closed_without_writing_on_repeated_row_keys(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import gs07_silver_day as drv
+        rows = self.two_vessels()
+        rows[1] = dict(rows[1], source_row_key=rows[0]["source_row_key"])  # one key, two rows
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "positions"
+            self.frame(rows).write.parquet(str(src))
+            receipt, events = Path(d) / "receipt.json", Path(d) / "events.jsonl"
+            rc = drv.main(["--positions", str(src), "--source-date", DAY, "--region", "ny_bight",
+                           "--receipt", str(receipt), "--events", str(events)])
+            self.assertEqual(rc, 1)
+            self.assertFalse(receipt.exists())
+            self.assertFalse(events.exists())
 
     def test_driver_refuses_before_running_if_either_output_exists(self):
         # Otherwise a stale receipt would leave a fresh identifier-bearing events file behind.

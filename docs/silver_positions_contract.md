@@ -34,9 +34,9 @@ silently choosing a fix or counting a confident contact. Missing SOG likewise
 cannot satisfy the slow-speed criterion. The exact treatment of unknown contact
 windows belongs to GS-07 tests and report.
 
-**T2 responsibility:** derive `h3_cell` (or an equivalent conservative spatial
-cover) inside GS-07, using `h3_resolution` from config and a brute-force parity
-fixture. H3 is **not a stored GS-05 position column**; a candidate-index cache
+**T2 responsibility:** derive `h3_cell` (at `h3_resolution`) or an equivalent
+conservative spatial cover inside GS-07, with a brute-force parity fixture. By PO
+decision on #8, GS-07 uses the equivalent cover and does not read `h3_resolution`. H3 is **not a stored GS-05 position column**; a candidate-index cache
 may be versioned separately by GS-07. Port/anchorage context is a separate
 GS-03 reference join and remains `unknown` when the layer is unavailable; it
 is not a reason to invent "far from port".
