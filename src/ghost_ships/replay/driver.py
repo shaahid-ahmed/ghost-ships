@@ -114,7 +114,11 @@ def _validate_schema(schema) -> None:
     for col, simple in FROZEN_HEARD_AT_COLUMNS:
         dtype = schema.field(col).type
         if simple == "timestamp":
-            if not _is_timestamp(dtype) or dtype.tz is None:
+            # GS-05 writes event_time_utc under a UTC Spark session; depending on
+            # spark.sql.parquet.outputTimestampType it lands as timestamp[us]/[ns],
+            # tz-aware UTC OR tz-naive (INT96). All denote the same UTC instant, so
+            # accept any precision with tz UTC or None; read_heard_at_day stamps UTC.
+            if not _is_timestamp(dtype) or (dtype.tz not in (None, "UTC")):
                 raise ValueError("source is not the frozen silver heard_at contract: event_time_utc")
         elif simple == "array<string>":
             if not pa.types.is_list(dtype) or not pa.types.is_string(dtype.value_type):

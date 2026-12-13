@@ -74,6 +74,41 @@ class SourceVerificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "mixed source snapshot"):
                 drv.read_heard_at_day(d, config_hash=CHASH)
 
+    def test_reads_real_gs05_style_naive_nanosecond_timestamps(self):
+        # GS-05 writes event_time_utc via Spark under a UTC session; by default it
+        # lands as timestamp[ns], tz-naive (INT96). The reader must accept that real
+        # encoding, not only tz-aware microsecond fixtures.
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        rows = _rows([(MMSI_A, 0, 0), (MMSI_A, 200, 1), (MMSI_B, 5, 2)])
+        fields = [f if f.name != "event_time_utc"
+                  else pa.field("event_time_utc", pa.timestamp("ns"))  # tz=None, ns
+                  for f in drv.HEARD_AT_ARROW_SCHEMA]
+        schema = pa.schema(fields)
+        with tempfile.TemporaryDirectory(dir=".") as d:
+            table = pa.Table.from_pylist(rows, schema=schema)
+            self.assertIsNone(table.schema.field("event_time_utc").type.tz)
+            pq.write_table(table, str(Path(d) / "part-0.parquet"))
+            verified, receipts = drv.read_heard_at_day(d, config_hash=CHASH,
+                                                       expected_snapshot=SNAP)
+        self.assertEqual(len(receipts), 3)
+        self.assertTrue(all(r.event_time_utc.tzinfo == timezone.utc for r in receipts))
+
+    def test_non_timestamp_event_time_is_still_rejected(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        rows = _rows([(MMSI_A, 0, 0)])
+        for r in rows:
+            r["event_time_utc"] = "2024-02-05T00:00:00Z"  # string, not a timestamp
+        fields = [f if f.name != "event_time_utc"
+                  else pa.field("event_time_utc", pa.string())
+                  for f in drv.HEARD_AT_ARROW_SCHEMA]
+        with tempfile.TemporaryDirectory(dir=".") as d:
+            pq.write_table(pa.Table.from_pylist(rows, schema=pa.schema(fields)),
+                           str(Path(d) / "part-0.parquet"))
+            with self.assertRaisesRegex(ValueError, "event_time_utc"):
+                drv.read_heard_at_day(d, config_hash=CHASH)
+
     def test_declared_expected_snapshot_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory(dir=".") as d:
             _write_day(d, _rows([(MMSI_A, 0, 0)]))
