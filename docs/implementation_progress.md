@@ -640,6 +640,7 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
+
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
