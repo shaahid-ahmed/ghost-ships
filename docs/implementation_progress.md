@@ -560,7 +560,7 @@ PR #39. Full-day, dev-month and
 year-wide Q3 results, unknown fractions, intervals and any GFW matching are listed as not run.
 Update the Q3 parts when PR #39 merges. GS-15 itself remains `planned`.
 
-## GS-07 — in progress (T2), synthetic fixtures only
+## GS-07 — in progress (T2), synthetic fixtures and one real YARN day
 
 A pure-Python reference implementation is in `ghost_ships.detectors.close_pairs`:
 - `fix_from_position` maps a GS-05 `silver/positions` row
@@ -637,12 +637,67 @@ Each of 28 deliberate mutations made the suite fail. Twelve target the review fi
 
 The other 16 are the earlier covering, stitching, boundary and unknown-evidence mutations.
 
+One-day silver reader and day run (PR #54, branch `t2/gs-07-silver-day`; **run once on YARN**,
+see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
+2024-01-02, 7,292,731 rows, YARN app `_16250`). This adds:
+- `close_pairs_silver.select_fixes` (Spark): requires the frozen 15-column positions schema
+  and a UTC session; fails closed on rows from another day, sub-second times or mixed
+  snapshots; keeps rows inside the study box widened by the contact radius whose speed could
+  still form a contact (missing/NaN SOG kept, as in the reference screen); formats
+  `event_time_utc` on the JVM in UTC (collecting a `TimestampType` into Python goes through
+  the host timezone); fails the whole day over `encounter_silver_max_rows`; then passes every
+  collected row through `fix_from_position`. The three selection counts and the row cap come
+  from one aggregation scan; if the collected rows differ from that count (the input changed
+  between scans), the day fails closed.
+- `close_pairs_day`: `run_day` over contiguous windows with carry (open segments at the end
+  of the day are reported `open`; window length does not change the result), `parity_window`
+  against an all-pairs oracle (fails closed over `encounter_parity_max_fixes` rather than
+  sampling), `busiest_window`, an identifier-free `summarize` and private `segment_record`s.
+- `scripts/gs07_silver_day.py` and `scripts/run_gs07_silver_yarn.sh`: one bounded day and
+  region on YARN; an identifier-free receipt plus a private events file (never committed),
+  no overwrite, nonzero exit on parity failure, and a saved `yarn application -status`.
+- Tests: 17 pure-Python (`tests/test_close_pairs_day.py`) and 16 Spark
+  (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
+  locally on PySpark 3.5.3 with JDK 11. Each of 29 deliberate mutations of the reader, day
+  run and driver made them fail, with an unmutated control passing. Five more pure-Python
+  tests pin the committed receipt (below): paired with its saved YARN status, bound to the
+  GS-05 day's row count and snapshot, internally consistent, current with config, and
+  identifier-free. Each of 10 edits to copies of the receipt/status made them fail.
+
+**YARN run, 2024-01-02, NY Bight (2026-12-12).** Run by T2 on NYU Dataproc from code
+`7284855`, as `application_1788279331828_16481` (`master=yarn`, Spark 3.5.3, 4 executors x 2
+cores requested by the runner; the saved `yarn application -status` reports FINISHED/SUCCEEDED; 45.8 s in the driver:
+28.1 s read and select, 15.5 s day run). Input: the PO-made, ACL-restricted read-only copy of
+the GS-05 #49 positions day (`hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions`;
+the PO checked all 17 Parquet part-file checksums against the original). The receipt binds it
+to #49: 7,292,731 input rows, snapshot `99d28685…`.
+- Selection: 243,714 rows in the widened box; 69,688 known-fast dropped; 174,026 fixes from
+  397 vessels collected (cap 1,000,000).
+- Day run (24 one-hour windows): 8,650,048 comparisons, 4,230,846 candidate pairs, 364,099
+  exact contacts, largest bucket 55 fixes.
+- 19,168 segments: 494 `candidate` (supported span >= 2 h; min 2.02 h, median 3.45 h, max
+  21.42 h), 18,211 `below_min_span`, 230 `unknown` and 233 `open` at day end. 238 segments
+  carry `unknown` evidence, all for missing SOG. All 19,168 touch the core box.
+- Parity on the busiest 10-minute window (16:00-16:10 UTC, 1,429 fixes): bucketed and
+  all-pairs contacts are both 3,130; 0 missing, 0 extra.
+- Evidence: `docs/gs07_silver_day_yarn_run.json` (receipt, byte-identical to the cluster
+  output) and `docs/gs07_silver_day_yarn_status.txt`. The segment file (MMSIs, events sha256
+  `4f661a14…`) stays in the runner's private cluster home and is not committed.
+- The committed receipt says `gs07_silver_day_ok_pending_yarn_status`: the string the driver
+  at `7284855` wrote. It is left verbatim. It means the receipt does not self-certify; the saved
+  status file is what shows SUCCEEDED, and `CommittedYarnRunTests` checks the pairing. Later
+  drivers write `gs07_silver_day_ok_pair_with_yarn_status`, which says the same thing more plainly.
+- The receipt's `audit` is empty because rows Spark drops as too fast never reach the
+  Python screen; they are counted in `selection.sog_ineligible` instead.
+
 Still open:
-- No real AIS data has been run. The persisted GS-05 `silver/positions` and its
-  global Spark conflict/duplicate grouping do not exist yet; only a bounded
-  in-memory projection is tested.
-- No Spark implementation and no cluster run.
-- No bucket profile of real dense traffic.
+- One real day only. Parity covers one 10-minute window, not the whole day.
+- The core box includes New York Harbor and port context is `unknown`: long, slow contacts are
+  likely berthed or anchored vessels. The 494 are proximity candidates for review, not
+  encounters, transfers or intent.
+- That every segment touches the core box is measured, not explained (the margin is ~500 m).
+- One region (NY Bight) and one day only; the close-pair search runs on the Spark driver in
+  pure Python, not distributed.
 - No stable event IDs (GS-05 contract).
 - `duplicate_multiplicity` is validated but unused: duplicate rows each count as a contact,
   which raises the contact count but not the supported span.
@@ -720,7 +775,8 @@ second-round fixes and 6 of the digest pinning made the suite fail (two further 
 Limits of the delivered U1 (carried to GS-17 where they are scope):
 - One evaluation day and one region. Multi-day / dev-month views, and how to display the
   February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
-- Gap detector only. No GS-07 close-pair events until GS-05 publishes `silver/positions`.
+- Gap detector only. No GS-07 close-pair events in U1: GS-07 ran one day on YARN (PR #54),
+  but its segments are not wired into the map.
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector

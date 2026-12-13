@@ -36,6 +36,8 @@ encounter_time_tolerance_seconds: 60
 encounter_max_contact_gap_minutes: 5
 encounter_candidate_bin_minutes: 5
 encounter_unknown_port_policy: retain_with_unknown_context
+encounter_silver_max_rows: 1000000 # GS-07 one-day reader: rows collected after box+speed filter; over it the day fails, never truncates
+encounter_parity_max_fixes: 20000 # GS-07 brute-force O(n^2) parity window budget; over it fails rather than samples
 
 ui_max_events: 500 # U1 display budget per snapshot, not a detector threshold
 
