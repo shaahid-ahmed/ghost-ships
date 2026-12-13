@@ -319,6 +319,11 @@ operators, sensitivity sweeps and unknown-data behavior are in [thresholds](docs
   preserve original values, check temporal persistence and legitimate reassignment. NOAA's
   identity corrections make raw broadcast-churn rates non-identifiable from this source.[1]
   If field provenance is insufficient, report that limitation rather than fabricating a result.
+- GS-08 status (in progress): a pure-Python reference (`ghost_ships.detectors.identity_evidence`)
+  keeps duplicate, same-time conflict and positive-dt speed paths separate, bounds implied speed
+  for clock error, requires persistence for multi-track candidates and reports static-field
+  provider-correction limits. Not yet: persisted silver input, cross-window state, Spark parity.
+  See [Q3 identity evidence](docs/q3_identity_evidence.md).
 
 ### Ranking
 

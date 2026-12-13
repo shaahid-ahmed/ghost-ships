@@ -1,0 +1,173 @@
+# Q3 identity/position evidence (GS-08, T3)
+
+**Status: in progress.** A pure-Python reference implementation exists in
+`ghost_ships.detectors.identity_evidence`; it is not a Spark job, does not read a persisted
+lake (GS-05 has not published `silver/positions`), and carries no state across windows.
+Everything it emits is a *candidate inconsistency* for review. An identity conflict is a
+conflict: it is not evidence of spoofing, of a second physical transmitter, of a cloned
+hull, or of intent.
+
+## Input
+
+GS-05 `silver/positions` rows exactly as pinned in
+[silver_positions_contract.md](silver_positions_contract.md). `obs_from_position` validates
+every column and fails closed (nine-digit string MMSI, 64-hex keys, canonical UTC
+`...Z` time matching `date`, valid coordinates, explicit `same_time_conflict`, positive
+`duplicate_multiplicity`, a real calendar `source_date` matching `source_file`). One call
+accepts exactly one `source_snapshot` and one `source_sha256` per source day; rows from
+different snapshots are rejected, never merged into one conflict or track, because no
+cross-snapshot lineage is defined. The GS-05 conflict flag is recomputed per MMSI/second;
+any disagreement raises instead of guessing. Input is bounded by `max_records`; exceeding
+it returns nothing.
+
+These are **shape and consistency checks, not authenticity checks**. They cannot show that
+a digest, snapshot or row key belongs to a real archive or physical row; that needs GS-05
+to bind projected rows to a verified, published lake. Until then, results are only as
+trustworthy as the rows supplied (the probe below recomputes the archive digest against
+the validated manifest, but its snapshot is still that digest, not a verified input set).
+
+## Three separate paths
+
+| Path | Rule | Output | Never |
+|---|---|---|---|
+| Duplicate | same MMSI, same second, same point (also when other points share that second) | `duplicates`: physical row keys, each row's GS-05 exact raw multiplicity, `in_conflict_group` | a speed, or dropping a physical row |
+| Same-time conflict | same MMSI, same second, different points | `conflicts`: max separation and, per distinct position, its row count, row keys and exact raw multiplicities | a speed (no infinite-speed travel), a chosen winner |
+| Positive elapsed time | consecutive distinct report seconds of one MMSI (across episodes too), every point pair | `speed_edges` with nominal speed and a clock-bounded lower bound | a pair with `dt <= 0` |
+
+Speed edges: nominal = distance / dt. Lower bound = distance / (dt + 2 x
+`identity_clock_tolerance_seconds`), i.e. both stamps may be off by the tolerance.
+Lower bound above `teleport_max_knots` -> `exceeds_review_threshold`; nominal above but lower
+bound not -> `clock_sensitive` (reported, not an outlier); otherwise counted only. An edge
+touching a conflicting second is marked `endpoint_conflict`.
+
+## Persistence (multi-track candidates)
+
+Persistence is bounded to an **episode**: a run of one MMSI's valid-position report seconds
+with no gap longer than `identity_episode_max_gap_minutes` (provisional 10 min). Tracks,
+isolated jumps and multi-track records are built per episode and reset at each longer gap,
+so a report hours later cannot add switches or co-presence to an earlier episode. Each
+multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
+
+**Split patterns are not reported as such.** A multi-track record is emitted only for an
+episode that itself contains two or more tracks. If gaps (or a window boundary) split a
+pattern so that each episode has a single track, **no multi-track record is emitted at
+all**: not a transient record, and no censoring flag. A trace can remain only through the
+positive-dt speed path, and only inside one window; often there is none:
+
+- **Across an episode gap, inside one window:** the speed path evaluates the pair of reports
+  on either side of the gap like any other pair, so it can leave one of two edges or none:
+  - `exceeds_review_threshold`, if the pair's clock-bounded lower-bound speed exceeds the
+    review threshold;
+  - `clock_sensitive`, if only its nominal speed exceeds the threshold (the lower bound,
+    computed with `dt + 2 x identity_clock_tolerance_seconds`, does not). This happens for a
+    gap just past the episode limit: a 601 s gap with nominal speed about 50.08 kn and lower
+    bound about 49.92 kn at the default 1 s tolerance and 50 kn threshold;
+  - **nothing**, if neither speed exceeds the threshold. A long gap divides the distance by a
+    long time, so this is common: two reports about 310 km apart, 23 hours apart, give two
+    episodes, zero multi-track records and zero reported speed edges (the pair is only
+    counted in `positive_dt_pairs_evaluated`).
+- **Across a window boundary:** there is **no cross-window speed edge at all**, because no
+  state is carried between windows (GS-09). The same two reports evaluated in separate
+  windows produce no edge and no evaluated pair.
+
+So interrupted persistent patterns are under-reported, and the absence of output is silent:
+it is not evidence that no pattern exists. Boundary-censored multi-track output is not
+implemented. Tests pin every case:
+`test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` (a fast jump
+across a gap leaves an `exceeds_review_threshold` edge),
+`test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent` (a jump in the clock-tolerance
+band across a 601 s gap leaves a `clock_sensitive` edge),
+`test_slow_cross_gap_jump_leaves_no_output` and
+`test_separate_windows_have_no_cross_window_edge` (no output at all), and
+`test_limitations_do_not_claim_a_cross_gap_edge_always_appears` (the returned limitations
+text names both statuses and the silent case).
+
+Within an episode, distinct points are assigned in time order to the existing track whose last point they can
+reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
+track. This greedy assignment is deterministic and order-independent of the input rows
+(sorted by time, then point, then row key), but it is a heuristic, not an optimal partition.
+
+- `isolated_jump`: a single point inconsistent with both neighbours while the neighbours
+  agree, and whose track has fewer than `clone_min_track_fixes` fixes. Consistent with a bad fix.
+- `persistent_multi_track_candidate`: at least two tracks with `clone_min_track_fixes`
+  fixes; persistence counted **per second**, never per flattened point; and at least one
+  cross-track pair within `clone_window_minutes` and at least `clone_min_separation_meters`
+  apart. Persistence means either `track_switches` >= `clone_min_alternations` (changes
+  between seconds in which exactly one of those tracks reports, e.g. A-B-A = 2) or
+  `co_present_timestamps` >= `clone_min_alternations + 1` (seconds in which two or more of
+  them report at once, i.e. repeated same-time conflicts). Both need three distinct seconds
+  by default. Repeated same-time conflicts therefore qualify without any speed being claimed.
+- `transient_multi_track`: two or more tracks that miss any of these, with the failing
+  reasons (`track_below_min_fixes`, `persistence_below_min`,
+  `no_near_simultaneous_separation`).
+
+Shared or misconfigured MMSIs, receiver/relay artefacts and bad fixes remain plausible
+explanations for every status.
+
+## Provider-modified static identity
+
+`static_identity_report` reads GS-05 **bronze** rows (silver positions carry no static
+fields). Per MMSI it keeps the original `vessel_name`, `imo`, `call_sign` and `vessel_type`
+values verbatim, counts whitespace/case-normalised distinct values, counts missing values
+separately (a missing name is never a new identity), and marks every vessel
+`identity_provenance: provider_modified_possible`. NOAA/BOEM correct some identity attributes
+using AVID and do not mark which values changed ([PLAN ref 1](../PLAN.md)), so raw broadcast
+churn is **not recoverable** from this source. With `identity_churn_enabled: false` (the
+default) churn is `not_evaluated`; if enabled it is an exploratory count of distinct
+normalised names over the supplied rows only, still labelled with these limitations.
+
+## Tests
+
+`tests/test_identity_evidence.py` (44 tests; the first 27 were written and observed failing
+before the module existed, each round of PR #39 review tests before its fix; three pin
+silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all,
+one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of
+staying silent -- and passed when first run, as expected) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
+jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
+zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
+episode gap, the reviewed 23-hour return (stays transient; persistent only if the episode
+gap is widened to 24 h),
+repeated same-time conflicts (0 switches, 3 co-present seconds), two co-present seconds
+(not enough), switches counted only between single-track seconds, too few switches,
+duplicates inside a conflict second, input-order invariance, fail-closed contract
+violations (impossible source days, mixed snapshots, two digests for one day, badly shaped
+keys), the record bound, config mapping and static-identity limits.
+
+## Bounded real-data prefix probe (2024-01-01)
+
+```bash
+python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000
+```
+
+Re-run 2026-12-09 UTC after the second PR #39 review (episode bound) on the local Cowork VM (Python 3.10.12) against the archive whose SHA-256
+`04e80b2f…54cb2d` matches the latest validated GS-02 manifest entry. **Prefix only**: the
+first 200,000 data rows, positions 00:00:00–00:47:13 UTC; tracks are cut at the prefix and
+the snapshot is the archive digest, not a verified input set. Aggregate output:
+
+| Measure | Value |
+|---|---|
+| rows -> bronze / heard_at / positions / quarantine | 200,000 -> 200,000 / 200,000 / 200,000 / 0 |
+| MMSIs | 11,419 |
+| duplicate groups / same-time conflict groups | 0 / 0 |
+| positive-dt point pairs evaluated | 188,581 |
+| edges `exceeds_review_threshold` / `clock_sensitive` | 37 / 0 |
+| `isolated_jump` | 2 |
+| persistence episodes | 13,410 |
+| multi-track records (persistent candidates) | 6 (3) |
+| MMSIs with more than one original vessel name | 0 |
+| churn status | `not_evaluated` (disabled) |
+
+Before the episode bound the same prefix gave 7 multi-track records (3 persistent); one
+record spanned a gap longer than 10 min. Earlier run: wall time 23.8 s, peak RSS about 1.4 GB. These are prefix counts with provisional
+thresholds, not a day, month or year rate, and not reviewed. No vessel identifiers are
+recorded here.
+
+## Remaining for GS-08
+
+- Read persisted `silver/positions` once GS-05 publishes it; full-day and multi-day runs.
+- Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
+- Spark implementation with exact parity to this reference.
+- Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
+  thresholds stay provisional until frozen on calibration slices (GS-10).
+- Stable event IDs and the versioned event schema (GS-05 event contract).

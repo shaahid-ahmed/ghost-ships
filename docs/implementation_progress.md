@@ -529,6 +529,53 @@ retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
+## GS-08 — in progress (T3), reference implementation and prefix probe
+
+`ghost_ships.detectors.identity_evidence` consumes GS-05 `silver/positions` rows through a
+strict validator and keeps three paths separate: duplicates (same MMSI/second/point; row keys
+and exact raw multiplicity retained), same-time conflicts (distinct points; separation only,
+no speed, no winner; the GS-05 flag must match the recomputed one) and positive-dt implied
+speed with a clock-bounded lower bound. Greedy speed-consistent track assignment separates an
+`isolated_jump` from transient and persistent multi-track records. `static_identity_report`
+reports provider-modified static identity limits from bronze rows; churn is `not_evaluated`
+while `identity_churn_enabled` is false. Three provisional config keys were added with
+rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
+`clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
+
+Evidence: 44 tests in `tests/test_identity_evidence.py`, written first and observed failing
+(missing module), then passing. PR #39 review fixes (tests added first, observed failing):
+track switches are counted between seconds, not flattened same-second points, with repeated
+same-time conflicts counted separately as co-present seconds; a duplicated point inside a
+conflict second keeps its duplicate record and per-position multiplicities. The probe was
+re-run after the fixes with identical counts (the prefix has no same-time conflicts).
+Second review: persistence is now bounded to episodes (`identity_episode_max_gap_minutes`,
+provisional 10 min), so a return after a longer gap cannot add switches (the reviewer's
+23-hour case is a regression test); inputs need a real calendar `source_date`, one
+`source_snapshot` per call and one `source_sha256` per day, and the docs state these are
+shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake.
+Third review: the docs no longer claim a split pattern always leaves a speed edge. A slow
+cross-gap pair is only counted, not reported, and there is no cross-window edge without
+carried state; both silent cases are now regression tests. (The third-review text also said
+a cross-gap edge appears only as `exceeds_review_threshold`; the fourth review below
+corrected that, and a fifth review removed the same "only if" wording from the published
+docs.) Fourth review: the returned
+`CHECK_LIMITATIONS` text itself still claimed a cross-gap edge, when reported, is always
+`exceeds_review_threshold`; a 601 s gap can instead have nominal speed just over the review
+threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Fifth review: `docs/q3_identity_evidence.md` ("Split patterns") and the third-review sentence above still stated the edge as reported "only if" its clock-bounded speed exceeds the threshold; both now list all three outcomes (`exceeds_review_threshold`, `clock_sensitive`, nothing) and the q3 test list names the clock-sensitive regression test. Bounded real-data probe on the first 200,000 rows of
+2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
+entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
+positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
+6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`
+(7 records before the episode bound). Prefix only, not
+reviewed, provisional thresholds. Details: `docs/q3_identity_evidence.md`.
+
+Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-existing
+failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
+for `20240102`); the project targets 3.11, where CI runs.
+
+Remaining: full-day identity analysis of persisted silver input, cross-window state with
+GS-09 and chunk parity, a Spark version with exact parity, class-sensitive thresholds and
+sweeps, stable event IDs.
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
 `lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
