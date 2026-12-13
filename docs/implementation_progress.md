@@ -553,6 +553,27 @@ typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
 
+**Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
+replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
+bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
+typed bronze 669,366,909; silver 586,036,263 + 589,372,976; quarantine 0) scaled
+over four measured seasonal days, and tests the year against measured cluster
+free (`hdfs dfs -df /`: 3.9 TiB total, 1.29 TiB free). The binding limit is
+cluster-wide free space, NOT the five 500 GiB home quotas (2.5 TiB aggregate):
+the shared cluster is 63% full. On a fresh first publish or under unimplemented per-day cleanup, peak-sized
+full retention at R1 is **939.9 GiB steady-state** plus one day's ~1.48 GiB
+silver-swap transient; it fits while preserving a separate 100 GiB reserve.
+Retaining an old silver generation per day (#55 does not clean up; 1,480.6 GiB) and per-day publish at R3
+(2,819.7 GiB) do not fit. Receipt `docs/gs13_capacity_projection.json`;
+worksheet `docs/capacity_worksheet.md`; 12 tests. **Fit is not approval**: only
+4/366 row-count days and one day's stage bytes are measured; gold=0 (not built),
+checkpoints=0 (local scratch). sn4272's usage is directly measured; ak12486's
+13.9 G of 500 G (2026-12-11) is author-reported and approximated as GiB; the
+other three owners are placeholders. The cluster-free snapshot must be re-read
+before any full-year run. The PO still needs a defensible full-year row model,
+independently measured current home quota/free/used readings, publish/retention
+and replication decisions, and gold sizing. GS-13 stays `in_progress`.
+
 ## Report drafts (T3 sections; GS-15 not started)
 
 `docs/report/q3_identities.md` drafts the Q3 method (4.3) and results (5.3);
