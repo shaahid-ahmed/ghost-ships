@@ -90,7 +90,7 @@ malformed rows. This is one published, reviewed day, **not** a 366-day lake or
 GS-13 capacity approval. Multi-host lock contention, stale-lock reclamation,
 and streamed-byte immutability remain unproven operational obligations.
 GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
-including bad-coordinate positions. T2 derives H3.
+including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
