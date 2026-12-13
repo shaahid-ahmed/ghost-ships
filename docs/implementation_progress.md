@@ -611,12 +611,18 @@ Local-mode Spark path (branch `t3/gs-08-spark`): `identity_evidence_spark` parti
 MMSI and calls the reference's `check_identity_evidence` on executors, with exact parity
 in 9 fixture tests (hosted `spark-parity` job) and on one author-reported local
 200,000-row probe (`--spark-parity`, `local[2]`); the driver input requires an explicit
-`max_rows` and the per-vessel executor buffer is bounded. Not a lake reader, no YARN run,
-no full-day run on this path, and it does not yet carry the event IDs above.
+`max_rows` and the per-vessel executor buffer is bounded.
 
-Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a lake-reading and YARN run of the Spark path, class-sensitive thresholds
-and sweeps, the versioned GS-05 event schema.
+Persisted-silver reader (branch `t3/gs-08-silver-reader`): `identity_evidence_silver`
+reads one GS-05 `silver/positions` day (frozen schema, UTC session, whole-second times,
+one snapshot, whole-day row cap) straight into `check_identity_evidence_spark`, with
+`scripts/gs08_silver_day.py`/`run_gs08_silver_yarn.sh` as the bounded one-day driver and
+YARN runner (identifier-free receipt, private events, same split as GS-07's). Not yet run
+on a cluster.
+
+Remaining: a cluster (YARN) run of the Spark path (script is ready; needs a cluster run
+and the resulting receipt/yarn-status committed), cross-window state with GS-09 and chunk
+parity, class-sensitive thresholds and sweeps, the versioned GS-05 event schema.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
