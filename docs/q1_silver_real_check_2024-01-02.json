@@ -1,0 +1,61 @@
+{
+ "application_id": "application_1788279331828_16489",
+ "checks": {
+  "focal_vessels_equal": true,
+  "raw_rows_all_usable": true,
+  "receipts_identical": true,
+  "silver_contract_passed": true,
+  "source_sha256_matches": true,
+  "source_snapshot_matches": true,
+  "table_holds_only_this_day": true
+ },
+ "day": "2024-01-02",
+ "declared": {
+  "source_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+ },
+ "kind": "q1_silver_real_check",
+ "master": "yarn",
+ "python": "3.11.14",
+ "raw_consumed": {
+  "bytes": 198321651,
+  "decoder": "zstd-cli",
+  "sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d"
+ },
+ "raw_only": {
+  "positioned": 0,
+  "rows": 0,
+  "unpositioned": 0
+ },
+ "raw_receipts": 281634,
+ "raw_stats": {
+  "days": {
+   "2024-01-02": {
+    "rows_kept": 281634,
+    "rows_read": 7292731
+   }
+  },
+  "focal_vessels": 416,
+  "rows_invalid_mmsi": 0,
+  "rows_invalid_time": 0,
+  "rows_outside_source_date": 0
+ },
+ "region": "ny_bight",
+ "seconds": {
+  "compare": 3.7,
+  "raw_read_parse_select": 78.5,
+  "silver_read_check_select": 47.7,
+  "total": 129.9
+ },
+ "silver_focal_vessels": 416,
+ "silver_only": {
+  "positioned": 0,
+  "rows": 0,
+  "unpositioned": 0
+ },
+ "silver_receipts": 281634,
+ "spark_version": "3.5.3",
+ "status": "passed",
+ "table_rows": 7292731,
+ "table_rows_on_day": 7292731
+}

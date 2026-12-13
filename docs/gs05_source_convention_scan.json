@@ -1,0 +1,29 @@
+{
+  "what": "Measured source-value convention of the real NOAA csv2/csv2024 2024 export, scanning full daily files on the cluster. Establishes (item 1) how 'unavailable' is represented and whether the legacy AIS sentinels occur, and (item 2) the rate of structurally-malformed rows the quarantine branch acts on.",
+  "scanned_days": ["2024-01-02", "2024-04-15", "2024-07-15", "2024-10-15"],
+  "total_rows": 33923300,
+  "header_matches_2025present_schema_all_days": true,
+  "expected_header": "mmsi,base_date_time,longitude,latitude,sog,cog,heading,vessel_name,imo,call_sign,vessel_type,status,length,width,draft,cargo,transceiver",
+  "item1_unavailability_convention": {
+    "legacy_sentinels_observed": {"sog_102_3": 0, "cog_360_0": 0, "heading_511": 0, "lon_181": 0, "lat_91": 0},
+    "out_of_domain_values_observed": 0,
+    "unavailable_represented_as": "blank/null only",
+    "blank_counts_total": {"sog": 71655, "cog": 5584751, "heading": 17399259, "lon": 0, "lat": 0},
+    "finding": "Across 33,923,300 rows over four seasonally-spread days, every sog/cog/heading value is either blank (null) or within the Jul-2026 dictionary Valid Domain; the legacy AIS sentinels 102.3/360.0/511 (and 181/91 for position) never occur. Longitude/latitude are always present and in-range. The 2024 csv2 export uses the current-schema null convention, not legacy in-band sentinels."
+  },
+  "item2_structural_anomalies": {
+    "rows_with_field_count_not_17": 0,
+    "blank_lines": 0,
+    "unparseable_lines": 0,
+    "finding": "Zero structurally-malformed rows across all four days (every row parses to exactly 17 fields). The row-level quarantine branch therefore has no real 2024 rows to act on; it is a defensive fail-safe validated by fixtures."
+  },
+  "per_day": {
+    "2024-01-02": {"rows": 7292731, "nfields_17": 7292731, "sog_blank": 15330, "sog_in_domain": 7277401, "cog_blank": 1183688, "cog_in_domain": 6109043, "heading_blank": 3755525, "heading_in_domain": 3537206},
+    "2024-04-15": {"rows": 8498228, "nfields_17": 8498228, "sog_blank": 17803, "sog_in_domain": 8480425, "cog_blank": 1317139, "cog_in_domain": 7181089, "heading_blank": 4264397, "heading_in_domain": 4233831},
+    "2024-07-15": {"rows": 9842280, "nfields_17": 9842280, "sog_blank": 21558, "sog_in_domain": 9820722, "cog_blank": 1646173, "cog_in_domain": 8196107, "heading_blank": 5156264, "heading_in_domain": 4686016},
+    "2024-10-15": {"rows": 8290061, "nfields_17": 8290061, "sog_blank": 16964, "sog_in_domain": 8273097, "cog_blank": 1437751, "cog_in_domain": 6852310, "heading_blank": 4223073, "heading_in_domain": 4066988}
+  },
+  "reproduce": "scripts/gs05_source_convention_scan.py over the four raw csv2/csv2024 daily files on the cluster (spark-submit --master local[4]). Jan-2 from the committed capacity-probe raw copy; the other three fetched from the NOAA OCM blob.",
+  "domains_cited": "NOAA Marine Cadastre AIS data dictionary (updated 2026-07-31), 2025-present table: sog 0-99.9, cog 0-359.9, heading 0-359, longitude -179.99999..179.99999, latitude -89.99999..89.99999; Null Allowed = Y for sog/cog/heading.",
+  "caveat": "NOAA labels that dictionary table '2025 to present' and has not separately re-labeled the re-exported 2024 daily files; this closure rests on measured schema+convention conformance of the actual 2024 csv2 files, not on an explicit NOAA statement that 2024 uses the current schema."
+}
