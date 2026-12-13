@@ -8,8 +8,10 @@ administrator enforcement. Force pushes/deletion disabled. Snapshot:
 main_branch_protection.json. PRs #28/#34 merged the bounded GS-05 adapters;
 #40/#44/#47 added source-bound staging and typed row-value parity; #49/#51
 landed the silver contracts, one-day YARN read-back and row-level quarantine.
-GS-05 remains in progress for the unpublished HDFS selection/recovery gate
-and unresolved 2024-export sentinel/code-table authority.
+GS-05 is **completed** (#55 published the selected HDFS generation with
+crash/rerun recovery; #62 resolved the 2024-export sentinel/code authority
+and real quarantine parity on a measured basis). Full-year execution and
+GS-13 capacity approval remain separate, still-unmet delivery gates.
 
 ## README-per-PR policy
 
@@ -110,7 +112,7 @@ context, never "far from port". GS-07 has not wired the layer in yet; its `>= 10
 port points` threshold was written for WPI points and needs a polygon-distance definition
 before use.
 
-## GS-05 — in progress
+## GS-05 — completed
 
 A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
@@ -213,10 +215,21 @@ PR #51 merged row-level cleanly-framed blank and wrong-width quarantine
 and decoder errors still fail closed. The real Jan-2 day had zero quarantine,
 so nonzero quarantine remains fixture-tested only.
 
-GS-05 stays **in progress**: no selected HDFS snapshot/recovery, no
-export-specific authoritative 2024 sentinel/code mapping (flags-only), and
-no full-year lake. Full-year execution and GS-13 capacity approval are
-separate, still-unmet delivery gates; do not count the one-day run as either.
+GS-05 is now **completed** (PR #62). The two acceptance residuals that had
+kept it open — the authoritative 2024-export sentinel/code mapping and real
+row-level quarantine parity — are both resolved on a measured basis: a
+four-day real-file scan (33,923,300 rows) showed the `csv2/csv2024` export
+carries the 2025-present schema with blank-as-unavailable (zero legacy
+`102.3`/`360.0`/`511` sentinels, zero out-of-domain values), and zero
+structurally-malformed rows (so quarantine is a fixture-validated fail-safe
+with no real rows to parity-test). Selected HDFS snapshot/recovery, atomic
+publish and crash/rerun recovery were demonstrated on-cluster (#55).
+
+Carried forward as explicit **out-of-acceptance** caveats (not GS-05 gates):
+true simultaneous multi-host lock contention and stale-lock reclaim are
+unproven, the manifest digest is not an immutability lease over later-streamed
+bytes, and there is still **no full-year lake run or GS-13 capacity approval** —
+full-year execution and capacity are GS-13/GS-14 delivery gates, not GS-05.
 
 **Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
 (7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
@@ -454,6 +467,43 @@ of source event time, not a measured sink acknowledgement; trailing unconfirmed
 closed gaps stay pending under the lateness watermark rather than being emitted.
 No Spark, no live feed, no multi-vessel watermark, no deployed replay.
 
+### GS-09 replay on REAL GS-05 output — bounded one-day slice (this branch)
+
+The driver had only ever run on PyArrow-written fixtures. Running it on the real
+published Jan-2 silver `heard_at` (the reviewed generation `silver-2024-01-02`,
+`source_snapshot 99d28685…`) surfaced and fixed two things fixtures hid:
+
+1. **Timestamp contract mismatch (fixed).** GS-05 writes `event_time_utc` via
+   Spark under a UTC session; by default it lands as `timestamp[ns]`, tz-**naive**
+   (INT96). The driver's `_validate_schema` required `timestamp[us, tz=UTC]`, so
+   it rejected real GS-05 output outright. The validator now accepts any
+   timestamp precision with tz `UTC` or `None` (`read_heard_at_day` stamps UTC);
+   a non-timestamp type is still rejected. Two regression tests pin this
+   (`test_reads_real_gs05_style_naive_nanosecond_timestamps`,
+   `test_non_timestamp_event_time_is_still_rejected`), now wired into the hosted
+   `spark-parity` gate via `make test-spark`.
+2. **Real same-time conflicts (fail-closed, deferred).** Real AIS contains
+   same-event-time receipts for a vessel (GS-05 flags `same_time_conflict` /
+   `duplicate_multiplicity`). The single-MMSI replay state refuses to fabricate
+   an order and raises. The runner partitions MMSIs into clean vs conflicting,
+   replays the clean set, and **counts** the conflicting ones (set aside whole,
+   never dropped row-by-row). Resolving them needs a conflict policy and is
+   deferred.
+
+Evidence: `scripts/gs09_real_day_replay.py`, `docs/gs09_real_day_replay_run.json`,
+status `passed`. On the first event-time hour of the real day — **299,993 rows /
+11,420 MMSIs** — 1 MMSI (53 rows) was deferred for a same-time conflict and
+**11,419 MMSIs / 299,940 rows** replayed. With a replay silence cadence of 600 s
+(a replay parameter, **not** the GS-06 coverage threshold), it emitted **2,439
+transitions: 792 `provisional`, 1,647 `unknown`, zero `final`/`censored`**
+(acquisition 601–3595 s, median 1281 s). All invariants held on real rows: exact
+frozen-schema validation, single `source_snapshot` binding, window-length
+invariance (60 s vs single window: identical ordered alerts and final states),
+and a mid-run checkpoint save→restore that reproduced identical state and
+finished without re-emitting a past alert. Still bounded: one hour of one day,
+no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
+live feed; GS-09 stays `planned`/partial on the manifest.
+
 ## GS-13 — in progress, not approved
 
 HEAD-probed all 366 source objects, 366 reachable, zero HEAD failures:
@@ -547,6 +597,27 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
+
+**Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
+replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
+bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
+typed bronze 669,366,909; silver 586,036,263 + 589,372,976; quarantine 0) scaled
+over four measured seasonal days, and tests the year against measured cluster
+free (`hdfs dfs -df /`: 3.9 TiB total, 1.29 TiB free). The binding limit is
+cluster-wide free space, NOT the five 500 GiB home quotas (2.5 TiB aggregate):
+the shared cluster is 63% full. On a fresh first publish or under unimplemented per-day cleanup, peak-sized
+full retention at R1 is **939.9 GiB steady-state** plus one day's ~1.48 GiB
+silver-swap transient; it fits while preserving a separate 100 GiB reserve.
+Retaining an old silver generation per day (#55 does not clean up; 1,480.6 GiB) and per-day publish at R3
+(2,819.7 GiB) do not fit. Receipt `docs/gs13_capacity_projection.json`;
+worksheet `docs/capacity_worksheet.md`; 12 tests. **Fit is not approval**: only
+4/366 row-count days and one day's stage bytes are measured; gold=0 (not built),
+checkpoints=0 (local scratch). sn4272's usage is directly measured; ak12486's
+13.9 G of 500 G (2026-12-11) is author-reported and approximated as GiB; the
+other three owners are placeholders. The cluster-free snapshot must be re-read
+before any full-year run. The PO still needs a defensible full-year row model,
+independently measured current home quota/free/used readings, publish/retention
+and replication decisions, and gold sizing. GS-13 stays `in_progress`.
 
 ## Report drafts (T3 sections; GS-15 not started)
 

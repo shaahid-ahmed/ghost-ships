@@ -160,3 +160,49 @@ The proposal's "100+ GB compressed, ~335 MB/day" is close but high: the real rel
 uncompressed CSV alone is ~400 GiB, which is why bronze Parquet is the pivotal unmeasured
 number: if Parquet lands near 1/4 of CSV, the retained lake is plausible on a shared quota; if
 it lands near 1/1, the year does not fit without a scope decision (PLAN section 8).
+
+## Measured full-year projection (GS-13, 2026-12-13) — a fit, NOT an approval
+
+`scripts/gs13_capacity_projection.py` (receipt `docs/gs13_capacity_projection.json`)
+projects the 366-day footprint from the measured per-stage per-row bytes
+(2024-01-02 anchor, replication 1) applied to a per-day row model, and tests it
+against **measured cluster capacity**.
+
+**Binding limit found:** cluster-wide HDFS free is **1,419,047,407,616 B (~1.29 TiB)**
+(`hdfs dfs -df /`: 3.9 TiB total, 63% used), which is **far below** the aggregate
+of the five 500 GiB home quotas (2.5 TiB). So free cluster space, not the
+per-home quota, decides feasibility. This is a snapshot of a **shared** cluster
+(other courses use it); the verdicts below hold at measurement time only and must
+be re-measured right before any full-year run.
+
+The **retention model** matters: #55 publishes one silver generation per day but
+**does not delete old generations** (`hdfs_publication.py:12`). A fresh first
+publish, or a proposed per-day cleanup policy (not implemented), has no
+retained old generations in steady state. Reserve one additional peak silver
+day during a swap, separately from the 100 GiB shared reserve. Without a
+cleanup policy, an old generation can remain for every day.
+
+| Scenario (peak = every day sized at the largest of 4 measured days; R = replication) | Year total | vs 1.29 TiB free |
+|---|---|---|
+| **Fresh first publish or unimplemented cleanup, peak, R1** | **939.9 GiB** | **FITS** (planner OK, 366 days) |
+| Full retention, per-day publish, mean rows, R1 | 809.9 GiB | FITS (planner OK) |
+| No typed-bronze retention, per-day publish, peak, R1 | 632.0 GiB | FITS (planner OK) |
+| One old generation retained per day (current code permits), peak, R1 | 1,480.6 GiB | **EXCEEDS** |
+| Full retention, per-day publish, peak, **R3** | 2,819.7 GiB | grossly EXCEEDS |
+
+(Cross-check: the measured raw compressed total is 83.69 GiB across 366 files; the
+peak row-model raw projection over-provisions above that, as intended for a worst case.)
+
+**Finding (corrected per review #64):** for a **fresh first publish, or
+unimplemented per-day cleanup**, the modelled 2024 lake **fits** the dated
+cluster-free snapshot at R1 (~940 GiB steady-state + one-day transient +
+100 GiB reserve). It does **not** fit with one old generation retained per
+day under current no-cleanup code, or at R3. Neither fit authorizes a run.
+
+**Approval blockers (GS-13 stays open until the PO resolves these):** full 366-day
+row counts or a defensible seasonal model (only 4 days measured); the **remaining
+three** owners' measured home quota/free/used (sn4272 directly measured;
+ak12486 author-reported 13.9 G of 500 G on 2026-12-11, approximated as GiB
+for this model; fresh independently measured usage is still needed); a retention + publish-model
+decision; a replication decision; gold sizing once a gold stage exists. gold = 0 (not built); replay
+checkpoints = 0 (local scratch, outside the HDFS quota per the shard_plan contract).
