@@ -52,10 +52,16 @@ def fixture():
                row("368000003", "00:00:01", (NY[0], NY[1] + 0.00036))]
     fields += [row("368000004", "00:00:00", NY), row("368000004", "00:01:00", (181.0, 91.0))]
     fields += [row("368000005", "00:00:00", FAR)]
-    # vessel 6: the PR #39 review case, a far-away return 23 h later (separate episode)
+    # vessel 6: the PR #39 review case, a far-away return 23 h later (separate episode) --
+    # the whole pattern stood on its own inside episode 0, so this is no longer a split
     fields += [row("368000006", t, p) for t, p in (
         ("00:00:00", NY), ("00:01:00", NY), ("00:02:00", NY), ("00:03:00", FAR),
         ("00:04:00", FAR), ("00:05:00", FAR), ("23:00:00", NY))]
+    # vessel 7: a genuine load-bearing split -- NY, long silence, FAR, long silence, NY --
+    # each episode has one track, so the gap is what supplies the second substantial track
+    fields += [row("368000007", t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")]
+    fields += [row("368000007", t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")]
+    fields += [row("368000007", t, NY) for t in ("01:20:00", "01:21:00", "01:22:00")]
     records = [adapt_row(f, source_date=DAY, source_sha256=SHA, ordinal=i)
                for i, f in enumerate(fields, 1)]
     n = len(records)
@@ -65,15 +71,16 @@ def fixture():
     return records
 
 
-def single_pass(records):
+def single_pass(records, window=None):
     proj = project_evidence(records, source_date=DAY, source_sha256=SHA, source_file=FILE,
                             source_snapshot=SNAPSHOT, max_records=len(records))
     return (proj["counts"],
-            check_identity_evidence(proj["positions"], PARAMS, max_records=len(records)),
+            check_identity_evidence(proj["positions"], PARAMS, max_records=len(records),
+                                    window=window),
             static_identity_report(proj["bronze"], churn_enabled=False, churn_max_identities=5))
 
 
-def partitioned(records, workdir, n_buckets, max_bucket_records=10_000):
+def partitioned(records, workdir, n_buckets, max_bucket_records=10_000, window=None):
     from ghost_ships.detectors.identity_partitioned import check_partitioned, partition_records
     summary = partition_records(iter(records), workdir, n_buckets=n_buckets,
                                 source_date=DAY, source_sha256=SHA)
@@ -81,7 +88,8 @@ def partitioned(records, workdir, n_buckets, max_bucket_records=10_000):
                                source_sha256=SHA, source_file=FILE,
                                source_snapshot=SNAPSHOT,
                                max_bucket_records=max_bucket_records,
-                               churn_enabled=False, churn_max_identities=5)
+                               churn_enabled=False, churn_max_identities=5,
+                               window=window)
     return summary, result
 
 
@@ -93,6 +101,7 @@ class TestPartitionedParity(unittest.TestCase):
         self.assertGreater(identity["counts"]["duplicate_groups_in_conflict"], 0)
         self.assertGreater(identity["counts"]["edges_clock_sensitive"], 0)
         self.assertGreater(identity["counts"]["episodes"], identity["counts"]["mmsis"])
+        self.assertGreater(identity["counts"]["split_patterns"], 0)  # vessel 7, genuine split
         for n in (1, 2, 3, 7):
             with self.subTest(buckets=n), tempfile.TemporaryDirectory() as tmp:
                 summary, result = partitioned(records, Path(tmp), n)
@@ -100,6 +109,17 @@ class TestPartitionedParity(unittest.TestCase):
                 self.assertEqual(result["static"], static)
                 self.assertEqual(result["projection_counts"], counts)
                 self.assertEqual(sum(summary["bucket_rows"]), counts["bronze"])
+
+    def test_window_censoring_and_event_ids_survive_partitioning(self):
+        records = fixture()
+        window = (f"{DAY}T00:00:00Z", f"{DAY}T23:59:59Z")
+        _, identity, _ = single_pass(records, window)
+        self.assertTrue(identity["window"]["evaluated"])
+        self.assertGreater(identity["counts"]["episodes_left_censored"], 0)
+        for n in (1, 3, 7):
+            with self.subTest(buckets=n), tempfile.TemporaryDirectory() as tmp:
+                _, result = partitioned(records, Path(tmp), n, window=window)
+                self.assertEqual(result["identity"], identity)
 
     def test_quarantine_is_counted_with_reasons_and_rows_conserve(self):
         with tempfile.TemporaryDirectory() as tmp:
