@@ -356,6 +356,44 @@ class TestPersistence(unittest.TestCase):
         [split] = out["split_patterns"]
         self.assertEqual(split["source_days"], [{"source_date": DAY, "source_sha256": SHA}])
 
+    def test_a_complete_earlier_episode_does_not_suppress_a_later_split(self):
+        # Review of #46 at 1e6f605: an episode with a complete persistent pattern used to
+        # suppress every split record for the MMSI, including an unrelated later pattern
+        # that gaps genuinely split. Suppression must be scoped to the complete pattern.
+        C, D = (-80.0, 30.0), (-77.0, 32.0)
+        later = ([spec(t, C) for t in ("03:00:00", "03:01:00", "03:02:00")] +
+                 [spec(t, D) for t in ("03:40:00", "03:41:00", "03:42:00")])
+        complete = [spec(f"00:{2 * i:02d}:00", NY if i % 2 == 0 else FAR) for i in range(8)]
+        alone = check(positions(*later))
+        both = check(positions(*complete, *later))
+        self.assertEqual(both["multi_track"][0]["status"], "persistent_multi_track_candidate")
+        [split_alone] = alone["split_patterns"]
+        [split_both] = both["split_patterns"]
+
+        def shape(rec):
+            return sorted((t["n_fixes"], t["start"], t["end"], t["n_episodes"])
+                          for t in rec["tracks"])
+        self.assertEqual(shape(split_both), shape(split_alone))
+        self.assertEqual(shape(split_both), [(3, f"{DAY}T03:00:00Z", f"{DAY}T03:02:00Z", 1),
+                                             (3, f"{DAY}T03:40:00Z", f"{DAY}T03:42:00Z", 1)])
+        self.assertEqual(split_both["episodes_spanned"], 2)
+        self.assertEqual(split_both["cross_gap_jumps"], split_alone["cross_gap_jumps"])
+        # the complete NY/FAR pattern is not folded into the split record
+        keys_complete = {k for r in positions(*complete) for k in [r["source_row_key"]]}
+        self.assertFalse(keys_complete & {k for t in split_both["tracks"]
+                                          for k in t["source_row_keys"]})
+
+    def test_split_record_binds_its_source_snapshot(self):
+        # Review of #46 at 1e6f605: changing only the snapshot left the record unchanged.
+        specs = ([spec(t, NY) for t in ("00:00:00", "00:01:00", "00:02:00")] +
+                 [spec(t, FAR) for t in ("00:40:00", "00:41:00", "00:42:00")])
+        rows = positions(*specs)
+        [a] = check(rows)["split_patterns"]
+        self.assertEqual(a["source_snapshot"], rows[0]["source_snapshot"])
+        [b] = check([{**r, "source_snapshot": "c" * 64} for r in rows])["split_patterns"]
+        self.assertEqual(b["source_snapshot"], "c" * 64)
+        self.assertNotEqual(a, b)
+
     def test_no_split_record_without_two_substantial_tracks_across_episodes(self):
         cases = {
             "one track across a gap": [spec(t, NY) for t in

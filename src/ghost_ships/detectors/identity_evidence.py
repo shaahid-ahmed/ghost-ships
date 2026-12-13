@@ -86,8 +86,10 @@ CHECK_LIMITATIONS = (
     "than the episode gap and at window boundaries (no cross-window state). A multi-track "
     "pattern whose whole-run tracks genuinely need fixes from more than one episode to "
     "reach clone_min_track_fixes is reported as a split_patterns record "
-    "(censored_by_episode_gap), never as a candidate; if the pattern was already fully "
-    "observable inside a single episode, no split record is produced for it. Separately, a "
+    "(censored_by_episode_gap, bound to the run's source_snapshot), never as a candidate; "
+    "load-bearing is judged per pair of tracks, so a pattern already fully observable "
+    "inside a single episode gets no split record and does not suppress a split of other "
+    "tracks, and its tracks are not re-paired across gaps. Separately, a "
     "cross-gap pair may be reported on the positive-dt speed path as exceeds_review_threshold "
     "(its clock-bounded lower bound exceeds the review threshold) or as clock_sensitive (only "
     "its nominal speed does, which a gap just past the clock-tolerance margin can still "
@@ -425,7 +427,8 @@ def check_identity_evidence(rows, params: IdentityParams, *, max_records: int,
                               right_censored=right)
                 multi.append(record)
         if len(episodes) > 1:
-            found = _split_record(mmsi, episodes, params, row_provenance)
+            found = _split_record(mmsi, episodes, params, row_provenance,
+                                   staged[0].snapshot)
             if found is not None:
                 record, (t_first, t_last) = found
                 record["left_censored"], record["right_censored"] = edges_of(t_first, t_last)
@@ -501,53 +504,80 @@ def _assign_tracks(steps, thr, tol):
     return tracks, label
 
 
-def _split_record(mmsi, episodes, params, row_provenance) -> dict | None:
-    """Censored record for a multi-track pattern that episode gaps actually split apart.
+def _split_record(mmsi, episodes, params, row_provenance, snapshot):
+    """Censored record for multi-track patterns that episode gaps actually split apart.
 
-    Tracks are assigned over the MMSI's whole run, ignoring episode gaps. A pattern is
-    reported as split only when the gap is load-bearing: at least two of these tracks
-    reach ``clone_min_track_fixes`` and no single episode, taken alone, already supplies
-    ``clone_min_track_fixes`` fixes from two or more of them. If one episode does, the
-    candidate stood on its own inside that episode -- a fix the whole-run assignment
-    happens to attach to one of its tracks from a later episode (a compatible return
-    visit, say) does not mean the gap split anything, so no record is produced. Where the
-    record is produced it is never a candidate and carries no switch or co-presence count.
+    Tracks are assigned over the MMSI's whole run, ignoring episode gaps; tracks with at
+    least ``clone_min_track_fixes`` fixes are substantial. Each **pair** of substantial
+    tracks is judged on its own:
+
+    - complete: some single episode supplies ``clone_min_track_fixes`` fixes from *both*
+      tracks, so that pattern was fully observable inside the episode (and is reported,
+      if at all, by that episode's multi-track record). The gap is not load-bearing for
+      this pair, e.g. a compatible return visit attached from a later episode.
+    - split: no single episode does, and the pair's fixes span more than one episode.
+
+    Only split pairs are reported; a complete pair elsewhere in the MMSI's run never
+    suppresses them. A track that already forms a complete pair is attributed to that
+    pattern and is not re-paired across gaps (conservative: a split involving it is not
+    reported). The record lists the tracks that belong to at least one split pair,
+    the episodes those tracks span, and cross-gap jumps between those tracks' fixes. It
+    binds the run's ``source_snapshot`` and source days. It is never a candidate and
+    carries no switch or co-presence count.
+
+    Returns ``(record, (t_first, t_last))`` -- the spanned episodes' first and last times,
+    for the caller to flag ``left_censored``/``right_censored`` against a declared window --
+    or ``None`` if no pair is split.
     """
     thr, tol = params.review_max_knots, params.clock_tolerance_s
     steps = [step for ep in episodes for step in ep]
     episode_of = {step[0]: i for i, ep in enumerate(episodes) for step in ep}
-    tracks, _ = _assign_tracks(steps, thr, tol)
-    big = [(i, tr) for i, tr in enumerate(tracks) if len(tr) >= params.clone_min_track_fixes]
-    spanned = sorted({episode_of[p.t] for _, tr in big for p in tr})
-    if len(big) < 2 or len(spanned) < 2:
+    tracks, label = _assign_tracks(steps, thr, tol)
+    big = [i for i, tr in enumerate(tracks) if len(tr) >= params.clone_min_track_fixes]
+    fixes = Counter((episode_of[p.t], i) for i in big for p in tracks[i])
+    episodes_of = {i: {episode_of[p.t] for p in tracks[i]} for i in big}
+    minimum = params.clone_min_track_fixes
+    pairs = [(i, j) for x, i in enumerate(big) for j in big[x + 1:]]
+
+    def complete(i, j):
+        return any(fixes[(e, i)] >= minimum and fixes[(e, j)] >= minimum
+                   for e in episodes_of[i] & episodes_of[j])
+
+    # Tracks of a pattern already complete inside one episode belong to that pattern and
+    # are not re-paired across gaps with unrelated tracks (conservative: a split involving
+    # such a track is not reported).
+    in_complete = {k for i, j in pairs if complete(i, j) for k in (i, j)}
+    split_tracks = set()
+    for i, j in pairs:
+        if (i in in_complete or j in in_complete or
+                len(episodes_of[i] | episodes_of[j]) < 2):
+            continue
+        split_tracks.update((i, j))
+    if not split_tracks:
         return None
-    per_episode_fixes = Counter()
-    for i, tr in big:
-        for p in tr:
-            per_episode_fixes[(episode_of[p.t], i)] += 1
-    for e in spanned:
-        sufficient = sum(1 for (ep, _idx), n in per_episode_fixes.items()
-                          if ep == e and n >= params.clone_min_track_fixes)
-        if sufficient >= 2:
-            return None
+    reported = sorted(split_tracks)
+    spanned = sorted(set().union(*(episodes_of[i] for i in reported)))
     jumps = 0
     for prev, nxt in zip(episodes, episodes[1:]):
         (_, _, last), (_, _, first) = prev[-1], nxt[0]
-        if any(_lower_knots(_dist(a, b), b.t - a.t, tol) > thr for a in last for b in first):
+        if any(label[a] in split_tracks and label[b] in split_tracks and
+               _lower_knots(_dist(a, b), b.t - a.t, tol) > thr for a in last for b in first):
             jumps += 1
-    days = sorted({row_provenance[k] for _, tr in big for p in tr for k in p.row_keys})
+    days = sorted({row_provenance[k] for i in reported for p in tracks[i] for k in p.row_keys})
     span = (episodes[spanned[0]][0][0], episodes[spanned[-1]][-1][0])
     return {
         "mmsi": mmsi, "status": "censored_by_episode_gap",
         "reason": "two or more substantial tracks reach clone_min_track_fixes only by "
                   "combining fixes from more than one episode; persistence across the gap "
                   "is not evaluated, so this is neither a candidate nor a negative",
+        "source_snapshot": snapshot,
         "episodes_spanned": len(spanned), "episode_max_gap_s": params.episode_max_gap_s,
         "cross_gap_jumps": jumps,
-        "source_days": [{"source_date": d, "source_sha256": s} for d, s in days],
-        "tracks": [{"track": i, "n_fixes": len(tr), "start": tr[0].time, "end": tr[-1].time,
-                    "n_episodes": len({episode_of[p.t] for p in tr}),
-                    "source_row_keys": [k for p in tr for k in p.row_keys]} for i, tr in big],
+        "source_days": [{"source_date": d, "source_sha256": h} for d, h in days],
+        "tracks": [{"track": i, "n_fixes": len(tracks[i]), "start": tracks[i][0].time,
+                    "end": tracks[i][-1].time, "n_episodes": len(episodes_of[i]),
+                    "source_row_keys": [k for p in tracks[i] for k in p.row_keys]}
+                   for i in reported],
     }, span
 
 

@@ -54,6 +54,39 @@ jobs:
       - name: Hash-locked dev dependencies (PySpark 3.5.3 / Py4J 0.10.9.7, as on NYU Dataproc)
         run: |
           python3 -m pip install --require-hashes -r requirements-dev.lock
+          python3 -m pip install --require-hashes -r requirements-parquet.lock
           python3 -m pip check
-      - name: GS-06 global-sort oracle vs partitioned Spark parity
+          python3 -c 'import pyspark, pyarrow; print(pyspark.__version__, pyarrow.__version__)'
+      - name: zstd integration prerequisite
+        run: |
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          zstd --version
+      - name: GS-06 Spark parity and GS-05 silver/pre-selection publication regressions
         run: make test-spark
+  parquet-pilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-parquet.lock
+      - name: Hash-locked core and local Parquet pilot dependency
+        run: |
+          python3 -m pip install -r requirements.txt
+          python3 -m pip install --require-hashes -r requirements-parquet.lock
+          python3 -m pip check
+          python3 -c 'import pyarrow; print(pyarrow.__version__)'
+      - name: zstd integration prerequisite
+        run: |
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          zstd --version
+      - name: GS-05 typed bronze/quarantine and HDFS handoff planning fixtures (no data or secrets)
+        run: PYTHONPATH=src python3 -m unittest tests.test_lake_parquet_day tests.test_lake_distributed_day -v

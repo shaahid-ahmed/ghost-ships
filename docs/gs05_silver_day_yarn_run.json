@@ -1,0 +1,143 @@
+{
+  "application_id": "application_1788279331828_16250",
+  "counts": {
+    "heard_at": 7292731,
+    "positions": 7292731
+  },
+  "input_bronze": "hdfs:///user/sn4272_nyu_edu/ghost-ships/typed-bronze/99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70/date=2024-01-02/bronze.parquet",
+  "master": "yarn",
+  "max_records": 10000000,
+  "note": "Single bounded day; application_id must be paired with a saved `yarn application -status` showing SUCCEEDED. Not a published selected-snapshot lake and not annual-capacity evidence.",
+  "output_run_dir": "hdfs:///user/sn4272_nyu_edu/ghost-ships/silver-runs/20261212T011353Z",
+  "schemas": {
+    "heard_at": [
+      [
+        "date",
+        "string"
+      ],
+      [
+        "source_date",
+        "string"
+      ],
+      [
+        "source_file",
+        "string"
+      ],
+      [
+        "source_sha256",
+        "string"
+      ],
+      [
+        "source_row_key",
+        "string"
+      ],
+      [
+        "source_snapshot",
+        "string"
+      ],
+      [
+        "schema_version",
+        "string"
+      ],
+      [
+        "mmsi",
+        "string"
+      ],
+      [
+        "event_time_utc",
+        "timestamp"
+      ],
+      [
+        "longitude",
+        "double"
+      ],
+      [
+        "latitude",
+        "double"
+      ],
+      [
+        "has_valid_position",
+        "boolean"
+      ],
+      [
+        "qc_flags",
+        "array<string>"
+      ],
+      [
+        "same_time_conflict",
+        "boolean"
+      ],
+      [
+        "duplicate_multiplicity",
+        "bigint"
+      ]
+    ],
+    "positions": [
+      [
+        "date",
+        "string"
+      ],
+      [
+        "source_date",
+        "string"
+      ],
+      [
+        "source_file",
+        "string"
+      ],
+      [
+        "source_sha256",
+        "string"
+      ],
+      [
+        "source_row_key",
+        "string"
+      ],
+      [
+        "source_snapshot",
+        "string"
+      ],
+      [
+        "schema_version",
+        "string"
+      ],
+      [
+        "mmsi",
+        "string"
+      ],
+      [
+        "event_time_utc",
+        "timestamp"
+      ],
+      [
+        "longitude",
+        "double"
+      ],
+      [
+        "latitude",
+        "double"
+      ],
+      [
+        "sog_knots",
+        "double"
+      ],
+      [
+        "qc_flags",
+        "array<string>"
+      ],
+      [
+        "same_time_conflict",
+        "boolean"
+      ],
+      [
+        "duplicate_multiplicity",
+        "bigint"
+      ]
+    ]
+  },
+  "source_date": "2024-01-02",
+  "source_sha256": "43bf674d62fddb69251f891fa2e3d92bcc98b3e764298130a5827b3be62d382d",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "spark_version": "3.5.3",
+  "status": "silver_day_yarn_readback_ok_not_published_lake"
+}

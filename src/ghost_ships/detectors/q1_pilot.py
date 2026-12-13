@@ -130,15 +130,31 @@ def _rows_to_receipts(path, keep, stats):
 
 
 def load_receipts(eval_path, baseline_paths, region: Region, stats: dict) -> list:
+    """One evaluation day: the pilot's selection (see load_receipts_window)."""
+    return load_receipts_window([eval_path], baseline_paths, region, stats)
+
+
+def load_receipts_window(eval_paths, baseline_paths, region: Region, stats: dict) -> list:
+    """Receipts for one or more evaluation days plus earlier baseline days.
+
+    Focal vessels: a valid MMSI with a valid position inside the core box on ANY evaluation day
+    (any timestamp). Every evaluation day keeps every usable receipt of every focal vessel, so a
+    focal vessel's timeline is complete across the evaluation days, plus positioned receipts of
+    anyone inside the margin box. Baseline days keep margin receipts only (peer evidence).
+    """
+    eval_paths = list(eval_paths)
     focal = set()
-    for row in stream_rows(eval_path):  # pass 1: who is in the core region on the evaluation day
-        if len(row) > I_LAT and MMSI_RE.fullmatch(row[I_MMSI]):
-            pos = _position(row[I_LAT], row[I_LON])
-            if pos and region.in_core(*pos):
-                focal.add(row[I_MMSI])
+    for eval_path in eval_paths:  # pass 1: who is in the core region on an evaluation day
+        for row in stream_rows(eval_path):
+            if len(row) > I_LAT and MMSI_RE.fullmatch(row[I_MMSI]):
+                pos = _position(row[I_LAT], row[I_LON])
+                if pos and region.in_core(*pos):
+                    focal.add(row[I_MMSI])
     stats["focal_vessels"] = len(focal)
     near = lambda pos: pos is not None and region.in_margin(*pos)
-    receipts = _rows_to_receipts(eval_path, lambda m, pos: m in focal or near(pos), stats)
+    receipts = []
+    for eval_path in eval_paths:
+        receipts += _rows_to_receipts(eval_path, lambda m, pos: m in focal or near(pos), stats)
     for path in baseline_paths:
         receipts += _rows_to_receipts(path, lambda m, pos: near(pos), stats)
     return receipts

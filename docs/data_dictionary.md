@@ -52,16 +52,63 @@ for GS-07 is in [silver_positions_contract.md](silver_positions_contract.md): va
 rows only, separate `heard_at` receipts, T2-derived H3, and explicit conflict/multiplicity.
 The proposed T1 [heard-at contract](silver_heard_at_contract.md) pins receipt
 provenance, nullable positioned coordinates and same-time conflict behavior;
-`project_evidence` implements only a bounded in-memory projection, not a persisted
-Spark/Parquet lake or verified input snapshot. Gold event schema, provisional
-alert IDs vs canonical final IDs, run
+`project_evidence` is the bounded in-memory reference projection. Merged #49
+adds a persisted local silver writer and a one-day Spark/YARN `heard_at` /
+`positions` read-back (7,292,731 rows each on 2024-01-02); this is not an
+atomic selected HDFS snapshot. The source-bound typed Parquet audit matched
+all 7,292,731 physical Jan-2 rows; that day had no real quarantine rows.
+Gold event schema, provisional alert IDs vs canonical final IDs, run
 manifests and censoring are specified in PLAN section 4.
 
 ## Volume (measured, see `docs/capacity_worksheet.md`)
 
 83.69 GiB compressed across 366 files; 3.78x decompression ratio; 7,292,731 rows in one day;
-~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Bronze Parquet size
-is still **unmeasured** and is the number the capacity gate turns on.
+~316 GiB uncompressed CSV and ~3.3 billion rows projected for the year (single-day extrapolation, not a seasonal capacity estimate). Local typed bronze/quarantine is
+**669,366,909 B** for Jan-2 (zero real quarantine); one YARN day of both silver
+branches totals **1,175,409,239 B**. These are not representative seasonal
+sizes or full-year approval; the stress calculation and quota are in the
+[capacity worksheet](capacity_worksheet.md).
+
+## 2024-export sentinel/code authority — resolved (GS-05)
+
+The observed `csv2/csv2024` 17-column snake-case `.csv.zst` header above is the
+physical parsing contract. NOAA's broadcast-points data dictionary (updated
+2026-07-31, [3]) carries two tables: a **2018–2024** table (PascalCase, `LAT`
+before `LON`, `TransceiverClass`, no domain/null columns) and a **2025-to-present**
+Marine Cadastre table that is snake-case/longitude-first and, uniquely, publishes
+an explicit **Valid Domain** and **Null Allowed** per field (sog `0 to 99.9`,
+cog `0 to 359.9`, heading `0 to 359`, longitude `-179.99999 to 179.99999`,
+latitude `-89.99999 to 89.99999`; sog/cog/heading `Null Allowed = Y`). The actual
+`csv2/csv2024` daily files (re-exported 2026-03-24, [2]) match the **2025-present**
+table field-for-field, not the 2018–2024 one.
+
+We resolved the authority empirically rather than by label. A full-file scan of
+four seasonally-spread real 2024 days — 2024-01-02, -04-15, -07-15, -10-15,
+**33,923,300 rows** (`scripts/gs05_source_convention_scan.py`,
+`docs/gs05_source_convention_scan.json`) — shows every file carries the exact
+2025-present header, and that **unavailability is represented only as blank/null**:
+every `sog`/`cog`/`heading` value is either blank or inside the published Valid
+Domain, and the legacy AIS in-band sentinels (`sog 102.3`, `cog 360.0`,
+`heading 511`, and `lon 181` / `lat 91`) **never occur** (0 of 33.9M), with **0**
+out-of-domain values; longitude/latitude are always present and in range. This is
+consistent with NOAA's FAQ ([4]), which scopes `heading 511` to **pre-2015** data
+and frames `102.3`/`360.0` as the legacy unavailable encoding. So for this export
+the authoritative field rule is the 2025-present dictionary's null + Valid-Domain
+convention: **blank = unavailable** (classified `missing`), not an in-band sentinel.
+
+**Caveat (documented, PO-accepted):** NOAA labels that dictionary table "2025 to
+present" and has not separately re-labeled the re-exported 2024 daily files. This
+closure therefore rests on measured schema-and-convention conformance of the actual
+2024 `csv2/csv2024` files ([2][3][4]) plus the FAQ's sentinel scoping ([4]), not on
+an explicit NOAA statement that 2024 uses the current schema. The ingest policy
+stays **flags-only and raw-preserving**: `validation.py` keeps every raw string and
+source key, classifies blanks as `missing`, and still defensively flags the legacy
+sentinel values (measured absent here) and out-of-range values rather than
+converting or repairing them. No 2025-present code-table (vessel_type/status/cargo)
+domain filter is applied as a rejection rule; those `*` lookup domains are recorded
+for interpretation only. If NOAA later publishes a 2024-specific mapping or a
+code-table artifact, reconcile it against this header and the measured convention
+and negative-test any new normalization.
 
 ## Reference layers (GS-03, see [reference_layers.md](reference_layers.md))
 
@@ -80,5 +127,8 @@ API caches out of git.
 
 ## Sources
 
-[1] https://www.fisheries.noaa.gov/inport/item/73064
-[2] https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html
+[1]: https://www.fisheries.noaa.gov/inport/item/73064
+[2]: https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/index.html
+[3]: https://coast.noaa.gov/data/marinecadastre/ais/data-dictionary.pdf
+[4]: https://coast.noaa.gov/data/marinecadastre/ais/faq.pdf
+[5]: https://www.fisheries.noaa.gov/inport/item/77594

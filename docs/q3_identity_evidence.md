@@ -48,34 +48,65 @@ isolated jumps and multi-track records are built per episode and reset at each l
 so a report hours later cannot add switches or co-presence to an earlier episode. Each
 multi-track record carries `episode_start`, `episode_end` and `episode_seconds`.
 
-**Split patterns are reported as censored, never as candidates -- but only when the gap
-itself is load-bearing.** A multi-track record is emitted only for an episode that itself
-contains two or more tracks. To keep a pattern that gaps split apart from disappearing, each
-MMSI with more than one episode is also assigned tracks over its whole run, ignoring the
-gaps. A `split_patterns` record with status `censored_by_episode_gap` is emitted only when at
-least two of these whole-run tracks reach `clone_min_track_fixes`, their fixes span more than
-one episode, *and* no single episode, taken alone, already supplies `clone_min_track_fixes`
-fixes from two or more of them. If one episode does, the candidate stood on its own inside
-that episode: a fix the whole-run assignment happens to attach to one of its tracks from a
-later episode (a compatible return visit, say) does not mean the gap split anything, so no
-record is produced for it. Where the record is produced, it lists the substantial tracks
-(fixes, start, end, number of episodes, row keys), `episodes_spanned`, `cross_gap_jumps`
-(episode boundaries whose jump exceeds the clock-bounded review threshold), and `source_days`
-(the `source_date`/`source_sha256` pairs backing those tracks' row keys, since that lineage
-can change while `split_patterns` stays identical). It carries no switch or co-presence count
-and never becomes a candidate: persistence across gaps is not evaluated, so it is neither
-evidence for nor against a pattern.
+**Split patterns are reported as censored, never as candidates -- when the gap itself is
+load-bearing.** A multi-track record is emitted only for an episode that itself contains two
+or more tracks. To keep a pattern that gaps split apart from disappearing, each MMSI with more
+than one episode is also assigned tracks over its whole run, ignoring the gaps; tracks with at
+least `clone_min_track_fixes` fixes are substantial. Each **pair** of substantial tracks is
+judged on its own:
 
-Separately from any `split_patterns` record, the positive-dt speed path reports a pair of
-reports on either side of an episode gap as an `exceeds_review_threshold` edge only if that
-pair's clock-bounded speed exceeds the review threshold; a slow cross-gap pair leaves no
-reported edge either (`test_slow_cross_gap_jump_leaves_no_output`), and across a **window
-boundary** there is no cross-window edge at all, since no state is carried between windows
-(GS-09; `test_separate_windows_have_no_cross_window_edge`). A pattern cut by a window
-boundary cannot be completed, but it is no longer invisible when the window is declared (see
-"Window-boundary censoring" below). `test_pattern_split_into_single_track_episodes_emits_no_multi_track_record` pins that a
-fast cross-gap jump does still leave its own speed edge even when no multi-track record is
-possible.
+- **complete:** some single episode supplies `clone_min_track_fixes` fixes from *both* tracks,
+  so that pattern was fully observable inside the episode and is reported, if at all, by that
+  episode's multi-track record. A fix the whole-run assignment attaches from a later episode
+  (a compatible return visit, say) does not make the gap load-bearing.
+- **split:** no single episode does, and the pair's fixes span more than one episode.
+
+A `split_patterns` record with status `censored_by_episode_gap` is emitted when at least one
+pair is split. A complete pair elsewhere in the same MMSI's run never suppresses it. A track
+that already forms a complete pair is attributed to that pattern and is not re-paired across
+gaps with unrelated tracks (conservative: a split involving such a track is not reported).
+The record lists the tracks that belong to split pairs (fixes, start, end, number of
+episodes, row keys), `episodes_spanned`, `cross_gap_jumps` (episode boundaries where a jump
+between those tracks' fixes exceeds the clock-bounded review threshold), the run's
+`source_snapshot`, and `source_days` (the `source_date`/`source_sha256` pairs behind those
+row keys). It carries no switch or co-presence count and never becomes a candidate:
+persistence across gaps is not evaluated, so it is neither evidence for nor against a
+pattern.
+
+Separately from any `split_patterns` record, the positive-dt speed path evaluates the pair of
+reports on either side of each gap like any other pair:
+
+- **Across an episode gap, inside one window:** the speed path evaluates the pair of reports
+  on either side of the gap like any other pair, so it can leave one of two edges or none:
+  - `exceeds_review_threshold`, if the pair's clock-bounded lower-bound speed exceeds the
+    review threshold;
+  - `clock_sensitive`, if only its nominal speed exceeds the threshold (the lower bound,
+    computed with `dt + 2 x identity_clock_tolerance_seconds`, does not). This happens for a
+    gap just past the episode limit: a 601 s gap with nominal speed about 50.08 kn and lower
+    bound about 49.92 kn at the default 1 s tolerance and 50 kn threshold;
+  - **nothing**, if neither speed exceeds the threshold. A long gap divides the distance by a
+    long time, so this is common: two reports about 310 km apart, 23 hours apart, give two
+    episodes, zero multi-track records and zero reported speed edges (the pair is only
+    counted in `positive_dt_pairs_evaluated`).
+- **Across a window boundary:** there is **no cross-window speed edge at all**, because no
+  state is carried between windows (GS-09). The same two reports evaluated in separate
+  windows produce no edge and no evaluated pair. A pattern cut by a window boundary cannot
+  be completed either, but it is no longer invisible when the window is declared: records
+  whose episodes lie within one episode gap of a declared window's edge are flagged
+  `left_censored`/`right_censored` (see "Window-boundary censoring" below), on both
+  `split_patterns` and `multi_track` records.
+
+Patterns that no split record covers (a single substantial track on each side, a split
+involving a track of a complete pattern) can therefore be under-reported, and absence of
+output is not evidence that no pattern exists. Tests pin every case:
+`test_pattern_split_into_single_track_episodes_is_reported_as_censored`,
+`test_a_complete_earlier_episode_does_not_suppress_a_later_split`,
+`test_split_record_binds_its_source_snapshot`,
+`test_a_clock_sensitive_cross_gap_edge_is_reported_not_silent`,
+`test_slow_cross_gap_jump_leaves_no_output`,
+`test_separate_windows_have_no_cross_window_edge`,
+`test_limitations_do_not_claim_a_cross_gap_edge_always_appears` and, for the window flags
+specifically, `test_split_records_carry_edge_flags`.
 
 Within an episode, distinct points are assigned in time order to the existing track whose last point they can
 reach without the clock-bounded speed exceeding the threshold (closest first), else to a new
@@ -146,7 +177,7 @@ schema (alert IDs, provisional/final, run IDs) is not built.
 
 ## Tests
 
-`tests/test_identity_evidence.py` (60 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; three pin silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all, one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of staying silent -- and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
+`tests/test_identity_evidence.py` (62 tests; the first 27 were written and observed failing before the module existed, each round of PR #39 review tests before its fix; three pin silent or ambiguous cross-gap/cross-window behaviour -- two for no reported edge at all, one for a clock-sensitive edge that lands just inside the clock-tolerance margin instead of staying silent -- and several more cover the `split_patterns`/`censored_by_episode_gap` record and its load-bearing-gap condition, the stable `event_id` and window-boundary censoring) builds fixtures through the real GS-05 adapter and `project_evidence`: exact
 duplicates, same point with different fields, far and tiny same-time conflicts, positive-dt
 jumps, a plausible 30 kn vessel, one-second jitter (`clock_sensitive`; an outlier only with
 zero tolerance), out-of-order jittered stamps, a single bad fix, fast alternation, alternation below the clone separation, alternation slower than the
@@ -179,7 +210,7 @@ the snapshot is the archive digest, not a verified input set. Aggregate output:
 | `isolated_jump` | 2 |
 | persistence episodes | 13,410 |
 | multi-track records (persistent candidates) | 6 (3) |
-| `censored_by_episode_gap` split patterns | 1 (recorded before the load-bearing-gap fix; needs a re-run against this condition before being cited again) |
+| `censored_by_episode_gap` split patterns | 1 (re-run 2026-12-13 after the per-pair load-bearing rule and snapshot binding; other counts unchanged) |
 | MMSIs with more than one original vessel name | 0 |
 | churn status | `not_evaluated` (disabled) |
 
