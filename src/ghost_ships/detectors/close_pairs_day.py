@@ -16,6 +16,8 @@ produces them from a persisted GS-05 ``silver/positions`` day. Nothing here read
 * ``day_parity`` checks a whole ``run_day`` result: every contact held in its segments
   against a time-sweep oracle over all fixes, which uses no spatial grid, windows or carry.
   It catches missing, invented and double-counted contacts, including at window boundaries.
+  Both oracles use their own eligibility rule (not ``screen_fixes``) and refuse repeated row
+  keys, so a faulty shared screen or colliding keys cannot pass parity.
 
 Every segment is a candidate for review: proximity and slow speed only, port context
 ``unknown``. Nothing here says what two vessels were doing.
@@ -83,6 +85,32 @@ def run_day(fixes, p: cp.ClosePairParams, day_start: int, *, window_s: int) -> d
             "max_bucket_size": max((pr["max_bucket_size"] for pr in profiles), default=0)}
 
 
+def _oracle_eligible(fixes, p) -> list:
+    """The oracles' own eligibility rule, written independently of ``close_pairs.screen_fixes``.
+
+    The bucketed path under test uses ``screen_fixes``. If the oracles shared it, a screen that
+    silently dropped valid fixes would drop them on both sides and parity would still pass
+    (#66 review). The rule is the same by intent and is tested equal on every kind of value:
+    finite time, finite in-range position, and speed unknown or within [0, max_knots]."""
+    def finite(x):
+        return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+    return [f for f in fixes
+            if finite(f.t) and finite(f.lat) and finite(f.lon)
+            and abs(f.lat) <= 90 and abs(f.lon) <= 180
+            and (not finite(f.sog) or 0 <= f.sog <= p.max_knots)]
+
+
+def _require_unique_rows(fixes) -> None:
+    """Parity compares sets of row-key pairs; repeated keys would merge distinct contacts."""
+    seen, repeated = set(), 0
+    for f in fixes:
+        repeated += f.row_id in seen
+        seen.add(f.row_id)
+    if repeated:
+        raise ValueError(f"row keys are not unique ({repeated} repeated); "
+                         "parity over row-key pairs would merge distinct contacts")
+
+
 def _bucketed(fixes, p) -> set:
     eligible, _ = cp.screen_fixes(fixes, p)
     contacts, _ = cp.exact_contacts(eligible, p)
@@ -90,7 +118,7 @@ def _bucketed(fixes, p) -> set:
 
 
 def _brute(fixes, p) -> set:
-    eligible, _ = cp.screen_fixes(fixes, p)
+    eligible = _oracle_eligible(fixes, p)
     out = set()
     for a, b in itertools.combinations(eligible, 2):
         if (a.mmsi != b.mmsi and abs(a.t - b.t) <= p.time_tolerance_s
@@ -102,6 +130,7 @@ def _brute(fixes, p) -> set:
 def parity_window(fixes, p: cp.ClosePairParams, start: float, end: float, *, max_fixes: int) -> dict:
     """Bucketed contacts vs an independent all-pairs oracle on fixes in [start, end)."""
     window = [f for f in fixes if start <= f.t < end]
+    _require_unique_rows(window)
     if len(window) > max_fixes:
         raise ValueError(f"parity window holds {len(window)} fixes > max_fixes {max_fixes}; "
                          "choose a shorter window rather than sampling")
@@ -114,12 +143,11 @@ def parity_window(fixes, p: cp.ClosePairParams, start: float, end: float, *, max
 def _sweep(fixes, p) -> tuple[set, int]:
     """All contacts by a time-ordered sweep: no spatial grid, no time bins, no windows.
 
-    After ``screen_fixes``, every pair whose report times differ by at most the tolerance gets
-    the same exact test as ``_brute``. Sorting by time only skips pairs that fail
+    After ``_oracle_eligible`` (not the shared ``screen_fixes``), every pair whose report times
+    differ by at most the tolerance gets the same exact test as ``_brute``. Sorting by time only skips pairs that fail
     ``|dt| <= tolerance``, so the result equals all-pairs (tested). Returns
     (contacts, pair_checks)."""
-    eligible, _ = cp.screen_fixes(fixes, p)
-    eligible.sort(key=lambda f: f.t)
+    eligible = sorted(_oracle_eligible(fixes, p), key=lambda f: f.t)
     out, checks, n = set(), 0, len(eligible)
     for i, a in enumerate(eligible):
         j = i + 1
@@ -135,9 +163,11 @@ def _sweep(fixes, p) -> tuple[set, int]:
 def day_parity(run: dict, fixes, p: cp.ClosePairParams) -> dict:
     """Whole-day check of ``run_day``: the contacts in its segments vs ``_sweep`` over all fixes.
 
-    This tests everything between a fix and a segment (covering, window carry and stitching),
-    not just the covering. Equal means: no contact missing or invented, none counted twice,
-    and the per-window profiles count the same number of contacts as the segments hold."""
+    This tests everything between a fix and a segment (screening, covering, window carry and
+    stitching), not just the covering. Fails closed on repeated row keys. Equal means: no
+    contact missing or invented, none counted twice, and the per-window profile counts sum to
+    the number the segments hold (an aggregate check, not a per-window reconciliation)."""
+    _require_unique_rows(fixes)
     held = [frozenset(_rows(pair)) for s in run["segments"] for pair in s.contact_rows]
     got = set(held)
     want, checks = _sweep(fixes, p)

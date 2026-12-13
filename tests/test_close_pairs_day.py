@@ -255,6 +255,59 @@ class TestDayParity(unittest.TestCase):
         self.assertFalse(r["equal"])
         self.assertEqual((r["missing"], r["extra"], r["duplicates"]), (0, 0, 0))
 
+    def test_a_faulty_shared_screen_fails_both_parity_checks(self):
+        # #66 review: a screen that silently drops one valid vessel must not pass parity.
+        fx = side_by_side(DAY0 + 3600, DAY0 + 3 * 3600)
+        control = cpd.run_day(fx, P, DAY0, window_s=3600)
+        self.assertTrue(control["segments"])
+        self.assertTrue(cpd.day_parity(control, fx, P)["equal"])
+        self.assertTrue(cpd.parity_window(fx, P, DAY0 + 3600, DAY0 + 4200, max_fixes=1000)["equal"])
+        real = cp.screen_fixes
+
+        def drops_one_vessel(fixes, p):
+            eligible, audit = real(fixes, p)
+            return [f for f in eligible if f.mmsi != "367000002"], audit
+        cp.screen_fixes = drops_one_vessel
+        try:
+            run = cpd.run_day(fx, P, DAY0, window_s=3600)
+            day = cpd.day_parity(run, fx, P)
+            window = cpd.parity_window(fx, P, DAY0 + 3600, DAY0 + 4200, max_fixes=1000)
+        finally:
+            cp.screen_fixes = real
+        self.assertEqual(run["segments"], [])
+        self.assertFalse(day["equal"])
+        self.assertEqual(day["missing"], day["oracle_contacts"])
+        self.assertGreater(day["missing"], 0)
+        self.assertFalse(window["equal"])
+
+    def test_oracle_eligibility_matches_the_screen_on_every_kind_of_value(self):
+        nan, inf = float("nan"), float("inf")
+        cases = [(0.0, 40.5, -74.0, s) for s in (None, nan, inf, -inf, -0.1, 0.0, 1.0, 1.0001, 5.0)]
+        cases += [(nan, 40.5, -74.0, 0.1), (inf, 40.5, -74.0, 0.1), (0.0, nan, -74.0, 0.1),
+                  (0.0, 91.0, -74.0, 0.1), (0.0, 40.5, -181.0, 0.1), (0.0, 90.0, 180.0, 0.1)]
+        fx = [Fix(f"36700{i:04d}", DAY0 + t if t == t and abs(t) != inf else t, la, lo, sg, f"v{i}")
+              for i, (t, la, lo, sg) in enumerate(cases)]
+        want = {f.row_id for f in cp.screen_fixes(fx, P)[0]}
+        self.assertEqual({f.row_id for f in cpd._oracle_eligible(fx, P)}, want)
+        self.assertTrue(0 < len(want) < len(fx))
+
+    def test_repeated_row_keys_fail_closed_before_any_comparison(self):
+        # Two real contacts reusing one pair of row keys would collapse to one in a set.
+        t = DAY0 + 3600
+        fx = [Fix("367000001", float(t), 40.5, -74.0, 0.2, "A"),
+              Fix("367000002", float(t), 40.5005, -74.0, 0.2, "B"),
+              Fix("367000001", float(t + 600), 40.6, -74.0, 0.2, "A"),
+              Fix("367000002", float(t + 600), 40.6005, -74.0, 0.2, "B")]
+        run = cpd.run_day(fx, P, DAY0, window_s=3600)
+        with self.assertRaisesRegex(ValueError, "row keys are not unique"):
+            cpd.day_parity(run, fx, P)
+        with self.assertRaisesRegex(ValueError, "row keys are not unique"):
+            cpd.parity_window(fx, P, t, t + 900, max_fixes=1000)
+        unique = [f._replace(row_id=f"{f.row_id}{i}") for i, f in enumerate(fx)]
+        r = cpd.day_parity(cpd.run_day(unique, P, DAY0, window_s=3600), unique, P)
+        self.assertTrue(r["equal"])
+        self.assertEqual(r["oracle_contacts"], 2)
+
     def test_oracle_ignores_known_fast_and_counts_unknown_speed(self):
         fx = side_by_side(DAY0 + 3600, DAY0 + 3600 + 600)
         fast = [f._replace(sog=5.0) if f.mmsi == "367000001" else f for f in fx]

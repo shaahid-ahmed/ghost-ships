@@ -667,16 +667,24 @@ see below). GS-05 now persists one `silver/positions` day on HDFS (PR #49:
   fixes that uses no spatial grid, time bins, windows or carry. Sorting only skips pairs that
   fail `|dt| <= tolerance`, and a test shows it equals the literal all-pairs oracle, including
   at exactly the tolerance. Equal means no missing, invented or double-counted contact, and
-  the per-window profile count matches the segments. This checks window boundaries and
+  the per-window profile counts sum to the number the segments hold (an aggregate check: a
+  +1/-1 shift between two windows would not be detected).
+  Review on #66 added two fail-closed guards. (1) Both oracles (`_sweep` and the busiest-window
+  `_brute`) use `_oracle_eligible`, an eligibility rule written independently of
+  `close_pairs.screen_fixes` and tested equal to it on every kind of value. A shared screen
+  that silently dropped one valid vessel used to leave both parity checks equal with zero
+  segments; now both fail. (2) Both checks raise on repeated row keys before comparing,
+  because sets of row-key pairs would merge distinct contacts; the driver then exits nonzero
+  without writing a receipt or events. This checks window boundaries and
   stitching, not just the covering. The driver records it as `day_parity` (with its time in
   `seconds.day_parity`) and fails unless both it and the busiest-window `parity` pass. A
   synthetic day at the real scale (174,026 fixes, 397 vessels clustered at berths) took about
   10 s on a laptop for 21.2 M pair checks and 614,354 contacts. There is no budget cap: the
   cost grows with fixes per tolerance interval and is reported as `pair_checks`.
-- Tests: 22 pure-Python (`tests/test_close_pairs_day.py`) and 17 Spark
+- Tests: 25 pure-Python (`tests/test_close_pairs_day.py`) and 18 Spark
   (`tests/test_close_pairs_silver.py`, in `make test-spark` / hosted `spark-parity`), run
-  locally on PySpark 3.5.3 with JDK 11. Each of 34 deliberate mutations of the reader, day
-  run, whole-day oracle and driver made them fail, with an unmutated control passing. Five more pure-Python
+  locally on PySpark 3.5.3 with JDK 11. Each of 40 deliberate mutations of the reader, day
+  run, whole-day oracle, its guards and driver made them fail, with an unmutated control passing. Five more pure-Python
   tests pin the committed receipt (below): paired with its saved YARN status, bound to the
   GS-05 day's row count and snapshot, internally consistent, current with config, and
   identifier-free. Each of 10 edits to copies of the receipt/status made them fail.
@@ -712,8 +720,9 @@ to #49: 7,292,731 input rows, snapshot `99d28685…`.
 Spark 3.5.3; saved status FINISHED/SUCCEEDED; 74.9 s in the driver: 29.2 s read and select,
 15.9 s day run, 27.6 s whole-day parity).
 - `day_parity` over all 174,026 selected fixes: 20,977,459 pair checks; the time-sweep oracle,
-  the segments and the per-window profiles each hold 364,099 contacts; 0 missing, 0 extra,
-  0 duplicates. Window boundaries, carry and stitching lose or invent nothing on this day.
+  the segments and the summed per-window profiles each hold 364,099 contacts; 0 missing,
+  0 extra, 0 duplicates. This run is from `d031f67`, before the two review guards above
+  (independent oracle eligibility, unique row keys); a re-run from the guarded code is planned. Window boundaries, carry and stitching lose or invent nothing on this day.
 - Every other field matches the first run: selection, summary (19,168 segments, 494
   `candidate`), busiest-window parity (3,130 = 3,130), thresholds, config hash and events
   sha256 `4f661a14…`, so the code changes between `7284855` and `d031f67` changed no result.
