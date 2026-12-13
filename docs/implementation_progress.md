@@ -520,15 +520,13 @@ YARN application `application_1788279331828_8979` independently ended FINISHED/S
 source SHA-256 and HDFS read-back matched the Jan 2 manifest. See [probe evidence](cluster_capacity_probe.json)
 and [worksheet](capacity_worksheet.md) for scope and resource caps. Neither layout is
 GS-05 typed bronze or annual throughput. HDFS home quota remained 500 G, 499.3 G free
-at this new probe (shared, time-dependent). True bronze/silver/gold retained size,
+at this new probe (shared, time-dependent). Annual bronze/silver/gold retained size,
 shuffle spill, checkpoint/snapshot overhead and seasonal runtime remain unmeasured.
-A measured full-year projection feeding real per-stage bytes into `shard_plan`
-is proposed in **#64 (in review, changes requested)**. Its cluster-free input
-is a single dated measurement of a shared filesystem, not durable headroom.
-The proposed per-day retention scenario assumes a fresh first publish or
-old-generation cleanup that #55 does not implement; a retained generation for
-each day can exceed the measured free space. GS-13 stays `in_progress` and
-unapproved until review and the PO's capacity decisions are complete.
+A measured but modelled full-year projection **merged in #64** (details below):
+its cluster-free input is a dated reading of a shared filesystem, not durable
+headroom. A fresh first publish or unimplemented per-day cleanup may fit at R1;
+retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
+GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
