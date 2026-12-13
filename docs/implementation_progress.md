@@ -553,7 +553,7 @@ while `identity_churn_enabled` is false. Three provisional config keys were adde
 rationale in `thresholds.md`: `identity_clock_tolerance_seconds: 1`,
 `clone_min_track_fixes: 3`, `clone_min_alternations: 2`.
 
-Evidence: 44 tests in `tests/test_identity_evidence.py`, written first and observed failing
+Evidence: 51 tests in `tests/test_identity_evidence.py`, written first and observed failing
 (missing module), then passing. PR #39 review fixes (tests added first, observed failing):
 track switches are counted between seconds, not flattened same-second points, with repeated
 same-time conflicts counted separately as co-present seconds; a duplicated point inside a
@@ -572,23 +572,52 @@ corrected that, and a fifth review removed the same "only if" wording from the p
 docs.) Fourth review: the returned
 `CHECK_LIMITATIONS` text itself still claimed a cross-gap edge, when reported, is always
 `exceeds_review_threshold`; a 601 s gap can instead have nominal speed just over the review
-threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Fifth review: `docs/q3_identity_evidence.md` ("Split patterns") and the third-review sentence above still stated the edge as reported "only if" its clock-bounded speed exceeds the threshold; both now list all three outcomes (`exceeds_review_threshold`, `clock_sensitive`, nothing) and the q3 test list names the clock-sensitive regression test. Bounded real-data probe on the first 200,000 rows of
+threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Fifth review: `docs/q3_identity_evidence.md` ("Split patterns") and the third-review sentence above still stated the edge as reported "only if" its clock-bounded speed exceeds the threshold; both now list all three outcomes (`exceeds_review_threshold`, `clock_sensitive`, nothing) and the q3 test list names the clock-sensitive regression test. Split-censoring PR (#46) reviews: a `split_patterns`/`censored_by_episode_gap` record is emitted only when the gap is load-bearing; the record carries `source_days` provenance and the run's `source_snapshot` (changing the snapshot alone now changes the record); and load-bearing is judged per pair of whole-run tracks, so a pattern complete inside one episode no longer suppresses an unrelated later split (the reviewer's prepend-a-complete-episode case is a regression test). Bounded
+real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
-6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`
-(7 records before the episode bound). Prefix only, not
+6 multi-track records in 13,410 episodes, of which 3 `persistent_multi_track_candidate`,
+and 1 `censored_by_episode_gap` split pattern (7 multi-track records before the episode
+bound); the split count was re-run on 2026-12-13 after the per-pair load-bearing rule and
+snapshot binding, all other counts unchanged. Prefix only, not
 reviewed, provisional thresholds. Details: `docs/q3_identity_evidence.md`.
 
 Run in the local Cowork VM on Python 3.10.12, where the full suite has one pre-existing
 failure unrelated to GS-08 (`test_lake_views` expects Python 3.11 `fromisoformat` behaviour
 for `20240102`); the project targets 3.11, where CI runs.
 
+Full-day path: `identity_partitioned` (two passes over MMSI buckets) with 10 parity tests;
+on the real 200,000-row prefix its result is identical to the in-memory path. The full
+2024-01-01 run itself has not been made yet. Review of c92b9fd: `_read_bucket`'s parse
+pass called `.read()` on the whole decompressed bucket before checking
+`max_bucket_records`, so an oversized bucket was fully materialized in memory regardless
+of the declared bound. Hashing now reads fixed 1 MiB binary chunks and parsing iterates
+the text handle line by line, raising as soon as the record limit is exceeded before any
+further line is pulled from the file; a new test instruments every character read and
+confirms it stops far short of an oversized bucket's full content (reverting the fix
+makes the same test read the whole bucket instead of stopping near the limit). The
+full-day acceptance gate (a committed, identifier-free, source-bound aggregate with
+pinned hash and test) is still unmet; the 200,000-row prefix remains the only committed
+evidence, and no complete-day or GS-05-persisted run exists.
+
+Stable event IDs and window-boundary censoring (branch `t3/gs-08-event-ids-window`): every
+record has a deterministic `event_id` (detector, version, config hash, snapshot, kind, MMSI,
+times, row keys); an optional declared window flags records within one episode gap of an edge
+as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
+partitioned full-day path (the full-day script declares the calendar day).
+
+Local-mode Spark path (branch `t3/gs-08-spark`): `identity_evidence_spark` partitions by
+MMSI and calls the reference's `check_identity_evidence` on executors, with exact parity
+in 9 fixture tests (hosted `spark-parity` job) and on one author-reported local
+200,000-row probe (`--spark-parity`, `local[2]`); the driver input requires an explicit
+`max_rows` and the per-vessel executor buffer is bounded. Not a lake reader, no YARN run,
+no full-day run on this path, and it does not yet carry the event IDs above.
+
 Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a lake-reading and YARN run of the Spark path (the local-mode Spark path matches
-the reference exactly on fixtures and on one author-reported local 200,000-row probe; its
-driver-side loader needs an explicit `max_rows`), class-sensitive thresholds and sweeps,
-stable event IDs.
+chunk parity, a lake-reading and YARN run of the Spark path, class-sensitive thresholds
+and sweeps, the versioned GS-05 event schema.
+
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
 `lake.shard_plan.plan_owner_shards` is a pure, deterministic, fail-closed
