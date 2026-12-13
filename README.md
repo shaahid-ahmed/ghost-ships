@@ -7,7 +7,7 @@ We study coverage-qualified AIS gaps, sustained vessel proximity and position/id
 inconsistencies in the published MarineCadastre 2024 release. Findings are **candidates for
 review—not proof of intent, illegal activity or physical transfers**.
 
-> **Current stage: GS-00/01/02/03/04 and GS-12 completed; GS-05 in progress despite merged #49/#51.** Deadline 2026-11-29, 5-person team, deployed demo, stack/signed scope instructor-approved (GS-00); pilot ingestion + packaged Spark/YARN execution verified; annual-analysis detectors still pending. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
+> **Current stage: GS-00/01/02/03/04/05 and GS-12 completed; GS-06/07/08/13/16 in progress.** Deadline 2026-11-29, 5-person team, deployed demo, stack/signed scope instructor-approved (GS-00); pilot ingestion + packaged Spark/YARN execution verified; annual-analysis detectors still pending. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
 
 ## What works today
 

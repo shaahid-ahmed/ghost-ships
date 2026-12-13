@@ -547,13 +547,15 @@ provisional 10 min), so a return after a longer gap cannot add switches (the rev
 23-hour case is a regression test); inputs need a real calendar `source_date`, one
 `source_snapshot` per call and one `source_sha256` per day, and the docs state these are
 shape checks, not archive/row authenticity, until GS-05 binds rows to a verified lake.
-Third review: the docs no longer claim a split pattern always leaves a speed edge. An edge
-across an episode gap is reported only if its clock-bounded speed exceeds the review
-threshold (a slow cross-gap pair is only counted), and there is no cross-window edge without
-carried state; both silent cases are now regression tests. Fourth review: the returned
+Third review: the docs no longer claim a split pattern always leaves a speed edge. A slow
+cross-gap pair is only counted, not reported, and there is no cross-window edge without
+carried state; both silent cases are now regression tests. (The third-review text also said
+a cross-gap edge appears only as `exceeds_review_threshold`; the fourth review below
+corrected that, and a fifth review removed the same "only if" wording from the published
+docs.) Fourth review: the returned
 `CHECK_LIMITATIONS` text itself still claimed a cross-gap edge, when reported, is always
 `exceeds_review_threshold`; a 601 s gap can instead have nominal speed just over the review
-threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Bounded real-data probe on the first 200,000 rows of
+threshold while its clock-bounded lower bound (widened by `2 * identity_clock_tolerance_seconds`) sits just under it, which is `clock_sensitive`, not silent and not `exceeds_review_threshold`. The literal now says a cross-gap edge may land in either status, or not be reported at all, pinned by a regression test built to land exactly in that narrow band (nominal ~50.08 kn, lower bound ~49.92 kn at the default 1 s tolerance and 50 kn threshold). Fifth review: `docs/q3_identity_evidence.md` ("Split patterns") and the third-review sentence above still stated the edge as reported "only if" its clock-bounded speed exceeds the threshold; both now list all three outcomes (`exceeds_review_threshold`, `clock_sensitive`, nothing) and the q3 test list names the clock-sensitive regression test. Bounded real-data probe on the first 200,000 rows of
 2024-01-01 (00:00:00–00:47:13 UTC; archive SHA-256 matches the latest validated manifest
 entry): 200,000 positions, 11,419 MMSIs, 0 duplicate and 0 conflict groups, 188,581
 positive-dt pairs, 37 `exceeds_review_threshold`, 0 `clock_sensitive`, 2 `isolated_jump`,
