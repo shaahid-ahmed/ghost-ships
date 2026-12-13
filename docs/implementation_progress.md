@@ -8,8 +8,10 @@ administrator enforcement. Force pushes/deletion disabled. Snapshot:
 main_branch_protection.json. PRs #28/#34 merged the bounded GS-05 adapters;
 #40/#44/#47 added source-bound staging and typed row-value parity; #49/#51
 landed the silver contracts, one-day YARN read-back and row-level quarantine.
-GS-05 remains in progress for the unpublished HDFS selection/recovery gate
-and unresolved 2024-export sentinel/code-table authority.
+GS-05 is **completed** (#55 published the selected HDFS generation with
+crash/rerun recovery; #62 resolved the 2024-export sentinel/code authority
+and real quarantine parity on a measured basis). Full-year execution and
+GS-13 capacity approval remain separate, still-unmet delivery gates.
 
 ## README-per-PR policy
 
@@ -110,7 +112,7 @@ context, never "far from port". GS-07 has not wired the layer in yet; its `>= 10
 port points` threshold was written for WPI points and needs a polygon-distance definition
 before use.
 
-## GS-05 — in progress
+## GS-05 — completed
 
 A pure-Python row adapter preserves raw values, source-row identity and `heard_at`
 receipts separately from positions; wrong-width and unusable-identity/time rows are marked
@@ -213,10 +215,21 @@ PR #51 merged row-level cleanly-framed blank and wrong-width quarantine
 and decoder errors still fail closed. The real Jan-2 day had zero quarantine,
 so nonzero quarantine remains fixture-tested only.
 
-GS-05 stays **in progress**: no selected HDFS snapshot/recovery, no
-export-specific authoritative 2024 sentinel/code mapping (flags-only), and
-no full-year lake. Full-year execution and GS-13 capacity approval are
-separate, still-unmet delivery gates; do not count the one-day run as either.
+GS-05 is now **completed** (PR #62). The two acceptance residuals that had
+kept it open — the authoritative 2024-export sentinel/code mapping and real
+row-level quarantine parity — are both resolved on a measured basis: a
+four-day real-file scan (33,923,300 rows) showed the `csv2/csv2024` export
+carries the 2025-present schema with blank-as-unavailable (zero legacy
+`102.3`/`360.0`/`511` sentinels, zero out-of-domain values), and zero
+structurally-malformed rows (so quarantine is a fixture-validated fail-safe
+with no real rows to parity-test). Selected HDFS snapshot/recovery, atomic
+publish and crash/rerun recovery were demonstrated on-cluster (#55).
+
+Carried forward as explicit **out-of-acceptance** caveats (not GS-05 gates):
+true simultaneous multi-host lock contention and stale-lock reclaim are
+unproven, the manifest digest is not an immutability lease over later-streamed
+bytes, and there is still **no full-year lake run or GS-13 capacity approval** —
+full-year execution and capacity are GS-13/GS-14 delivery gates, not GS-05.
 
 **Cluster-verified one-day silver (2026-12-12).** The Jan-2 typed bronze
 (7,292,731 rows, source sha256 `43bf674d…`, snapshot `99d28685…`) was uploaded
