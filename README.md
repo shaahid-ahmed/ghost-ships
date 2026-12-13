@@ -61,6 +61,14 @@ and comparability, and of section 7 threats to validity). They follow the skelet
 Q3 method, command and figures are **conditional on PR #39** (not merged; not runnable from this revision); GFW figures are rechecked against `docs/gfw_probe.md` and the pinned acceptance summary merged with GS-04 close (#38). The drafts say filtering can move Q3 speed edges in either direction and that a pattern split into single-track episodes yields no multi-track record. GS-15
 (holdout evaluation, demo and report assembly) has **not** started and stays `planned`.
 
+The T1 draft [`q1_gaps.md`](docs/report/q1_gaps.md) covers the reference-layers part of section 2
+(GS-03), the Q1 method 4.1, Q1 results 5.1 (pilot day, injected-omission controls, the February
+2024 dev month with every event accounted for and a day-bootstrap interval on each class share,
+and the lake reader's check on the one published silver day) and the GS-14 part of section 6, which
+records that the full year has **not** run. Every figure is taken from a merged record
+(`docs/q1_month_run.json`, `q1_injected_controls.json`, `q1_pilot_summary.json`,
+`reference_layers.json`, `q1_silver_real_check_2024-01-02.json`).
+
 ## Architecture and technology choices
 
 Target pipeline—not a claim that each stage already runs:
