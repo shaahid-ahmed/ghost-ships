@@ -59,7 +59,7 @@
       "GS-03"
     ],
     "status": "completed",
-    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; H3 is derived in GS-07, not persisted by GS-05."
+    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; The spatial cover (H3 or an equivalent) is derived in GS-07, not persisted by GS-05."
   },
   {
     "id": "GS-06",
@@ -79,7 +79,7 @@
       "GS-05"
     ],
     "status": "in_progress",
-    "acceptance": "Conservative spatial/time covering matches brute-force candidates; exact filters, contact-break and boundary state fixtures pass; dense buckets profiled without silent truncation. Consume the valid-position GS-05 handoff (docs/silver_positions_contract.md); derive H3 in GS-07, treat same-time conflicts/missing SOG as unknown rather than confident contacts, and preserve unknown port context."
+    "acceptance": "Conservative spatial/time covering matches brute-force candidates; exact filters, contact-break and boundary state fixtures pass; dense buckets profiled without silent truncation. Consume the valid-position GS-05 handoff (docs/silver_positions_contract.md); derive H3 or an equivalent conservative cover, with brute-force parity, in GS-07; treat same-time conflicts/missing SOG as unknown rather than confident contacts, and preserve unknown port context."
   },
   {
     "id": "GS-08",
@@ -99,7 +99,7 @@
       "GS-06",
       "GS-08"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "File replay has provisional/final/censored events, separate acquisition/processing/finalization metrics, idle/late/restart tests and exact eligible batch parity; no false live-feed claim. Future-only record changes cannot alter past alerts; provisional alert IDs map to canonical final IDs."
   },
   {

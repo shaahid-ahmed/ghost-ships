@@ -35,7 +35,7 @@ each physical row: `raw = bronze + quarantine`, `bronze = heard_at`, and
 `positions ≤ heard_at`. Identical rows keep distinct source keys; contradictory
 positions remain separate in both silver branches and must not be arbitrarily
 chosen as a Q1 endpoint. `silver/positions` is the existing valid-only contract
-in [silver_positions_contract.md](silver_positions_contract.md); T2 derives H3.
+in [silver_positions_contract.md](silver_positions_contract.md); T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 
 `project_evidence` exhausts its input before returning, verifies declared
 source-day/file/hash/key consistency, re-derives receipt/position/QC/disposition
