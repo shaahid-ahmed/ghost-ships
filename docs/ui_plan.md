@@ -58,15 +58,21 @@ python3 scripts/build_close_pair_snapshot.py --display <private display.jsonl>  
 ```
 
 **GS-17 slice toward U2 (in progress; PO decision on #18, 2026-12-14).**
-`dashboard/u2_close_pairs.html` shows the GS-07 close-pair segments of one day (2024-01-02, NY Bight)
-on a map, linked to a table and an evidence panel with **pair separation over time** (one dot per
-observed contact, no line). Each marker is the pair's two observed fixes at their closest approach;
+`dashboard/u2_close_pairs.html` has two separate layers, picked with the Detector filter and never
+drawn together: the GS-07 close-pair segments of one day (2024-01-02, NY Bight) and, per the PO
+decision on #18, the reviewed GS-06 gap candidates of the U1 pilot day (2024-02-05). Each layer has
+its own banner naming its day and provenance. The close-pair layer is on a map, linked to a table
+and an evidence panel with **pair separation over time** (one dot per observed contact, no line). Each marker is the pair's two observed fixes at their closest approach;
 no route or connecting line is drawn. Every segment is loaded and counted (`candidate`,
 `below_min_span`, `unknown`, `open`). The default view is `candidate`, and at most `ui_max_events`
 markers are drawn per page. The banner says proximity only: candidates for review, not findings
 or confirmed encounters, port context unknown. The detector filter keeps `close_pair` and `gap`
-separate. The gap layer is not loaded yet: GS-06 has no four-week baseline for 2024-01-02, and which
-gap view to show awaits the T1/PO answer on #18.
+separate. The gap layer is built by the unchanged U1 builder from the pilot run (same evidence
+contract and `PILOT_ANCHOR` digest check, so it is `PILOT_SAMPLE` only for the reviewed pilot). It
+shows every loaded disposition, including `unknown` gaps with their reason and censored gaps
+listed without a position; its banner reads "Q1 gaps: 2024-02-05 (pilot day; close pairs:
+2024-01-02) — …". 2024-01-02 is not used for gaps: its four-week baseline is in December 2023,
+outside the data, so every gap that day would be `unknown`.
 The snapshot is built from a private display extract (`scripts/gs07_display_extract.py`, run on
 YARN; it refuses unless the re-derived segments match the reviewed GS-07 `events.jsonl` digest)
 checked against its display receipt and the reviewed GS-07 receipt. It is labelled `PILOT_SAMPLE`

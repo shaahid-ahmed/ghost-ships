@@ -232,13 +232,70 @@ class TestSnapshot(unittest.TestCase):
         self.assertEqual(got, self.w.receipt["summary"]["segments_by_status"])
         self.assertEqual(doc["manifest"]["page_size"], 1)
 
-    def test_detectors_are_separate_and_the_gap_layer_is_pending(self):
+    def test_without_a_gap_run_the_gap_layer_is_absent_and_says_why(self):
         doc = self.w.build()
         self.assertEqual({s["detector"] for s in doc["segments"]}, {"close_pair"})
-        layers = doc["detectors"]
+        layers = doc["layers"]
         self.assertEqual(layers["close_pair"]["status"], "loaded")
+        self.assertTrue(layers["close_pair"]["banner"].startswith("Close pairs: 2024-01-02"))
         self.assertEqual(layers["gap"]["status"], "not_loaded")
         self.assertIn("#18", layers["gap"]["note"])
+        self.assertEqual(layers["gap"]["events"], [])
+
+    def gap_doc(self, verified=False):
+        from unittest import mock
+        from ghost_ships.ui import snapshot as u1
+        from test_ui_snapshot import standard_events, trust_world, verified_world, write_run
+        if not verified:
+            return u1.build_snapshot(write_run(self.w.tmp / "runs", standard_events()), max_events=500)
+        world = verified_world(self.w.tmp / "world")
+        patches = trust_world(world)
+        for p in patches:
+            p.start()
+        try:
+            return u1.build_snapshot(world["run"], max_events=500, source_manifest=world["source_manifest"],
+                                     raw_dir=world["raw_dir"], expected_summary=world["expected_summary"])
+        finally:
+            for p in patches:
+                p.stop()
+
+    def test_gap_layer_is_the_u1_pilot_day_under_its_own_banner_with_every_disposition(self):
+        for verified in (False, True):
+            with self.subTest(verified=verified):
+                gap = self.gap_doc(verified)
+                doc = self.w.build(gap=gap)
+                layer = doc["layers"]["gap"]
+                self.assertEqual(layer["status"], "loaded")
+                self.assertEqual(layer["date"], "2024-02-05")
+                self.assertTrue(layer["banner"].startswith(
+                    "Q1 gaps: 2024-02-05 (pilot day; close pairs: 2024-01-02)"), layer["banner"])
+                self.assertIn(gap["banner"], layer["banner"])
+                self.assertEqual(layer["data_provenance"], gap["data_provenance"])
+                self.assertEqual(layer["verified"], verified)
+                self.assertEqual(layer["events"], gap["events"])  # all loaded dispositions, unknowns too
+                self.assertIn("unknown", {e["coverage_status"] for e in layer["events"]})
+                self.assertIn("censored", {e["status"] for e in layer["events"]})
+                self.assertEqual(layer["manifest"], gap["manifest"])
+                self.assertTrue(doc["layers"]["close_pair"]["banner"].startswith(
+                    "Close pairs: 2024-01-02 (gaps: 2024-02-05 pilot day)"))
+                v, gv, cv = doc["view"], gap["view"], self.w.receipt["region"]["selection_box"]
+                self.assertEqual(v, {"south": min(gv["south"], cv["south"]), "west": min(gv["west"], cv["west"]),
+                                     "north": max(gv["north"], cv["north"]), "east": max(gv["east"], cv["east"])})
+
+    def test_gap_layer_must_be_gap_detector_output_from_another_day(self):
+        gap = self.gap_doc()
+        cases = {
+            "detector": lambda g: g["events"][0].__setitem__("detector", "close_pair"),
+            "disposition": lambda g: g["events"][0].__setitem__("disposition", "other_day"),
+            "count": lambda g: g["manifest"].__setitem__("events_in_snapshot", 1),
+            "provenance": lambda g: g.__setitem__("data_provenance", "MEASURED"),
+        }
+        for name, fn in cases.items():
+            with self.subTest(name):
+                g = copy.deepcopy(gap)
+                fn(g)
+                with self.assertRaises(ValueError):
+                    self.w.build(gap=g)
 
     def test_anchor_mismatch_is_labelled_unverified_not_refused(self):
         a = self.w.anchor()
@@ -317,7 +374,7 @@ class TestBuildCli(unittest.TestCase):
             out = Path(tmp) / "u2.json"
             args = [sys.executable, str(self.SCRIPT), "--display", str(w.display),
                     "--display-receipt", str(w.dreceipt_path), "--gs07-receipt", str(w.receipt_path),
-                    "--out", str(out), "--no-coastline"]
+                    "--out", str(out), "--no-coastline", "--no-gap"]
             r = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("UNVERIFIED", r.stdout)
@@ -328,6 +385,24 @@ class TestBuildCli(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("not written", r.stderr)
 
+    def test_gap_run_is_loaded_through_the_u1_builder(self):
+        import subprocess
+        from test_ui_snapshot import standard_events, write_run
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp)
+            run = write_run(Path(tmp) / "runs", standard_events())
+            out = Path(tmp) / "u2.json"
+            r = subprocess.run([sys.executable, str(self.SCRIPT), "--display", str(w.display),
+                                "--display-receipt", str(w.dreceipt_path), "--gs07-receipt",
+                                str(w.receipt_path), "--gap-run", str(run), "--out", str(out),
+                                "--no-coastline", "--source-manifest", "/nonexistent/_manifest.jsonl",
+                                "--raw-dir", "/nonexistent"], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            layer = json.loads(out.read_text())["layers"]["gap"]
+            self.assertEqual(layer["status"], "loaded")
+            self.assertEqual(layer["data_provenance"], "UNVERIFIED_RUN")  # hermetic: no raw files
+            self.assertIn("gap layer", r.stdout)
+
     def test_fails_nonzero_without_writing_on_inconsistent_inputs(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
@@ -337,7 +412,7 @@ class TestBuildCli(unittest.TestCase):
             r = subprocess.run([sys.executable, str(self.SCRIPT), "--display", str(w.display),
                                 "--display-receipt", str(w.dreceipt_path),
                                 "--gs07-receipt", str(w.receipt_path), "--out", str(out),
-                                "--no-coastline"], capture_output=True, text=True, cwd=ROOT)
+                                "--no-coastline", "--no-gap"], capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(r.returncode, 1)
             self.assertFalse(out.exists())
 
@@ -350,7 +425,8 @@ def check_u2_page(html):
                    "not a finding or a confirmed encounter", "port context: unknown",
                    "unknown (not scored)", "open / right-censored", "Limits:",
                    "f-detector", "f-status", "f-evidence", "t-from", "t-to", "page-prev", "page-next",
-                   "separation-chart", "markers drawn", "No Global Fishing Watch data"):
+                   "separation-chart", "markers drawn", "No Global Fishing Watch data",
+                   "f-coverage", "f-disposition", "reason"):
         if needed not in html:
             raise ValueError(f"page missing required element: {needed}")
     low = html.lower()
@@ -369,8 +445,10 @@ def check_u2_page(html):
     for shape in ("'line'", "'polyline'", "'path'", "'polygon'"):
         if shape in m.group(1):
             raise ValueError(f"markers must be observed fixes only, found {shape}")
-    if "detector === 'close_pair'" not in html or "'gap'" not in html:
+    if "LAYERS = ['close_pair', 'gap']" not in html or "layer === 'gap'" not in html:
         raise ValueError("page must keep gap and close-pair layers as separate detectors")
+    if "the other layer is never drawn" not in html:
+        raise ValueError("page must state that only one layer (one day) is drawn at a time")
     return True
 
 
@@ -461,6 +539,25 @@ SELFTEST = r"""
     document.getElementById('page-next').click();
     out.page_label_next = document.getElementById('page-label').textContent;
     out.markers_page2 = document.querySelectorAll('#map g.marker').length;
+    out.layer_banner_cp = document.getElementById('provenance-banner').textContent;
+    const det = document.getElementById('f-detector');
+    out.gap_enabled = !det.querySelector('option[value="gap"]').disabled;
+    if (out.gap_enabled) {
+      det.value = 'gap'; det.dispatchEvent(new Event('input'));
+      out.gap_banner = document.getElementById('provenance-banner').textContent;
+      out.gap_banner_red = document.getElementById('provenance-banner').classList.contains('error');
+      out.gap_rows = rows().length;
+      out.gap_filters_shown = [...document.querySelectorAll('[data-layer]')].filter(n => !n.hidden).map(n => n.dataset.layer);
+      out.gap_markers = document.querySelectorAll('#map g.marker').length;
+      out.gap_marker_lines = document.querySelectorAll('#map g.marker line, #map g.marker polyline, #map g.marker path').length;
+      out.gap_cp_markers = document.querySelectorAll('#map g.marker.cp').length;
+      out.gap_unknown_rows = rows().filter(r => r.textContent.includes('unknown')).length;
+      out.gap_reason_shown = rows().some(r => r.querySelector('td.reason') && r.querySelector('td.reason').textContent.trim() !== '');
+      rows()[0].dispatchEvent(new MouseEvent('click', {bubbles:true}));
+      out.gap_detail_limits = document.getElementById('detail').textContent.includes('Limits:');
+      det.value = 'close_pair'; det.dispatchEvent(new Event('input'));
+      out.back_rows = rows().length;
+    }
     const inj = all.find(e => e.participants[0].includes('MARKUP'));
     if (inj) {
       st.value = ''; st.dispatchEvent(new Event('input'));
@@ -485,7 +582,7 @@ def find_chrome():
 
 @unittest.skipUnless(find_chrome(), "no headless Chrome/Chromium available")
 class TestBrowser(unittest.TestCase):
-    def render(self, verified, page_size=500, tamper=None):
+    def render(self, verified, page_size=500, tamper=None, gap=False):
         import functools
         import http.server
         import subprocess
@@ -498,7 +595,12 @@ class TestBrowser(unittest.TestCase):
             anchor = w.anchor()
             if not verified:
                 anchor["gs07_receipt_sha256"] = "0" * 64
-            doc = w.build(anchor=anchor, page_size=page_size)
+            gap_doc = None
+            if gap:
+                from ghost_ships.ui import snapshot as u1
+                from test_ui_snapshot import standard_events, write_run
+                gap_doc = u1.build_snapshot(write_run(Path(d) / "runs", standard_events()), max_events=500)
+            doc = w.build(anchor=anchor, page_size=page_size, gap=gap_doc)
             if tamper:
                 tamper(doc)  # a hand-edited snapshot file, past the builder's checks
             snap.write_snapshot(doc, site / "data/u2_close_pairs.json")
@@ -520,10 +622,10 @@ class TestBrowser(unittest.TestCase):
     def test_unverified_keeps_red_banner_and_verified_does_not(self):
         out, _ = self.render(verified=False)
         self.assertTrue(out["banner_red"])
-        self.assertTrue(out["banner_text"].startswith("UNVERIFIED RUN"), out["banner_text"])
+        self.assertTrue(out["banner_text"].startswith("Close pairs: 2024-01-02 — UNVERIFIED RUN"), out["banner_text"])
         out, _ = self.render(verified=True)
         self.assertFalse(out["banner_red"])
-        self.assertTrue(out["banner_text"].startswith("PILOT SAMPLE"), out["banner_text"])
+        self.assertTrue(out["banner_text"].startswith("Close pairs: 2024-01-02 — PILOT SAMPLE"), out["banner_text"])
 
     def test_candidates_by_default_every_status_reachable_and_fixes_only(self):
         out, doc = self.render(verified=False)
@@ -537,6 +639,27 @@ class TestBrowser(unittest.TestCase):
         self.assertEqual(out["chart_dots"], out["n_contacts"])
         self.assertTrue(out["disclaimer"])
         self.assertTrue(out["unscored"])
+
+    def test_gap_layer_is_its_own_day_drawn_alone_with_unknowns_and_reasons(self):
+        out, doc = self.render(verified=False, gap=True)
+        gap = doc["layers"]["gap"]
+        self.assertTrue(out["gap_enabled"])
+        self.assertTrue(out["layer_banner_cp"].startswith("Close pairs: 2024-01-02"), out["layer_banner_cp"])
+        self.assertTrue(out["gap_banner"].startswith("Q1 gaps: 2024-02-05"), out["gap_banner"])
+        self.assertTrue(out["gap_banner_red"])  # this gap layer is UNVERIFIED_RUN: red, on its own terms
+        self.assertEqual(out["gap_rows"], len(gap["events"]))
+        self.assertEqual(out["gap_markers"], sum(e["geometry"] is not None for e in gap["events"]))
+        self.assertEqual((out["gap_marker_lines"], out["gap_cp_markers"]), (0, 0))
+        self.assertEqual(set(out["gap_filters_shown"]), {"gap"})  # close-pair filters hidden
+        self.assertGreater(out["gap_unknown_rows"], 0)
+        self.assertTrue(out["gap_reason_shown"])
+        self.assertTrue(out["gap_detail_limits"])
+        # Back on close pairs, the earlier "all statuses" choice is kept (the self-test set it).
+        self.assertEqual(out["back_rows"], doc["manifest"]["segments_in_snapshot"])
+
+    def test_gap_option_disabled_without_a_gap_layer(self):
+        out, _ = self.render(verified=False)
+        self.assertFalse(out["gap_enabled"])
 
     def test_paging_never_draws_more_than_the_cap(self):
         out, doc = self.render(verified=False, page_size=1)

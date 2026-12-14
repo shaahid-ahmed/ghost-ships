@@ -21,6 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
 from ghost_ships.ui import close_pair_snapshot as snap  # noqa: E402
+from ghost_ships.ui import snapshot as u1  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -34,6 +35,13 @@ def main(argv=None) -> int:
     ap.add_argument("--coastline", help="Natural Earth coastline zip (default: data/reference/coastline/*.zip)")
     ap.add_argument("--no-coastline", action="store_true")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--gap-run", help="GS-06 pilot run for the separate gap layer "
+                    "(default: newest under data/gold/q1_pilot; PO decision on #18: the 2024-02-05 pilot)")
+    ap.add_argument("--no-gap", action="store_true", help="build without the gap layer")
+    ap.add_argument("--source-manifest", default=str(ROOT / "data/raw/_manifest.jsonl"))
+    ap.add_argument("--raw-dir", default=str(ROOT / "data/raw"))
+    ap.add_argument("--expected-summary", default=str(ROOT / "docs/q1_pilot_summary.json"),
+                    help="gap layer trust anchor; anything but the committed file is UNVERIFIED_RUN")
     args = ap.parse_args(argv)
 
     coast = None
@@ -43,10 +51,20 @@ def main(argv=None) -> int:
         if coast is None:
             print("coastline not found; building without a basemap", file=sys.stderr)
     cap = q1.load_thresholds(ROOT / "configs/config.yaml").get("ui_max_events")
+    gap_run = None
+    if not args.no_gap:
+        runs = sorted(p for p in (ROOT / "data/gold/q1_pilot").glob("run-*") if (p / "events.jsonl").is_file())
+        gap_run = pathlib.Path(args.gap_run) if args.gap_run else (runs[-1] if runs else None)
+        if gap_run is None:
+            print("no GS-06 pilot run found; building without the gap layer", file=sys.stderr)
     try:
+        # The gap layer goes through the U1 builder unchanged: same evidence contract and anchor.
+        gap = (u1.build_snapshot(gap_run, max_events=cap, coastline=coast,
+                                 source_manifest=args.source_manifest, raw_dir=args.raw_dir,
+                                 expected_summary=args.expected_summary) if gap_run else None)
         doc = snap.build_snapshot(args.display, gs07_receipt=args.gs07_receipt,
                                   display_receipt=args.display_receipt, page_size=cap,
-                                  coastline=coast)
+                                  coastline=coast, gap=gap)
         out = snap.write_snapshot(doc, args.out, overwrite=args.overwrite)
     except (ValueError, KeyError, FileExistsError, FileNotFoundError) as exc:
         print(f"snapshot not written: {exc!r}", file=sys.stderr)
@@ -58,6 +76,9 @@ def main(argv=None) -> int:
     print(f"wrote {out}: {m['segments_in_snapshot']} segments {m['segments_by_status']}, "
           f"{m['contacts']} contacts, {m['page_size']} markers per page, "
           f"coastline lines={len(doc['basemap']['lines'])}")
+    g = doc["layers"]["gap"]
+    print(f"gap layer: {g['status']}" + (f" ({g['date']}, {g['data_provenance']}, "
+                                         f"{len(g['events'])} events)" if g["status"] == "loaded" else ""))
     return 0
 
 

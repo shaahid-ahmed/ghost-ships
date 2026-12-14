@@ -14,6 +14,10 @@ receipt; the display receipt's events digest, count, snapshot, config hash, code
 match the GS-07 receipt; per-status counts and total contacts reconcile with the GS-07 summary
 and whole-day parity; and every record is shaped as ``close_pair_display`` writes it.
 
+A second, separate layer can carry GS-06 gap candidates: a U1 pilot snapshot (its own day,
+banner, provenance and ``PILOT_ANCHOR`` check, unchanged), per the PO decision on #18. The page
+draws one layer at a time and never presents the two days as one.
+
 The real-data label ``PILOT_SAMPLE`` needs more than internal consistency: both receipts must be
 the committed files with exactly the reviewed digests pinned in ``ANCHOR`` (a reviewed code
 change). Otherwise the snapshot is built but labelled ``UNVERIFIED_RUN``. This guards against
@@ -31,6 +35,7 @@ import re
 import tempfile
 
 from ghost_ships.detectors import close_pairs_day as cpd
+from ghost_ships.detectors import coverage_gaps as cg
 
 VERIFIED, UNVERIFIED = "PILOT_SAMPLE", "UNVERIFIED_RUN"
 DOCS = Path(__file__).resolve().parents[3] / "docs"
@@ -44,10 +49,9 @@ ANCHOR = {
 }
 OK_STATUS = "gs07_silver_day_ok_pair_with_yarn_status"
 DEFAULT_STATUS = "candidate"
-GAP_NOTE = ("Not loaded. GS-06 compares each day with the same weekday in the previous four weeks; "
-            "for 2024-01-02 those fall in December 2023, outside the 2024 data, so every gap that "
-            "day would be unknown (insufficient_baseline). Which gap layer this view shows is "
-            "awaiting the T1/PO decision on #18.")
+GAP_NOTE = ("Not loaded. PO decision on #18: the gap layer is the reviewed GS-06 pilot day "
+            "(2024-02-05, U1's run), not 2024-01-02, whose four-week baseline is outside the data. "
+            "Build with --gap-run pointing at that pilot run to load it.")
 RECORD_KEYS = {"segment_key", "detector", "participants", "status", "evidence", "unknown_reasons",
                "window_start", "window_end", "supported_start", "supported_end", "supported_hours",
                "n_contacts", "min_dist_m", "max_dist_m", "max_gap_s", "port_context", "closest",
@@ -124,8 +128,32 @@ def _provenance(gs07_receipt: Path, display_receipt: Path, anchor: dict) -> dict
     return {"verified": all(v == "pass" for v in checks.values()), "checks": checks}
 
 
+def _gap_layer(gap: dict, cp_day: str) -> dict:
+    """The U1 pilot snapshot as a separate layer: its own day, banner and provenance, unchanged.
+
+    ``gap`` must be a document from ``ghost_ships.ui.snapshot.build_snapshot`` (the U1 evidence
+    contract and ``PILOT_ANCHOR`` check apply there); this only checks it is that shape.
+    """
+    from ghost_ships.ui import snapshot as u1
+    if gap.get("data_provenance") not in (u1.VERIFIED, u1.UNVERIFIED):
+        raise ValueError("gap layer must be a U1 snapshot (PILOT_SAMPLE or UNVERIFIED_RUN)")
+    events, manifest = gap["events"], gap["manifest"]
+    if manifest.get("events_in_snapshot") != len(events):
+        raise ValueError("gap layer event count differs from its manifest")
+    for e in events:
+        if e.get("detector") != cg.DETECTOR:
+            raise ValueError(f"gap layer holds a non-gap event ({e.get('detector')!r})")
+        if e.get("disposition") not in u1.LOADED:
+            raise ValueError(f"gap layer holds an event with disposition {e.get('disposition')!r}")
+    day = gap["scope"]["eval_date"]
+    return {"status": "loaded", "date": day, "data_provenance": gap["data_provenance"],
+            "verified": gap["data_provenance"] == u1.VERIFIED and manifest["provenance"]["verified"] is True,
+            "banner": f"Q1 gaps: {day} (pilot day; close pairs: {cp_day}) — {gap['banner']}",
+            "scope": gap["scope"], "manifest": manifest, "events": events}
+
+
 def build_snapshot(display_path, *, gs07_receipt=None, display_receipt=None, anchor=None,
-                   page_size: int, coastline=None) -> dict:
+                   page_size: int, coastline=None, gap=None) -> dict:
     if type(page_size) is not int or page_size < 1:
         raise ValueError("page_size must be a positive integer")
     anchor = ANCHOR if anchor is None else anchor
@@ -184,7 +212,16 @@ def build_snapshot(display_path, *, gs07_receipt=None, display_receipt=None, anc
               "is not wired in), so long slow contacts here are likely berthed or anchored vessels. "
               "Not a finding about any vessel.")
 
+    gap_layer = _gap_layer(gap, day) if gap is not None else {
+        "status": "not_loaded", "date": None, "data_provenance": None, "verified": False,
+        "banner": None, "note": GAP_NOTE, "scope": None, "manifest": None, "events": []}
+    cp_banner = (f"Close pairs: {day}" + (f" (gaps: {gap_layer['date']} pilot day)" if gap is not None else "")
+                 + f" — {banner}")
     view = dict(r["region"]["selection_box"])
+    if gap is not None:
+        gv = gap["view"]
+        view = {"south": min(view["south"], gv["south"]), "west": min(view["west"], gv["west"]),
+                "north": max(view["north"], gv["north"]), "east": max(view["east"], gv["east"])}
     if coastline is not None:
         from ghost_ships.ui import snapshot as u1
         basemap = {"source": "Natural Earth 1:10m coastline", "attribution": u1.NATURAL_EARTH,
@@ -201,10 +238,12 @@ def build_snapshot(display_path, *, gs07_receipt=None, display_receipt=None, anc
         "limits": limits,
         "scope": {"date": day, "region": r["region"]},
         "view": view,
-        "detectors": {
-            "close_pair": {"status": "loaded", "detector": "GS-07 close-pair search",
-                           "code_sha": r["code_sha"], "segments": len(records)},
-            "gap": {"status": "not_loaded", "note": GAP_NOTE},
+        "layers": {
+            "close_pair": {"status": "loaded", "date": day, "detector": "GS-07 close-pair search",
+                           "code_sha": r["code_sha"], "segments": len(records),
+                           "data_provenance": VERIFIED if prov["verified"] else UNVERIFIED,
+                           "verified": prov["verified"], "banner": cp_banner},
+            "gap": gap_layer,
         },
         "manifest": {
             "events_sha256": r["events"]["sha256"],

@@ -1064,20 +1064,31 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   config hash, code, region, per-status counts, whole-day contact total, record shape, unique
   keys). `PILOT_SAMPLE` needs both receipts to be the committed files with the reviewed digests
   pinned in `ANCHOR`; otherwise the snapshot is `UNVERIFIED_RUN` under a red banner.
-- `dashboard/u2_close_pairs.html`: map, table and evidence panel; candidate view by default, all
-  four statuses selectable and counted, at most `ui_max_events` markers per page with paging;
-  separation chart; detector filter with `close_pair` and `gap` kept apart; every value escaped.
+- Gap layer (PO decision on #18, option (b), with T1's two conditions): the reviewed U1 pilot day
+  (2024-02-05), built by the unchanged U1 builder (`ghost_ships.ui.snapshot`, same evidence
+  contract and `PILOT_ANCHOR` digest check). `close_pair_snapshot` only checks it is a U1 document
+  of gap-detector events with loaded dispositions, and gives it its own banner ("Q1 gaps:
+  2024-02-05 (pilot day; close pairs: 2024-01-02) — …"). Not used: 2024-01-02 gaps, whose four-week
+  baseline (December 2023) is outside the data, so every gap would be `unknown`.
+- `dashboard/u2_close_pairs.html`: one layer at a time, chosen with the Detector filter; the other
+  layer is never drawn, and the banner always names the active layer's day and provenance.
+  Close pairs: candidate view by default, all four statuses selectable and counted, separation
+  chart. Gaps: every loaded disposition, `unknown` with its reason, censored listed without a
+  position, endpoints only. At most `ui_max_events` markers per page with paging; every value
+  escaped.
 - Tests: `tests/test_ui_close_pairs.py` (display records, snapshot reconciliation and tamper
   cases, CLI, page copy, headless-browser default view/paging/escaping) and three Spark tests in
-  `tests/test_close_pairs_silver.py`. Each of 19 deliberate mutations made them fail; one more
-  (unbounded "next page") is equivalent because the button is disabled on the last page.
+  `tests/test_close_pairs_silver.py`. Each of 29 deliberate mutations made them fail. Three
+  survivors are not defects: an unbounded "next page" (the button is disabled on the last page),
+  a page-side close-pair detector filter that the builder already guarantees, and a wording change
+  in the not-loaded note.
 
 Not done yet:
 - **The YARN display run of 2024-01-02 has not been run.** Until its receipt is committed and its
   digest pinned in `ANCHOR`, every snapshot builds as `UNVERIFIED_RUN`.
-- No gap layer. GS-06 compares each day with the same weekday in the previous four weeks; for
-  2024-01-02 those weeks are in December 2023, outside the data, so every gap would be `unknown`
-  (`insufficient_baseline`). Which gap view to show awaits the T1/PO answer on #18.
+- The two layers are different days (close pairs 2024-01-02, gaps 2024-02-05). A same-day gap
+  layer for 2024-01-02 would need December 2023 data for its baseline; that is not planned for
+  this slice (T1: the 2023 file format is unchecked).
 - Not U2 acceptance: no two-reviewer labelling or label export with sampling weights (GS-10), no
   dev-month output, one day and region only.
 

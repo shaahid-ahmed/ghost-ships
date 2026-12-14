@@ -45,6 +45,12 @@
   .marker .pt.b{fill:var(--b)}
   .marker.candidate .pt.a{fill:var(--candidate)} .marker.unknown .pt.a{fill:var(--unknown)}
   .marker.below_min_span .pt.a{fill:var(--short)} .marker.open .pt.a{fill:var(--open)}
+  .marker.gap .pt{fill:var(--candidate)} .marker.gap .start{fill-opacity:0;stroke-width:2.5;stroke:var(--candidate)}
+  .marker.gap.unknown .pt{fill:var(--unknown)} .marker.gap.unknown .start{stroke:var(--unknown)}
+  .marker.gap.coverage_drop .pt{fill:var(--open)} .marker.gap.coverage_drop .start{stroke:var(--open)}
+  .pill.supported{color:var(--candidate);border-color:var(--candidate)}
+  .pill.coverage_drop{color:var(--open);border-color:var(--open)}
+  [hidden]{display:none !important}
   .marker .ring{fill:none;stroke:none}
   .marker[aria-pressed="true"] .ring{stroke:var(--fg);stroke-width:2}
   .legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--dim);
@@ -81,10 +87,12 @@
 scripts/build_close_pair_snapshot.py and serve this directory with make ui. Nothing below is data.</div>
 
 <header>
-  <h1>Ghost Ships — close-pair map</h1>
-  <div class="sub">GS-17 slice toward UI iteration <strong>U2</strong>: GS-07 close-pair segments for one
-  day on a map, linked to the table and an evidence panel with separation over time.
-  Proximity only — each row is a candidate for review, never a statement about what two vessels did.</div>
+  <h1>Ghost Ships — close pairs and gaps</h1>
+  <div class="sub">GS-17 slice toward UI iteration <strong>U2</strong>: two separate layers, each from its
+  own day — GS-07 close-pair segments (with separation over time) and the reviewed GS-06 pilot-day gap
+  candidates. Pick a layer with the Detector filter; the other layer is never drawn at the same time,
+  so the two days are never shown as one. Proximity only for close pairs — each row is a candidate
+  for review, never a statement about what two vessels did.</div>
 </header>
 <div class="manifest" id="manifest" aria-label="Snapshot manifest"></div>
 
@@ -93,38 +101,49 @@ scripts/build_close_pair_snapshot.py and serve this directory with make ui. Noth
     <section class="card" aria-label="Map of closest-approach fixes">
       <div class="toolbar">
         <label>Detector <select id="f-detector">
-          <option value="close_pair">close_pair (GS-07)</option>
-          <option value="gap" disabled>gap (GS-06) — not loaded</option>
+          <option value="close_pair">close pairs (GS-07)</option>
+          <option value="gap" disabled>gaps (GS-06) — not loaded</option>
         </select></label>
-        <label>Status <select id="f-status">
+        <label data-layer="close_pair">Status <select id="f-status">
           <option value="candidate">candidate</option>
           <option value="below_min_span">below_min_span</option>
           <option value="unknown">unknown</option>
           <option value="open">open</option>
           <option value="">all statuses</option>
         </select></label>
-        <label>Evidence <select id="f-evidence">
+        <label data-layer="close_pair">Evidence <select id="f-evidence">
           <option value="">all</option><option value="confident">confident</option>
           <option value="unknown">unknown</option>
         </select></label>
+        <label data-layer="gap" hidden>Coverage <select id="f-coverage"><option value="">all</option>
+          <option value="supported">supported</option><option value="coverage_drop">coverage_drop</option>
+          <option value="unknown">unknown</option></select></label>
+        <label data-layer="gap" hidden>Status <select id="f-gstatus"><option value="">all</option>
+          <option value="final">final</option><option value="censored">censored</option></select></label>
+        <label data-layer="gap" hidden>Disposition <select id="f-disposition"><option value="">all</option></select></label>
         <button id="reset" type="button">Reset</button>
       </div>
       <div class="toolbar" aria-label="Time brush">
-        <span>Segment start (UTC)</span>
+        <span>Start time of day (UTC)</span>
         <label>from <input type="range" id="t-from" min="0" max="1440" step="15" value="0"></label>
         <label>to <input type="range" id="t-to" min="0" max="1440" step="15" value="1440"></label>
         <output id="t-label" for="t-from t-to">00:00–24:00</output>
       </div>
       <svg class="map" id="map" role="group" aria-label="Study region map" viewBox="0 0 1000 600"></svg>
-      <div class="legend">
+      <div class="legend" data-layer="gap" hidden>
+        <span>○ last report before the gap · ● first report after it · no route is drawn between them (unobserved)</span>
+        <span>coverage: <span class="pill supported">supported</span> <span class="pill coverage_drop">coverage_drop</span>
+          <span class="pill unknown">unknown</span>; censored and position-less gaps are listed, not mapped</span>
+      </div>
+      <div class="legend" data-layer="close_pair">
         <span>● first participant's fix · ● second participant's fix (purple), both at the pair's
           closest observed approach; no line or route is drawn (only observed reports are shown)</span>
         <span>status: <span class="pill candidate">candidate</span> <span class="pill below_min_span">below_min_span</span>
           <span class="pill unknown">unknown</span> <span class="pill open">open</span>
           (each marker's tooltip and the table state it in words)</span>
         <span>dashed box: study core region</span>
-        <span id="markers-check" role="status"></span>
       </div>
+      <div class="legend"><span id="markers-check" role="status"></span></div>
     </section>
 
     <section class="card" aria-label="Close-pair segments">
@@ -136,15 +155,11 @@ scripts/build_close_pair_snapshot.py and serve this directory with make ui. Noth
       <div class="count" id="count" role="status"></div>
       <div class="tablewrap">
         <table>
-          <thead><tr>
-            <th scope="col">Participants</th><th scope="col">Window (UTC)</th>
-            <th scope="col">Status</th><th scope="col">Evidence</th>
-            <th scope="col">Supported h</th><th scope="col">Closest m</th>
-          </tr></thead>
+          <thead id="thead"></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <div class="empty" id="empty" hidden>No segments match these filters.</div>
+      <div class="empty" id="empty" hidden>Nothing matches these filters.</div>
     </section>
   </div>
 
@@ -165,10 +180,13 @@ scripts/build_close_pair_snapshot.py and serve this directory with make ui. Noth
 const SNAPSHOT_URL = 'data/u2_close_pairs.json';
 const SVGNS = 'http://www.w3.org/2000/svg';
 const W = 1000;
+const LAYERS = ['close_pair', 'gap'];
 const STATUSES = ['candidate', 'below_min_span', 'unknown', 'open'];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
-let doc = null, all = [], markers = new Map(), proj = null, H = 600, page = 0, selected = null;
+let doc = null, layer = 'close_pair', all = [], markers = new Map(), proj = null, H = 600, page = 0, selected = null;
+let filtered = [];
+const keyOf = e => layer === 'gap' ? (e.event_id || e.alert_id) : e.segment_key;
 
 function projection(v){
   const k = Math.cos((v.north + v.south) / 2 * Math.PI / 180);
@@ -198,66 +216,98 @@ function drawBase(){
   }
   for (const line of doc.basemap.lines)  // display context only, clipped to the view
     el('polyline', {class:'coast', points: line.map(p => proj(p).join(',')).join(' ')}, svg);
-  const r = doc.scope.region.core, [x0, y0] = proj([r.west, r.north]), [x1, y1] = proj([r.east, r.south]);
-  el('rect', {class:'core', x:x0, y:y0, width:x1 - x0, height:y1 - y0}, svg);
+  el('g', {id:'core-layer'}, svg);
+}
+function drawCore(){
+  const g = $('core-layer'); g.replaceChildren();
+  const r = layer === 'gap' ? doc.layers.gap.scope.region : doc.scope.region.core;
+  const [x0, y0] = proj([r.west, r.north]), [x1, y1] = proj([r.east, r.south]);
+  el('rect', {class:'core', x:x0, y:y0, width:x1 - x0, height:y1 - y0}, g);
 }
 function drawMarkers(){
-  // One marker per segment on the current page: the two observed fixes at the closest approach.
-  const layer = $('markers-layer') || el('g', {id:'markers-layer'}, $('map'));
-  layer.replaceChildren(); markers.clear();
+  // Only the active layer's current page is drawn; the other layer is never drawn with it.
+  const host = $('markers-layer') || el('g', {id:'markers-layer'}, $('map'));
+  host.replaceChildren(); markers.clear();
   for (const e of pageItems()) {
-    const c = e.closest;
-    const g = el('g', {class:`marker ${e.status}`, tabindex:0, role:'button', 'aria-pressed':'false',
-                       'aria-label':`close pair ${e.participants.join(' and ')}, ${e.status}, closest ${c.dist_m} m at ${c.t}`}, layer);
-    el('title', {}, g).textContent =
-      `${e.participants.join(' · ')} — ${e.status} / ${e.evidence}\nclosest ${c.dist_m} m at ${c.t}\nproximity only; port context: unknown`;
-    const [ax, ay] = proj([c.a.lon, c.a.lat]), [bx, by] = proj([c.b.lon, c.b.lat]);
-    el('circle', {class:'ring', cx:ax, cy:ay, r:11}, g);
-    el('circle', {class:'pt a', cx:ax, cy:ay, r:5}, g);  // observed fixes only
-    el('circle', {class:'pt b', cx:bx, cy:by, r:3.5}, g);
+    let g;
+    if (layer === 'gap') {
+      if (!e.geometry) continue;  // censored / no single location: listed, not mapped
+      g = el('g', {class:`marker gap ${e.coverage_status}`, tabindex:0, role:'button', 'aria-pressed':'false',
+                   'aria-label':`gap ${e.participants.join(', ')} ${e.coverage_status} ${e.status}, ${e.window_start}`}, host);
+      el('title', {}, g).textContent = `${e.participants.join(', ')} — ${e.coverage_status} / ${e.status} / ${e.disposition}\n${e.window_start} → ${e.window_end || 'open / right-censored'}`;
+      const pts = e.geometry.coordinates.map(proj);  // known endpoints only
+      el('circle', {class:'ring', cx:pts[0][0], cy:pts[0][1], r:11}, g);
+      pts.forEach(([x, y], i) => el('circle', {class:`pt ${i === 0 ? 'start' : 'end'}`, cx:x, cy:y, r:i === 0 ? 6 : 4}, g));
+    } else {
+      const c = e.closest;
+      g = el('g', {class:`marker cp ${e.status}`, tabindex:0, role:'button', 'aria-pressed':'false',
+                   'aria-label':`close pair ${e.participants.join(' and ')}, ${e.status}, closest ${c.dist_m} m at ${c.t}`}, host);
+      el('title', {}, g).textContent =
+        `${e.participants.join(' · ')} — ${e.status} / ${e.evidence}\nclosest ${c.dist_m} m at ${c.t}\nproximity only; port context: unknown`;
+      const [ax, ay] = proj([c.a.lon, c.a.lat]), [bx, by] = proj([c.b.lon, c.b.lat]);
+      el('circle', {class:'ring', cx:ax, cy:ay, r:11}, g);
+      el('circle', {class:'pt a', cx:ax, cy:ay, r:5}, g);  // observed fixes only
+      el('circle', {class:'pt b', cx:bx, cy:by, r:3.5}, g);
+    }
     const pick = () => select(e, true);
     g.addEventListener('click', pick);
     g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
-    markers.set(e.segment_key, g);
+    markers.set(keyOf(e), g);
   }
   checkMarkers();
 }
 function checkMarkers(){
-  const drawn = $('map').querySelectorAll('g.marker').length, expected = pageItems().length;
+  const drawn = $('map').querySelectorAll('g.marker').length;
+  const expected = pageItems().filter(e => layer !== 'gap' || e.geometry).length;
   const ok = drawn === expected && drawn <= doc.manifest.page_size;
   $('markers-check').innerHTML = ok
-    ? `markers drawn: ${esc(drawn)} = segments on this page ${esc(expected)} (cap ${esc(doc.manifest.page_size)})`
+    ? `markers drawn: ${esc(drawn)} = mappable rows on this page ${esc(expected)} (cap ${esc(doc.manifest.page_size)})`
     : `<span class="bad">markers drawn: ${esc(drawn)} ≠ ${esc(expected)} — do not trust this view</span>`;
   if (!ok) { $('provenance-banner').classList.add('error');
              $('provenance-banner').textContent += ' MARKER COUNT MISMATCH.'; }
 }
 function hhmm(m){ return `${String(Math.floor(m / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`; }
 function minuteOfDay(ts){ return Number(ts.slice(11,13)) * 60 + Number(ts.slice(14,16)); }
-let filtered = [];
 function applyFilters(){
-  const d = $('f-detector').value, s = $('f-status').value, v = $('f-evidence').value;
   let a = +$('t-from').value, b = +$('t-to').value;
   if (a > b) [a, b] = [b, a];
   $('t-label').textContent = `${hhmm(a)}–${hhmm(b)}`;
-  // Detectors are never blended: only close-pair segments are loaded in this slice.
-  filtered = all.filter(e => (d === '' || e.detector === d) && e.detector === 'close_pair' &&
-                             (!s || e.status === s) && (!v || e.evidence === v) &&
-                             minuteOfDay(e.window_start) >= a && minuteOfDay(e.window_start) <= b);
+  const inTime = e => minuteOfDay(e.window_start) >= a && minuteOfDay(e.window_start) <= b;
+  if (layer === 'gap') {
+    const c = $('f-coverage').value, s = $('f-gstatus').value, d = $('f-disposition').value;
+    filtered = all.filter(e => (!c || e.coverage_status === c) && (!s || e.status === s) &&
+                               (!d || e.disposition === d) && inTime(e));
+  } else {
+    const s = $('f-status').value, v = $('f-evidence').value;
+    filtered = all.filter(e => e.detector === 'close_pair' && (!s || e.status === s) &&
+                               (!v || e.evidence === v) && inTime(e));
+  }
   page = 0;
 }
 function pages(){ return Math.max(1, Math.ceil(filtered.length / doc.manifest.page_size)); }
 function pageItems(){ const n = doc.manifest.page_size; return filtered.slice(page * n, page * n + n); }
+function reasonOf(e){ return ((e.evidence && e.evidence.reasons) || []).join(', '); }
+function head(){
+  $('thead').innerHTML = layer === 'gap'
+    ? '<tr><th scope="col">Participant</th><th scope="col">Window (UTC)</th><th scope="col">Coverage</th><th scope="col">Status</th><th scope="col">Disposition</th><th scope="col">Unknown reason</th></tr>'
+    : '<tr><th scope="col">Participants</th><th scope="col">Window (UTC)</th><th scope="col">Status</th><th scope="col">Evidence</th><th scope="col">Supported h</th><th scope="col">Closest m</th></tr>';
+}
 function render(){
   const rowsEl = $('rows'), list = pageItems();
   rowsEl.innerHTML = '';
   for (const e of list) {
     const tr = document.createElement('tr');
-    tr.tabIndex = 0; tr.dataset.key = e.segment_key;
-    tr.setAttribute('aria-selected', String(selected === e.segment_key));
-    tr.innerHTML = `<td><code>${esc(e.participants.join(' · '))}</code></td>
-      <td>${esc(e.window_start)}<br><span class="sub">${esc(e.status === 'open' ? e.window_end + ' (open / right-censored)' : e.window_end)}</span></td>
-      <td><span class="pill ${esc(e.status)}">${esc(e.status)}</span></td>
-      <td>${esc(e.evidence)}</td><td>${esc(e.supported_hours)}</td><td>${esc(e.min_dist_m)}</td>`;
+    tr.tabIndex = 0; tr.dataset.key = keyOf(e);
+    tr.setAttribute('aria-selected', String(selected === keyOf(e)));
+    tr.innerHTML = layer === 'gap'
+      ? `<td><code>${esc(e.participants.join(', '))}</code></td>
+         <td>${esc(e.window_start)}<br><span class="sub">${esc(e.window_end || 'open / right-censored')}</span></td>
+         <td><span class="pill ${esc(e.coverage_status)}">${esc(e.coverage_status)}</span></td>
+         <td>${esc(e.status)}</td><td>${esc(e.disposition)}</td><td class="reason">${esc(reasonOf(e))}</td>`
+      : `<td><code>${esc(e.participants.join(' · '))}</code></td>
+         <td>${esc(e.window_start)}<br><span class="sub">${esc(e.status === 'open' ? e.window_end + ' (open / right-censored)' : e.window_end)}</span></td>
+         <td><span class="pill ${esc(e.status)}">${esc(e.status)}</span></td>
+         <td>${esc(e.evidence)}</td><td>${esc(e.supported_hours)}</td><td>${esc(e.min_dist_m)}</td>`;
     const pick = () => select(e, false);
     tr.addEventListener('click', pick);
     tr.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
@@ -267,17 +317,19 @@ function render(){
   const n = doc.manifest.page_size, first = filtered.length ? page * n + 1 : 0;
   $('page-label').textContent = `page ${page + 1} of ${pages()} · rows ${first}–${page * n + list.length} of ${filtered.length}`;
   $('page-prev').disabled = page === 0; $('page-next').disabled = page >= pages() - 1;
-  const counts = STATUSES.map(s => `${doc.manifest.segments_by_status[s]} ${s}`).join(', ');
-  $('count').textContent = `${filtered.length} of ${all.length} segment(s) match · day total: ${counts}`;
+  $('count').textContent = layer === 'gap'
+    ? `${filtered.length} of ${all.length} gap candidate(s) on ${doc.layers.gap.date} match`
+    : `${filtered.length} of ${all.length} segment(s) on ${doc.layers.close_pair.date} match · day total: ` +
+      STATUSES.map(s => `${doc.manifest.segments_by_status[s]} ${s}`).join(', ');
   $('empty').hidden = filtered.length !== 0;
 }
 function select(e, fromMap){
-  selected = e.segment_key;
+  selected = keyOf(e);
   for (const r of $('rows').children) r.setAttribute('aria-selected', String(r.dataset.key === selected));
   for (const [k, g] of markers) g.setAttribute('aria-pressed', String(k === selected));
   if (fromMap) { const row = [...$('rows').children].find(r => r.dataset.key === selected);
                  if (row) row.scrollIntoView({block:'nearest'}); }
-  detail(e);
+  if (layer === 'gap') gapDetail(e); else detail(e);
 }
 function chart(e){
   // Separation at each observed contact: dots only, no line between contacts.
@@ -314,42 +366,84 @@ function detail(e){
     <div class="sub">Separation at each contact (metres)</div>
     ${chart(e)}`;
 }
-function showManifest(){
-  const m = doc.manifest;
-  $('manifest').innerHTML = [
-    ['source snapshot', m.source_snapshot.slice(0, 12) + '…'], ['GS-07 code', m.code_sha],
-    ['config', m.config_hash], ['events', m.events_sha256.slice(0, 12) + '…'],
-    ['segments', `${m.segments_in_snapshot} loaded (${m.contacts} contacts)`],
-    ['display cap', `${m.page_size} markers per page`],
-    ['provenance', m.provenance.verified ? 'receipts verified'
-      : 'UNVERIFIED: ' + Object.entries(m.provenance.checks).filter(([, v]) => v !== 'pass').map(([k]) => k).join(', ')],
-  ].map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
-  const attr = doc.basemap.attribution ? `Basemap: ${doc.basemap.attribution}` : doc.basemap.note;
-  $('footer').insertAdjacentHTML('afterbegin', `${esc(attr)}<br>`);
-  $('gap-note').textContent = `Gap layer: ${doc.detectors['gap'].note}`;
+function gapDetail(e){
+  const rows = Object.entries(e.evidence).map(([k, v]) =>
+    `<dt>${esc(k)}</dt><dd>${esc(Array.isArray(v) ? (v.join(', ') || '—') : v)}</dd>`).join('');
+  const geo = e.geometry
+    ? e.geometry.coordinates.map(([lon, lat], i) => `${i === 0 ? 'before gap' : 'after gap'}: ${esc(lat)}, ${esc(lon)} (lat, lon)`).join('<br>')
+    : esc('no mappable position — reason in limits');
+  $('detail').innerHTML = `
+    <dl><dt>id</dt><dd><code>${esc(keyOf(e) || '—')}</code></dd>
+        <dt>detector</dt><dd>${esc(e.detector)} <span class="sub">${esc(e.detector_version)}</span></dd>
+        <dt>day</dt><dd>${esc(doc.layers.gap.date)} (pilot day — not the close-pair day)</dd>
+        <dt>participant</dt><dd><code>${esc(e.participants.join(', '))}</code></dd>
+        <dt>window</dt><dd>${esc(e.window_start)} → ${esc(e.window_end || 'open / right-censored')}</dd>
+        <dt>coverage</dt><dd><span class="pill ${esc(e.coverage_status)}">${esc(e.coverage_status)}</span>${
+          reasonOf(e) ? ' — reason: ' + esc(reasonOf(e)) : ''}</dd>
+        <dt>disposition</dt><dd>${esc(e.disposition)}</dd>
+        <dt>endpoints</dt><dd>${geo}</dd>
+        <dt>triage score</dt><dd>${e.triage_score === null ? 'unknown (not scored)' : esc(e.triage_score)}</dd></dl>
+    <p class="disclaimer">Candidate for review only — not a finding about any vessel.</p>
+    <div class="limits"><strong>Limits:</strong> ${esc(e.limitations)}</div>
+    <dl>${rows}</dl>
+    <div class="sub">Source refs</div>
+    <div>${e.evidence_refs.map(r => `<code>${esc(r)}</code>`).join('<br>') || '<span class="sub">none</span>'}</div>`;
+}
+function showLayer(){
+  const L = doc.layers[layer];
+  all = layer === 'gap' ? L.events : doc.segments;
+  const banner = $('provenance-banner');
+  banner.textContent = L.banner;
+  banner.classList.toggle('error', !(L.data_provenance === 'PILOT_SAMPLE' && L.verified === true));
+  for (const n of document.querySelectorAll('[data-layer]')) n.hidden = n.dataset.layer !== layer;
+  const m = layer === 'gap' ? L.manifest : doc.manifest;
+  const prov = m.provenance.verified ? (layer === 'gap' ? 'source chain verified' : 'receipts verified')
+    : 'UNVERIFIED: ' + Object.entries(m.provenance.checks).filter(([, v]) => v !== 'pass').map(([k]) => k).join(', ');
+  $('manifest').innerHTML = (layer === 'gap'
+    ? [['layer', `Q1 gaps, ${L.date}`], ['run', m.run_id], ['source snapshot', m.source_snapshot.slice(0, 12) + '…'],
+       ['detector', m.detector_version], ['events', `${m.events_in_snapshot} loaded of ${m.events_in_run} in run`],
+       ['display cap', `${doc.manifest.page_size} markers per page`], ['provenance', prov]]
+    : [['layer', `close pairs, ${L.date}`], ['source snapshot', m.source_snapshot.slice(0, 12) + '…'],
+       ['GS-07 code', m.code_sha], ['config', m.config_hash], ['events', m.events_sha256.slice(0, 12) + '…'],
+       ['segments', `${m.segments_in_snapshot} loaded (${m.contacts} contacts)`],
+       ['display cap', `${m.page_size} markers per page`], ['provenance', prov]]
+  ).map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+  selected = null; head(); drawCore(); applyFilters(); render();
+  $('detail').innerHTML = '<div class="sub">Select a row or a map marker to inspect its evidence and limits.</div>';
 }
 fetch(SNAPSHOT_URL)
   .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
   .then(d => {
-    if (!['PILOT_SAMPLE', 'UNVERIFIED_RUN'].includes(d.data_provenance))
-      throw new Error(`unexpected provenance ${d.data_provenance}`);
-    doc = d; all = d.segments;
-    const banner = $('provenance-banner');
-    banner.textContent = d.banner;
-    banner.classList.toggle('error', !(d.data_provenance === 'PILOT_SAMPLE' && d.manifest.provenance.verified === true));
+    for (const k of LAYERS) if (!['PILOT_SAMPLE', 'UNVERIFIED_RUN', null].includes(d.layers[k].data_provenance))
+      throw new Error(`unexpected provenance ${d.layers[k].data_provenance}`);
+    doc = d;
     proj = projection(d.view);
     $('f-status').value = doc.manifest.default_status;
-    showManifest(); drawBase(); applyFilters(); render();
+    const gapOpt = $('f-detector').querySelector('option[value="gap"]');
+    if (doc.layers.gap.status === 'loaded') {
+      gapOpt.disabled = false;
+      gapOpt.textContent = `gaps (GS-06), ${doc.layers.gap.date} pilot day`;
+      for (const v of [...new Set(doc.layers.gap.events.map(e => e.disposition))].sort()) {
+        const o = document.createElement('option'); o.value = v; o.textContent = v; $('f-disposition').appendChild(o);
+      }
+    }
+    $('f-detector').querySelector('option[value="close_pair"]').textContent = `close pairs (GS-07), ${doc.layers.close_pair.date}`;
+    const attr = doc.basemap.attribution ? `Basemap: ${doc.basemap.attribution}` : doc.basemap.note;
+    $('footer').insertAdjacentHTML('afterbegin', `${esc(attr)}<br>`);
+    $('gap-note').textContent = doc.layers.gap.status === 'loaded' ? '' : `Gap layer: ${doc.layers.gap.note}`;
+    drawBase(); showLayer();
   })
   .catch(err => { $('count').textContent = `Could not load ${SNAPSHOT_URL}: ${err}`; });
-for (const id of ['f-detector','f-status','f-evidence','t-from','t-to'])
+$('f-detector').addEventListener('input', () => { if (doc) { layer = $('f-detector').value; showLayer(); } });
+for (const id of ['f-status','f-evidence','f-coverage','f-gstatus','f-disposition','t-from','t-to'])
   $(id).addEventListener('input', () => { if (doc) { applyFilters(); render(); } });
 $('page-prev').addEventListener('click', () => { if (page > 0) { page--; render(); } });
 $('page-next').addEventListener('click', () => { if (page < pages() - 1) { page++; render(); } });
 $('reset').addEventListener('click', () => {
   if (!doc) return;
-  $('f-detector').value = 'close_pair'; $('f-status').value = doc.manifest.default_status;
-  $('f-evidence').value = ''; $('t-from').value = 0; $('t-to').value = 1440;
+  $('f-status').value = doc.manifest.default_status;
+  for (const id of ['f-evidence','f-coverage','f-gstatus','f-disposition']) $(id).value = '';
+  $('t-from').value = 0; $('t-to').value = 1440;
   applyFilters(); render();
 });
 </script>
