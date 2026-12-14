@@ -618,6 +618,19 @@ A measured but modelled full-year projection **merged in #64** (details below):
 its cluster-free input is a dated reading of a shared filesystem, not durable
 headroom. A fresh first publish or unimplemented per-day cleanup may fit at R1;
 retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
+The cleanup step now exists in code: `hdfs_publication.publish_hdfs_snapshot(...,
+cleanup_previous=True)` deletes only the generation the previous pointer named, after
+that pointer has been replaced and read back, and reports the outcome through
+`cleanup_report` (`requested`, `previous`, `removed`, `reason`, `error`). It cannot touch
+the selected generation, an older unselected directory, staging or anything behind a
+link; a failed delete leaves the old directory as a reported orphan instead of undoing
+the selection. Every exception is caught and reported, including py4j's `Py4JJavaError`, which
+is what a real HDFS delete failure raises (it is an `Exception`, not an `OSError`); a report for a
+run that stopped before the swap says `not reached`. Ten synthetic tests were observed failing
+first. **The step is still
+unverified on real HDFS**, and the one-day publish script always starts from a fresh
+root, so no cluster run has exercised it: GS-14 stop gate 2 stays open and the
+un-cleaned scenario remains the planning case.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
