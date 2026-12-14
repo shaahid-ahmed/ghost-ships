@@ -19,8 +19,11 @@ PO decisions on #18 (2026-12-14):
 Proposed export format (``gs09-transitions-v1``) for T4's PR, one JSON object per line. The first
 line is ``{"record": "envelope", "schema", "source_snapshot", "source_generation", "day",
 "window_start", "window_end", "config_hash", "rows": {"total", "clean"}}`` and must equal the
-receipt's ``source``, ``config_hash`` and ``rows``; every record's times must fall inside that
-window. Then ``{"record": "replay", "status", "mmsi", "alert_id", "window_start", "window_end", "at"}`` and
+receipt's ``source``, ``config_hash`` and ``rows``. The window must be non-empty and inside one
+UTC day, whose date is ``day``; every record's times fall in the half-open ``[window_start,
+window_end)``; each record's interval is ordered (start before end); and a replay transition is
+announced no earlier than its silence began, and no earlier than the report that closed or
+retracted it. Then ``{"record": "replay", "status", "mmsi", "alert_id", "window_start", "window_end", "at"}`` and
 ``{"record": "seam", "disposition", "mmsi", "alert_id", "event_id", "window_start",
 "window_end", "coverage_status"}`` (``event_id`` only on ``final``; coverage a GS-06 state on
 ``final``, ``unknown`` on ``censored``, null on ``held``). The receipt gains ``config_hash`` and
@@ -102,11 +105,25 @@ def _parse(blob: bytes, receipt: dict) -> list:
     if got != want:
         raise ValueError(f"export envelope differs from the receipt in {sorted(k for k in want if got[k] != want[k])}")
     lo, hi = _ts(env["window_start"], "envelope window_start"), _ts(env["window_end"], "envelope window_end")
+    if not lo < hi:
+        raise ValueError("envelope window is empty or reversed")
+    first_day = datetime.fromtimestamp(lo, timezone.utc).date()
+    if datetime.fromtimestamp(hi - 1e-6, timezone.utc).date() != first_day:
+        raise ValueError("envelope window spans more than one UTC day")
+    if env["day"] != first_day.isoformat():
+        raise ValueError("envelope day is not the UTC date of its window")
     lines = lines[1:]
     def inside(v, what, allow_none=False):
+        """Half-open [window_start, window_end): the producer's slice excludes its end."""
         t = _ts(v, what, allow_none)
-        if t is not None and not lo <= t <= hi:
+        if t is not None and not lo <= t < hi:
             raise ValueError(f"{what} {v} is outside the export window")
+        return t
+    def ordered(x):
+        ws, we = _ts(x["window_start"], "window_start", True), _ts(x["window_end"], "window_end", True)
+        if ws is not None and we is not None and not ws < we:
+            raise ValueError("record interval is reversed or empty (window_start must precede window_end)")
+        return ws, we
     for x in lines:
         if not (isinstance(x.get("mmsi"), str) and _MMSI.fullmatch(x["mmsi"])):
             raise ValueError("export record needs a nine-digit mmsi")
@@ -119,7 +136,12 @@ def _parse(blob: bytes, receipt: dict) -> list:
                 raise ValueError("replay record needs an alert_id")
             inside(x["window_start"], "window_start", True)
             inside(x["window_end"], "window_end", True)
-            inside(x["at"], "at")
+            at = inside(x["at"], "at")
+            ws, we = ordered(x)
+            if we is not None and at < we:
+                raise ValueError("a closed or retracted gap is announced before the report that ended it")
+            if ws is not None and at < ws:
+                raise ValueError("a replay alert is announced before its silence began")
         elif x.get("record") == "seam":
             if set(x) != {"record", "disposition", "mmsi", "alert_id", "event_id", "window_start",
                           "window_end", "coverage_status"}:
@@ -142,6 +164,7 @@ def _parse(blob: bytes, receipt: dict) -> list:
                 raise ValueError("a held gap has no coverage")
             inside(x["window_start"], "window_start")
             inside(x["window_end"], "window_end", d == "censored")
+            ordered(x)
         else:
             raise ValueError("unknown export record type")
     return lines

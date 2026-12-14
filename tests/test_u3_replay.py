@@ -146,6 +146,46 @@ class TestReviewFixes(unittest.TestCase):
             first(ls, status="retracted")["at"] = "2024-01-03T00:30:00+00:00"
         self.refuse(rewrite(self.receipt, self.blob, outside), "outside the export window")
 
+    def test_day_must_be_the_utc_date_of_a_one_day_half_open_window(self):
+        # Day relabelled on both sides (receipt and envelope agree): still refused.
+        r = copy.deepcopy(self.receipt)
+        r["source"]["day"] = "2024-01-01"
+        def env_day(ls):
+            ls[0]["day"] = "2024-01-01"
+        self.refuse(rewrite(r, self.blob, env_day), "day")
+        # Reversed or multi-day windows, relabelled consistently on both sides.
+        for name, (ws, we) in {"reversed": ("2024-01-03T00:00:00+00:00", "2024-01-02T00:00:00+00:00"),
+                               "two days": ("2024-01-02T00:00:00+00:00", "2024-01-04T00:00:00+00:00")}.items():
+            with self.subTest(name):
+                r = copy.deepcopy(self.receipt)
+                r["source"].update(window_start=ws, window_end=we)
+                def env(ls, ws=ws, we=we):
+                    ls[0].update(window_start=ws, window_end=we)
+                self.refuse(rewrite(r, self.blob, env), "window")
+
+    def test_event_times_respect_the_exclusive_window_end(self):
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="retracted").__setitem__("at", "2024-01-03T00:00:00+00:00")),
+                    "outside the export window")
+
+    def test_reversed_gap_intervals_are_refused(self):
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="retracted").__setitem__("window_start", "2024-01-02T08:00:00+00:00")),
+                    "interval")
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, disposition="held").__setitem__("window_start", "2024-01-02T23:59:00+00:00")),
+                    "interval")
+
+    def test_replay_time_follows_its_gap(self):
+        # a closed gap cannot be announced before the report that closed it
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="unknown").__setitem__("at", "2024-01-02T02:00:00+00:00")),
+                    "before")
+        # a provisional alert cannot precede the silence it reports
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="provisional").__setitem__("at", "2024-01-02T19:00:00+00:00")),
+                    "before")
+
     def test_a_linked_seam_outcome_must_be_the_same_vessel(self):
         self.refuse(rewrite(self.receipt, self.blob,
                             lambda ls: first(ls, disposition="censored").__setitem__("mmsi", "123456789")), "vessel")

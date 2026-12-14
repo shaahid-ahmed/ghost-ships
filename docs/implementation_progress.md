@@ -1242,10 +1242,17 @@ checker's headline and rule, and fail closed on an unrecognised file.
   faults on missing keys, non-366 years, duplicate/invalid/overlapping dates, the identity
   once + missing + duplicated = 366, or a `status` that contradicts the file, shows duplicated
   days, problems and rejected runs, and says "no publication in supplied receipts".
-- Tests: `tests/test_u3_replay.py`, 31, observed failing first (each fail-closed case asserts
-  its own message); 40 mutations: 37 caught, 3 equivalent (the build-level coverage-set check
+- Second review round (Shaahid): a day relabelled on both receipt and envelope, an event at the
+  exclusive window end, and a reversed gap interval were accepted. Now the window must be
+  non-empty and inside one UTC day whose date is `day`, event times lie in the half-open
+  `[window_start, window_end)`, each record's interval is ordered, and a replay transition is
+  announced no earlier than its silence began or the report that ended it. Envelope equality
+  still cannot authenticate a jointly relabelled pair; only T4's reviewed producer can.
+- Tests: `tests/test_u3_replay.py`, 35, observed failing first (each fail-closed case asserts
+  its own message); 48 mutations: 44 caught, 4 equivalent (the build-level coverage-set check
   behind the per-record coverage check; the 366 and once+missing+duplicated checks behind the
-  final evaluated-days reconciliation).
+  final evaluated-days reconciliation; the non-empty-window check behind the one-UTC-day check
+  and the half-open bound).
 - Not done: T4's export and its review (then pin `ANCHOR`); eviction (stays open in U3's
   acceptance unless a scope change is approved). Not U3 acceptance; the PR stays a draft until
   T4's exporter and contract are reviewed.
