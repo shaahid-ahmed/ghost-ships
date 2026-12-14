@@ -4,14 +4,11 @@
 [course_alignment.md §5](../course_alignment.md). Every number here must come from a committed
 artifact or a recorded run; anything not yet run says so.
 
-> **PR #39 merged.** The GS-08 method, code, design record (`docs/q3_identity_evidence.md`)
-> and probe script (`scripts/identity_evidence_probe.py`) are present in this revision; PR #46
-> (split-censoring/event_id) has since merged too, so boundary-censored multi-track output
-> (`split_patterns`, `censored_by_episode_gap`, `left_censored`/`right_censored`) is also
-> implemented, not just proposed. The prefix-probe figures below are still the author-reported
-> values from PR #39's review; they have not been independently re-run from this revision
-> (no raw archive access from this checkout) and should be re-verified against a real run
-> before citing them as final. Update again when full-day and dev-month runs exist.
+> **Cluster-verified full-day run exists.** GS-08 (PR #39, #46 and the full acceptance close)
+> is complete. Beyond the prefix probe below, a real one-day run has executed end-to-end on
+> Spark/YARN against GS-05's published silver day and is the evidence of record for §5.3 (see
+> `docs/gs08_silver_day_yarn_run.json`). Dev-month and year-wide Q3 runs remain pending on
+> GS-10/GS-14.
 
 **Question (Q3).** How many vessel identifiers (MMSIs) show position reports that jump
 implausibly fast, appear in two places at once, or keep changing static identity?
@@ -130,17 +127,42 @@ run only on calibration slices, and values are frozen before the GS-10 holdout i
 
 ## 5.3 Results — Q3
 
-**Status: only a bounded prefix probe exists.** No full-day, dev-month or full-year Q3 result
-has been produced, and none of the counts below has been reviewed.
+**Status: a complete, cluster-verified one-day run exists.** GS-08 ran end-to-end on Spark/YARN
+against GS-05's real published silver day, and its output has not yet been reviewed by a second
+pass (that review is GS-10/GS-15 scope). Dev-month and year-wide Q3 results have not been run.
 
-### Prefix probe (2024-01-01, first 200,000 rows)
+### Full-day run (2024-01-02, real published silver, YARN)
 
-Command (now present in this revision):
-`python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000`.
-Input: the first 200,000 data rows of `ais-2024-01-01.csv.zst` (00:00:00–00:47:13 UTC), whose
-SHA-256 matches the latest validated GS-02 manifest entry. The snapshot is the archive digest,
-not a verified input set. Author-reported figures recorded in PR #39 after its second
-review fix; the command above is runnable from this revision but has not been re-run here to reverify them (no raw archive on this checkout).
+Command: `scripts/run_gs08_silver_yarn.sh` against the real GS-05 `silver/positions` generation
+for 2024-01-02 (snapshot bound, `--deploy-mode client`). YARN application
+`application_1788279331828_16639`, status FINISHED/SUCCEEDED (independently confirmed via
+`yarn application -status`). Receipt: `docs/gs08_silver_day_yarn_run.json`
+(code `5d66e8151b1a6fc59407e36dd90bbd0b81368857`, config hash `3679e07baafc8c21`).
+
+| Measure | Value |
+|---|---|
+| Positions read / MMSIs | 7,292,731 / 15,123 |
+| Duplicate groups | 185 |
+| Same-time conflict groups | 18 |
+| Positive-`dt` point pairs evaluated | 7,277,440 |
+| Speed edges `exceeds_review_threshold` / `clock_sensitive` | 1,374 / 34 |
+| `isolated_jump` | 28 |
+| Episodes | 104,344 (0 left-censored, 0 right-censored — no window declared on this run) |
+| Multi-track records (persistent candidates) | 132 (22) |
+| `split_patterns` (censored by episode gap) | 10 |
+
+**Reading it.** This is one real calendar day, full extent (every MMSI reporting that day, not a
+bounding box), with every count reconciled by the detector's own fail-closed checks (a GS-05
+`same_time_conflict` flag that disagreed with the recomputed value would have stopped the run;
+it did not). The 22 persistent candidates and 10 split-pattern records are review items for
+GS-10's holdout process, not findings of spoofing or intent. Thresholds (`teleport_max_knots`,
+episode/clock-tolerance parameters) remain provisional and uncalibrated, as stated above — these
+counts will move once GS-10 freezes and runs a calibration pass.
+
+### Prefix probe (2024-01-01, first 200,000 rows) — early sanity check, superseded
+
+Kept here only as a before/after sanity comparison, not as the reported result (the full-day
+run above is the evidence of record for §5.3):
 
 | Measure | Value |
 |---|---|
@@ -151,19 +173,25 @@ review fix; the command above is runnable from this revision but has not been re
 | `isolated_jump` | 2 |
 | Persistence episodes | 13,410 |
 | Multi-track records (persistent candidates) | 6 (3) |
-| MMSIs with more than one original vessel name | 0 |
-| Static-identity churn | `not_evaluated` (disabled) |
 
-**Reading it.** The prefix covers under an hour, so tracks are cut at its end and none of these
-counts is a daily rate. Zero duplicates and zero same-time conflicts in this slice says nothing
-about a full day. The 3 persistent candidates are review items, not findings.
+The prefix covers under an hour of a different day (2024-01-01), so its counts are not a daily
+rate and are not directly comparable to the full-day figures above.
 
-### Not yet run (owed for the minimum Q3 deliverable)
+### Dev-window data share to T5 (GS-10/GS-11 inputs)
+
+A bounded one-hour slice of the full-day run (`[2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)`) —
+54 of 1,781 total events (1 conflict, 0 duplicates, 3 isolated jumps, 2 multi-track, 48 speed
+edges, 0 split patterns) — plus a matching GS-05 silver-position packet (299,993 rows) were
+shared privately over HDFS/ACL with T5 for GS-10/GS-11 development, per
+`docs/gs08_dev_window_share.md`. This is dev-window data for building the evaluation protocol,
+not itself a Q3 reported result.
+
+### Not yet run (owed for the full Q3 deliverable)
 
 | Result | Status |
 |---|---|
-| Full day 2024-01-01 | Not run. A partitioned full-day path exists on a work-in-progress branch; the run is pending |
 | Dev month 2024-01 (the course minimum) | Not run; needs the month's files and PO approval for the download/cluster use |
-| Year-wide inconsistency rates | Not run; depends on GS-13 capacity approval and GS-14 |
-| Unknown fractions and intervals | Not computed; need the GS-10 review protocol |
-| Reviewed examples for the demo (jump arithmetic, a same-time conflict) | Not selected |
+| Year-wide inconsistency rates | Not run; depends on GS-13 capacity approval (met) and GS-14's full 2024 execution |
+| Unknown fractions, holdout-reviewed outcomes | Not computed; need GS-10's frozen evaluation protocol |
+| Threshold calibration / sensitivity sweeps | Not run; thresholds stay provisional until GS-10 opens a calibration slice (see `docs/thresholds.md`) |
+| Reviewed examples for the demo (jump arithmetic, a same-time conflict) | Not yet selected from the full-day run; per-vessel events stay private on the cluster and are not committed, so a demo example is pulled live, not checked into this file |
