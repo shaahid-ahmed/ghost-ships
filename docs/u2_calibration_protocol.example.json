@@ -1,0 +1,8 @@
+{
+  "note": "EXAMPLE for a U2 calibration round only. Not GS-10's rubric: GS-10 (T5) sets the real rubric, reason codes and reviewers before any holdout review.",
+  "id": "u2-calibration-example-2024-01-02",
+  "rubric": "Look only at the observed reports. Do the two vessels appear side by side at low speed for the co-observed period shown, judged from times, separations and the closest fixes? Do not judge intent or activity.",
+  "reason_codes": ["side_by_side_slow", "separation_varies", "sparse_or_gappy_reports", "speed_unknown", "berth_or_anchorage_context", "other"],
+  "reviewers": ["reviewer-1", "reviewer-2"],
+  "confidence": 0.95
+}

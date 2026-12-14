@@ -55,7 +55,19 @@ A React rewrite is explicitly out of scope unless the rubric rewards it.
 make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
 python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
 python3 scripts/build_close_pair_snapshot.py --display <private display.jsonl>   # then /u2_close_pairs.html
+python3 scripts/u2_review.py draw|bundle|merge ...   # then /u2_review.html (U2 labelling, below)
 ```
+
+**U2 labelling workspace (GS-17; format and PO decisions on #11, 2026-12-14).**
+`dashboard/u2_review.html` lets two reviewers independently label the units of one review set
+and export a write-once vote file each (`gs17-u2-votes-v1`); `scripts/u2_review.py merge` checks
+both files and calls GS-10's own `resolve`, `agreement_rate` and `weighted`. The review set is a
+plug-in input: a **calibration** draw from the development frame (own seed, labelled
+`CALIBRATION`, never holdout) or a **GS-10 manifest**, accepted only if `manifest.read`
+reproduces it, it has a draw, and the PO has listed its fingerprint in
+`docs/gs10_approved_manifests.json` (empty today). Labelling is blinded: no stratum, flagged or
+detector status, evidence label or cluster degree reaches the page. This is the U2 mechanism; U2
+acceptance still needs two reviewers to complete GS-10's frozen labelling in it.
 
 **GS-17 slice toward U2 (in progress; PO decision on #18, 2026-12-14).**
 `dashboard/u2_close_pairs.html` has two separate layers, picked with the Detector filter and never

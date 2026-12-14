@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Ships — review workspace (U2)</title>
+<style>
+  :root{ --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
+         --accent:#58a6ff; --warn:#f85149; --cal:#9a6700; --ok:#3fb950; }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
+           --accent:#0969da; --warn:#cf222e; --cal:#9a6700; --ok:#1a7f37; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .banner{background:var(--cal);color:#fff;padding:10px 16px;font-weight:600}
+  .banner.error{background:var(--warn)}
+  header{padding:16px 16px 8px} h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 16px 24px}
+  @media (max-width:900px){ .wrap{grid-template-columns:minmax(0,1fr)} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  select,button,textarea{background:var(--bg);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:6px 10px;font:inherit}
+  button{cursor:pointer} button:disabled{opacity:.45;cursor:default}
+  button[aria-pressed="true"]{border-color:var(--accent);outline:2px solid var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .body{padding:12px}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px}
+  dt{color:var(--dim)} dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+  .seg{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
+    border-radius:0 6px 6px 0;margin:12px 0}
+  .chart{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+  .chart .dot{fill:var(--accent)} .chart .axis{stroke:var(--line)} .chart text{fill:var(--dim);font-size:10px}
+  fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 12px;padding:8px 10px}
+  legend{color:var(--dim);font-size:12px}
+  #reason-codes label{display:block}
+  textarea{width:100%;min-height:60px}
+  .labels{display:grid;gap:6px;margin-bottom:12px}
+  .done{color:var(--ok);font-weight:600}
+  footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
+</style>
+</head>
+<body>
+<div class="banner error" id="provenance-banner">NO REVIEW BUNDLE LOADED — build one with
+scripts/u2_review.py bundle and serve this directory with make ui. Nothing below is data.</div>
+<header>
+  <h1>Ghost Ships — review workspace</h1>
+  <div class="sub">UI iteration <strong>U2</strong> (GS-17): two independent reviewers label the
+  units of one review set. Labelling is blinded: the page does not show how any detector
+  classified a unit. Judge the observed pattern only — proximity is not a finding about any
+  vessel, and a label is never a statement of intent.</div>
+</header>
+
+<div class="wrap">
+  <section class="card" aria-label="Unit evidence">
+    <div class="toolbar">
+      <button id="prev" type="button">‹ Previous (p)</button>
+      <span id="position" role="status"></span>
+      <button id="next" type="button">Next (n) ›</button>
+      <span id="progress" role="status" class="sub"></span>
+    </div>
+    <div class="body" id="evidence"><div class="sub">Load a review bundle to begin.</div></div>
+  </section>
+
+  <aside class="card" aria-label="Your label">
+    <div class="toolbar">
+      <label>Reviewer <select id="reviewer-select"><option value="">choose…</option></select></label>
+    </div>
+    <div class="body">
+      <fieldset><legend>Rubric</legend><div id="rubric" class="sub"></div></fieldset>
+      <div class="labels" role="group" aria-label="Label">
+        <button type="button" id="label-pattern_supported" data-label="pattern_supported" disabled>1 · pattern_supported</button>
+        <button type="button" id="label-pattern_not_supported" data-label="pattern_not_supported" disabled>2 · pattern_not_supported</button>
+        <button type="button" id="label-insufficient_evidence" data-label="insufficient_evidence" disabled>3 · insufficient_evidence</button>
+      </div>
+      <fieldset><legend>Reason codes (at least one)</legend><div id="reason-codes"></div></fieldset>
+      <label for="note" class="sub">Note (optional)</label>
+      <textarea id="note" disabled></textarea>
+      <p class="sub">Keys: 1 / 2 / 3 label · n / p next / previous. Progress stays in this browser
+      only; export your own vote file when done and send it to the merge owner. Never open the
+      other reviewer's file.</p>
+      <button type="button" id="export-votes" disabled>Export my vote file</button>
+      <div id="export-note" class="sub" role="status"></div>
+    </div>
+  </aside>
+</div>
+<footer>No Global Fishing Watch data is used in this view. Vote files follow gs17-u2-votes-v1
+(format and PO decisions on #11).</footer>
+
+<script>
+const BUNDLE_URL = 'data/u2_review_bundle.json';
+const LABELS = ['pattern_supported', 'pattern_not_supported', 'insufficient_evidence'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+let bundle = null, bundleText = '', idx = 0, reviewer = '', votes = {};
+
+async function sha256(text){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function storeKey(){ return `u2:${bundle.review_fingerprint}:${reviewer}`; }
+function save(){ try { localStorage.setItem(storeKey(), JSON.stringify(votes)); } catch (e) {} }
+function load(){ try { return JSON.parse(localStorage.getItem(storeKey()) || '{}'); } catch (e) { return {}; } }
+function complete(v){ return v && LABELS.includes(v.label) && v.reason_codes.length > 0; }
+
+function chart(u){
+  // One dot per observed contact across the unit's segments; no line between contacts.
+  const t0 = Date.parse(u.segments[0].window_start) / 1000;
+  const pts = u.segments.flatMap(s => s.separation.map(([dt, d]) => [Date.parse(s.window_start) / 1000 + dt - t0, d]));
+  const w = 380, h = 160, pad = 30;
+  const tMax = Math.max(1, ...pts.map(p => p[0])), dMax = Math.max(1, ...pts.map(p => p[1]));
+  const x = t => pad + (w - pad - 8) * t / tMax, y = d => h - pad + 4 - (h - pad - 8) * d / dMax;
+  return `<svg class="chart" id="separation-chart" viewBox="0 0 ${w} ${h}" role="img"
+    aria-label="Separation in metres at ${pts.length} observed contacts over ${(tMax / 3600).toFixed(2)} hours">
+    <line class="axis" x1="${pad}" y1="${h - pad + 4}" x2="${w - 8}" y2="${h - pad + 4}"></line>
+    <line class="axis" x1="${pad}" y1="4" x2="${pad}" y2="${h - pad + 4}"></line>
+    <text x="2" y="12">${esc(dMax.toFixed(0))} m</text><text x="2" y="${h - pad + 4}">0</text>
+    <text x="${pad}" y="${h - 6}">${esc(u.segments[0].window_start.slice(11, 16))} UTC</text>
+    <text x="${w - 64}" y="${h - 6}">+${esc((tMax / 3600).toFixed(2))} h</text>
+    ${pts.map(([t, d]) => `<circle class="dot" cx="${x(t).toFixed(1)}" cy="${y(d).toFixed(1)}" r="1.8"></circle>`).join('')}</svg>`;
+}
+function showUnit(){
+  const u = bundle.units[idx];
+  const fix = f => `<code>${esc(f.mmsi)}</code> ${esc(f.t)}: ${esc(f.lat)}, ${esc(f.lon)}`;
+  const segs = u.segments.map((s, i) => `<div class="seg"><dl>
+      <dt>piece ${i + 1}</dt><dd>${esc(s.window_start)} → ${esc(s.window_end)}</dd>
+      <dt>co-observed</dt><dd>${esc(s.supported_start)} → ${esc(s.supported_end)}</dd>
+      <dt>contacts</dt><dd>${esc(s.n_contacts)} · max gap ${esc(s.max_gap_s)} s</dd>
+      <dt>separation</dt><dd>${esc(s.min_dist_m)}–${esc(s.max_dist_m)} m</dd>
+      <dt>closest fixes</dt><dd>${fix(s.closest.a)}<br>${fix(s.closest.b)}<br>${esc(s.closest.dist_m)} m apart</dd>
+      <dt>unknowns</dt><dd>${s.unknown_reasons.length ? esc(s.unknown_reasons.join(', ')) : 'none recorded'}</dd>
+      <dt>port context</dt><dd>${esc(s.port_context)}</dd></dl></div>`).join('');
+  $('evidence').innerHTML = `
+    <dl><dt>unit</dt><dd><code>${esc(u.unit)}</code></dd>
+        <dt>vessels</dt><dd><code>${esc(u.participants.join(' · '))}</code></dd>
+        <dt>pieces</dt><dd>${esc(u.segments.length)}</dd>
+        <dt>triage score</dt><dd>unknown (not scored)</dd></dl>
+    <div class="sub">Separation at each observed contact (metres)</div>${chart(u)}
+    <div class="limits"><strong>Limits:</strong> ${esc(bundle.limits)}</div>${segs}`;
+  $('position').textContent = `unit ${idx + 1} of ${bundle.units.length}`;
+  $('prev').disabled = idx === 0; $('next').disabled = idx >= bundle.units.length - 1;
+  showVote();
+}
+function showVote(){
+  const v = votes[bundle.units[idx].unit] || {label: '', reason_codes: [], note: ''};
+  for (const l of LABELS) $(`label-${l}`).setAttribute('aria-pressed', String(v.label === l));
+  for (const box of $('reason-codes').querySelectorAll('input')) box.checked = v.reason_codes.includes(box.value);
+  $('note').value = v.note;
+  const done = Object.values(votes).filter(complete).length;
+  $('progress').innerHTML = `${done} of ${bundle.units.length} labelled`;
+  $('progress').className = done === bundle.units.length ? 'done' : 'sub';
+}
+function edit(change){
+  if (!reviewer) return;
+  const id = bundle.units[idx].unit;
+  const v = votes[id] || {label: '', reason_codes: [], note: '', voted_at: ''};
+  change(v);
+  v.voted_at = new Date().toISOString().slice(0, 19) + 'Z';
+  votes[id] = v; save(); showVote();
+}
+function move(d){ idx = Math.min(bundle.units.length - 1, Math.max(0, idx + d)); showUnit(); }
+async function buildExport(){
+  const pageText = await (await fetch(location.href.split('#')[0])).text();
+  return {schema: 'gs17-u2-votes-v1', manifest_fingerprint: bundle.review_fingerprint,
+          protocol_id: bundle.protocol.id, reviewer,
+          evidence_bundle_sha256: await sha256(bundleText), page_sha256: await sha256(pageText),
+          exported_at: new Date().toISOString().slice(0, 19) + 'Z',
+          votes: bundle.units.filter(u => complete(votes[u.unit])).map(u => {
+            const v = votes[u.unit];
+            return {unit: u.unit, label: v.label, reason_codes: [...v.reason_codes].sort(),
+                    note: v.note, voted_at: v.voted_at}; })};
+}
+fetch(BUNDLE_URL)
+  .then(r => { if (!r.ok) throw new Error('HTTP request failed'); return r.text(); })
+  .then(text => {
+    const b = JSON.parse(text);
+    if (b.schema !== 'gs17-u2-bundle-v1' || !['calibration', 'holdout'].includes(b.mode))
+      throw new Error('not a gs17-u2-bundle-v1 review bundle');
+    bundle = b; bundleText = text;
+    const banner = $('provenance-banner');
+    banner.textContent = b.mode === 'calibration'
+      ? `CALIBRATION — practice round on the development frame (review set ${b.review_fingerprint.slice(0, 12)}…); never holdout, never an evaluation result. Detector: ${b.detector}.`
+      : `HOLDOUT — PO-approved GS-10 manifest ${b.review_fingerprint.slice(0, 12)}…. Review independently; do not discuss units with the other reviewer.`;
+    banner.classList.toggle('error', b.mode === 'holdout');
+    $('rubric').textContent = b.protocol.rubric;
+    $('reason-codes').innerHTML = b.protocol.reason_codes.map(c =>
+      `<label><input type="checkbox" value="${esc(c)}" disabled> ${esc(c)}</label>`).join('');
+    for (const box of $('reason-codes').querySelectorAll('input'))
+      box.addEventListener('change', () => edit(v => {
+        v.reason_codes = [...$('reason-codes').querySelectorAll('input:checked')].map(x => x.value); }));
+    for (const r of b.protocol.reviewers) {
+      const o = document.createElement('option'); o.value = r; o.textContent = r; $('reviewer-select').appendChild(o);
+    }
+    showUnit();
+  })
+  .catch(err => { $('evidence').textContent = `Could not load ${BUNDLE_URL}: ${err}`; });
+$('reviewer-select').addEventListener('input', () => {
+  reviewer = $('reviewer-select').value;
+  for (const el of [...document.querySelectorAll('.labels button, #reason-codes input'), $('note'), $('export-votes')])
+    el.disabled = !reviewer;
+  votes = reviewer ? load() : {};
+  showVote();
+});
+for (const l of LABELS) $(`label-${l}`).addEventListener('click', () => edit(v => { v.label = l; }));
+$('note').addEventListener('input', () => edit(v => { v.note = $('note').value; }));
+$('prev').addEventListener('click', () => move(-1));
+$('next').addEventListener('click', () => move(1));
+document.addEventListener('keydown', ev => {
+  if (!bundle || ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'SELECT') return;
+  const k = ev.key;
+  if (['1', '2', '3'].includes(k) && reviewer) edit(v => { v.label = LABELS[+k - 1]; });
+  else if (k === 'n') move(1);
+  else if (k === 'p') move(-1);
+});
+$('export-votes').addEventListener('click', async () => {
+  const doc = await buildExport();
+  const missing = bundle.units.length - doc.votes.length;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + '\n'], {type: 'application/json'}));
+  a.download = `u2-votes-${bundle.review_fingerprint.slice(0, 12)}-${reviewer}.json`;
+  a.click();
+  $('export-note').textContent = missing
+    ? `Exported ${doc.votes.length} votes; ${missing} unit(s) still unlabelled, so the merge will refuse this file.`
+    : `Exported all ${doc.votes.length} votes.`;
+});
+</script>
+</body>
+</html>
