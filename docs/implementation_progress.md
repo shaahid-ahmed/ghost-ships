@@ -603,7 +603,7 @@ retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
-## GS-08 — in progress (T3), reference implementation and prefix probe
+## GS-08 — completed (T3), reference implementation, persisted-silver reader and one YARN day
 
 `ghost_ships.detectors.identity_evidence` consumes GS-05 `silver/positions` rows through a
 strict validator and keeps three paths separate: duplicates (same MMSI/second/point; row keys
@@ -680,12 +680,16 @@ Persisted-silver reader (branch `t3/gs-08-silver-reader`): `identity_evidence_si
 reads one GS-05 `silver/positions` day (frozen schema, UTC session, whole-second times,
 one snapshot, whole-day row cap) straight into `check_identity_evidence_spark`, with
 `scripts/gs08_silver_day.py`/`run_gs08_silver_yarn.sh` as the bounded one-day driver and
-YARN runner (identifier-free receipt, private events, same split as GS-07's). Not yet run
-on a cluster.
+YARN runner (identifier-free receipt, private events, same split as GS-07's). Run for real
+on YARN against GS-05's published 2024-01-02 day: `docs/gs08_silver_day_yarn_run.json`
+(application `application_1788279331828_16639`, 7,292,731 rows, 15,123 MMSIs, 185 duplicate
+groups, 18 conflict groups, 1,374 speed edges exceeding the review threshold, 132
+multi-track records, 10 split_patterns records, 22 persistent candidates) paired with
+`docs/gs08_silver_day_yarn_status.txt` (FINISHED/SUCCEEDED).
 
-Remaining: a cluster (YARN) run of the Spark path (script is ready; needs a cluster run
-and the resulting receipt/yarn-status committed), cross-window state with GS-09 and chunk
-parity, class-sensitive thresholds and sweeps, the versioned GS-05 event schema.
+Remaining: cross-window state with GS-09 and chunk parity, class-sensitive thresholds and
+sweeps, the versioned GS-05 event schema -- all explicitly out of GS-08's acceptance text
+and deferred by PO choice, not blocking GS-08 completion.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
@@ -1156,7 +1160,9 @@ no data, no cluster. A run counts only if all of these hold:
   exact spec file given (the spec is parsed from those bytes);
 - the snapshot recomputed from the spec's per-day hashes equals the spec's and the record's;
 - record and spec agree on month, config hash, detector version and region;
-- the evaluation days are the whole month and the baseline is the 28 days before it;
+- the evaluation days are the whole month and the baseline is the `coverage_baseline_days` days
+  before it (28 today), read from `configs/config.yaml` rather than restated in code;
+- the run's config hash equals the hash of that same config;
 - the source days are exactly baseline plus evaluation days, each with a lowercase SHA-256.
 
 Across counted runs there must be one detector version, config hash and region, and one SHA-256
