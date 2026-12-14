@@ -4,174 +4,676 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Ships — bounded demo (U4)</title>
+<!-- impeccable-disable pulsing-dot: vendored MapLibre user-location style; that control is never used here and its animation is switched off below -->
+<link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
 <style>
-  :root{ --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
-         --accent:#58a6ff; --warn:#f85149; --cal:#9a6700; --ok:#3fb950;
-         --sup:#58a6ff; --drop:#d29922; --unk:#8b949e; }
-  @media (prefers-color-scheme: light){
-    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
-           --accent:#0969da; --warn:#cf222e; --cal:#9a6700; --ok:#1a7f37;
-           --sup:#0969da; --drop:#9a6700; --unk:#8c959f; } }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);
-       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-  .banner{background:var(--cal);color:#fff;padding:10px 16px;font-weight:600}
-  .banner.error{background:var(--warn)}
-  header{padding:16px 16px 8px} h1{font-size:20px;margin:0 0 4px} h2{font-size:18px;margin:0 0 4px}
-  h3{font-size:14px;margin:16px 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
-  .sub{color:var(--dim);font-size:13px}
-  nav{display:flex;gap:8px;flex-wrap:wrap;padding:8px 16px 12px;align-items:center}
-  button{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;
-         padding:6px 12px;font:inherit;cursor:pointer}
-  button[aria-selected="true"]{border-color:var(--accent);outline:2px solid var(--accent)}
-  #tour{margin-left:auto;border-color:var(--accent)}
-  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  main{padding:0 16px 24px;max-width:1100px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
-  .vb{display:inline-block;background:var(--cal);color:#fff;border-radius:4px;padding:2px 8px;
-      font-size:12px;font-weight:600;margin:4px 0 8px}
-  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
-          border-radius:0 6px 6px 0;margin:8px 0 4px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-  .m{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--bg)}
-  .m .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-  .m .l{font-size:13px}
-  .src{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
-  .chart{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}
-  .chart .sup{fill:var(--sup)} .chart .drop{fill:var(--drop)} .chart .unk{fill:var(--unk)}
-  .chart text{fill:var(--dim);font-size:9px}
-  .key span{display:inline-block;margin-right:14px;font-size:13px}
-  .key i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
-  a{color:var(--accent)}
-  footer{color:var(--dim);font-size:12px;padding:0 16px 24px;max-width:1100px}
-  @media (max-width:600px){ #tour{margin-left:0} }
+  :root {
+    color-scheme: dark;
+    --bg: #0b1220; --bar: #0e1729; --panel: #111c30; --raised: #16233b; --line: #1e2b45; --line-strong: #2b3c5c;
+    --ink: #e6edf7; --ink-2: #a3b1c6; --ink-3: #8b98ae;
+    --accent: #22d3ee; --accent-ink: #04121c; --accent-soft: rgba(34, 211, 238, .12);
+    --notice-bg: #2a2110; --notice-ink: #f2c66d; --notice-line: #5a4517;
+    --limit-bg: #2a1414; --limit-ink: #f5b4ad; --limit-line: #5a2622;
+    --good: #4ade80; --good-soft: rgba(74, 222, 128, .12); --warn: #f2c66d; --warn-soft: rgba(242, 198, 109, .12);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s7: #9887ef; --s-neutral: #7d8796;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px rgba(0, 0, 0, .25);
+    --radius: 12px; --radius-sm: 8px;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --chart-min-width: 280; --chart-min-height: 180; --chart-max-height: 260;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { accent-color: var(--accent); caret-color: var(--accent); scrollbar-color: var(--line-strong) transparent; }
+  ::selection { background: rgba(34, 211, 238, .3); color: inherit; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  button svg { vertical-align: -2px; }
+
+  /* ---- Top bar ---- */
+  .topbar { position: sticky; top: 0; z-index: 10; height: 56px; display: flex; align-items: center; gap: 18px; padding: 0 20px;
+            background: var(--bar); border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; white-space: nowrap; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+          border: 1px solid rgba(34, 211, 238, .35); }
+  .nav { display: flex; gap: 4px; }
+  .nav a { padding: 7px 12px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+  .nav a:hover { color: var(--ink); background: var(--panel); }
+  .nav a[aria-current="page"] { color: var(--accent); background: var(--raised); }
+  .spacer { flex: 1; }
+  .scope { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+           color: var(--accent); border: 1px solid rgba(34, 211, 238, .45); white-space: nowrap; }
+  .scope i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* ---- Shell ---- */
+  .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: calc(100vh - 56px); }
+  .side { position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); display: flex; flex-direction: column;
+          background: var(--bar); border-right: 1px solid var(--line); padding: 16px 12px; }
+  .side h2 { margin: 4px 10px 10px; font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+  .tabs { display: flex; flex-direction: column; gap: 4px; }
+  .tab { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 0 10px; width: 100%; padding: 9px 10px; text-align: left;
+         border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; }
+  .tab:hover { background: var(--panel); color: var(--ink); }
+  .tab .num { grid-row: span 2; display: grid; place-items: center; height: 36px; border-radius: 8px; background: var(--panel); color: var(--ink-2);
+              font-size: 12.5px; font-weight: 700; border: 1px solid var(--line); }
+  .tab .t { font-size: 14px; font-weight: 600; color: inherit; }
+  .tab .d { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab[aria-selected="true"] { background: var(--raised); border-color: var(--line-strong); color: var(--ink); }
+  .tab[aria-selected="true"] .num { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .side .foot { margin-top: auto; padding: 12px 6px 0; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+  .tour { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; padding: 0 14px; border-radius: 10px; border: 0;
+          background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .tour:hover { filter: brightness(1.08); }
+  .tour .count { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .side .src-note { font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+
+  main { padding: 26px 32px 48px; min-width: 0; max-width: 1280px; }
+  .notice { margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13.5px; font-weight: 500;
+            background: var(--limit-bg); color: var(--limit-ink); border: 1px solid var(--limit-line); }
+
+  /* ---- View ---- */
+  .hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+  .hero h2 { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+  .hero .meta { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-3); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+          background: var(--notice-bg); color: var(--notice-ink); border: 1px solid var(--notice-line); }
+  .chip.block { background: var(--limit-bg); color: var(--limit-ink); border-color: var(--limit-line); }
+  .limits { display: flex; gap: 12px; padding: 13px 16px; margin: 0 0 24px; border-radius: var(--radius-sm);
+            background: var(--limit-bg); color: var(--limit-ink); border: 1px solid var(--limit-line); font-size: 14px; }
+  .limits svg { flex: none; margin-top: 2px; }
+  .limits strong { font-weight: 700; }
+  .limits > div { max-width: 60ch; text-wrap: pretty; }
+
+  .section-title { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 12px; }
+  .section-title h3 { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+  .section-title span { font-size: 13px; color: var(--ink-3); }
+
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .stat { padding: 16px 18px 14px; display: flex; flex-direction: column; min-width: 0; }
+  .stat .label { font-size: 13.5px; color: var(--ink-2); font-weight: 500; }
+  .stat .value { font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; margin: 8px 0 2px; color: #fff;
+                 font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stat .value.small { font-size: 20px; }
+  .path { font: 12.5px/1.45 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+  .rows { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
+  .row .rl { font-size: 13.5px; color: var(--ink-2); }
+  .row .rv { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+  .row .path { grid-column: 1 / -1; }
+  .src { margin-top: auto; padding-top: 12px; display: flex; gap: 6px; align-items: center; font: 12.5px var(--mono); color: var(--ink-3); min-width: 0; }
+  .src span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src svg { flex: none; }
+  .meter { height: 8px; border-radius: 99px; background: var(--raised); overflow: hidden; margin: 10px 0 4px; }
+  .meter i { display: block; height: 100%; border-radius: 99px; background: var(--warn); }
+
+  .facts { padding: 2px 0; }
+  .fact { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 12px 18px; }
+  .fact + .fact { border-top: 1px solid var(--line); }
+  .fact .fl { font-size: 14px; color: var(--ink); }
+  .fact .path { grid-column: 1 / -1; }
+  .fv { font: 13px var(--mono); color: var(--ink-2); text-align: right; overflow-wrap: anywhere; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+  .badge.good { background: var(--good-soft); color: var(--good); }
+  .badge.no { background: var(--warn-soft); color: var(--warn); }
+
+  .chartcard { padding: 16px 18px; }
+  .chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+  .chart-head h4 { margin: 0; font-size: 17px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); }
+  .seg button { border: 0; border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12.5px; padding: 4px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--raised); color: var(--accent); font-weight: 600; }
+  svg.plot { display: block; max-width: 100%; height: auto; overflow: visible; }
+  svg.plot text { fill: var(--ink-3); font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; }
+  svg.plot .grid { stroke: var(--line); stroke-width: 1; }
+  svg.plot .base { stroke: var(--line-strong); stroke-width: 1; }
+  .f-s1 { fill: var(--s1); } .f-s2 { fill: var(--s2); } .f-s3 { fill: var(--s3); } .f-n { fill: var(--s-neutral); }
+  .b-s1 { background: var(--s1); } .b-s2 { background: var(--s2); } .b-s3 { background: var(--s3); } .b-n { background: var(--s-neutral); }
+  svg.plot .hit { fill: transparent; }
+  svg.plot .col:hover .mark { filter: brightness(1.2); }
+  .tip { position: fixed; z-index: 20; pointer-events: none; background: var(--raised); color: var(--ink); border: 1px solid var(--line-strong);
+         border-radius: 8px; box-shadow: var(--shadow); padding: 8px 10px; font-size: 12.5px; min-width: 150px; opacity: 0; transition: opacity .12s; }
+  .tip.on { opacity: 1; }
+  .tip b { display: block; margin-bottom: 4px; }
+  .tip div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+  .tip div span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data thead th { color: var(--ink-3); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  .tablewrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+
+  .hbar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0 2px; }
+  .hbar i { min-width: 4px; }
+  .hbar-row + .hbar-row { margin-top: 14px; }
+  .hbar-row .hl { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--ink-2); }
+
+  .pages { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pagelink { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-strong);
+              background: var(--panel); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
+  .pagelink:hover { border-color: var(--accent); color: var(--accent); }
+  .note { font-size: 13.5px; color: var(--ink-2); margin: 12px 0 0; max-width: 80ch; }
+  .credit { margin-top: 18px; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
+  .empty { padding: 32px; text-align: center; color: var(--ink-2); }
+  .foot-note { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; display: grid; gap: 4px; }
+
+  /* ---- Receipts: on demand (hover any figure for its source) ---- */
+  body:not(.receipts) .stat .path, body:not(.receipts) .stat .src, body:not(.receipts) .fact .path,
+  body:not(.receipts) .chartcard > .src { display: none; }
+  .hero-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+            background: var(--panel); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .switch i { width: 26px; height: 14px; border-radius: 99px; background: var(--raised); position: relative; border: 1px solid var(--line-strong); }
+  .switch i::after { content: ""; position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-3); transition: transform .15s; }
+  .switch[aria-pressed="true"] { color: var(--accent); border-color: rgba(34, 211, 238, .5); }
+  .switch[aria-pressed="true"] i::after { transform: translateX(12px); background: var(--accent); }
+
+  /* ---- Interactive map (MapLibre GL, offline: coastline from the snapshot, no tiles) ---- */
+  .mapcard { overflow: hidden; margin-bottom: 8px; }
+  .mapcard .mhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+  .mapcard h3 { margin: 0; font-size: 17px; }
+  .mapcard .msub { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-3); }
+  .mtoggles { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mtog { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-strong);
+          background: var(--bg); color: var(--ink-3); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .mtog i { width: 9px; height: 9px; border-radius: 50%; opacity: .35; }
+  .mtog b { font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .mtog[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-3); background: var(--raised); }
+  .mtog[aria-pressed="true"] i { opacity: 1; }
+  .mtog[aria-pressed="true"] b { color: var(--ink-2); }
+  .mtog.static { cursor: default; border-style: dashed; }
+  .mapbox { position: relative; height: clamp(360px, 58vh, 560px); background: radial-gradient(ellipse at 35% 30%, #0f1d33, #09121f 75%); }
+  .mapbox .glmap { position: absolute; inset: 0; }
+  .mapbox .mapnote { position: absolute; left: 12px; bottom: 10px; z-index: 2; padding: 5px 9px; border-radius: 6px; background: rgba(11, 18, 32, .82);
+                     border: 1px solid var(--line); font-size: 11.5px; color: var(--ink-2); pointer-events: none; }
+  .mapbox .fit { position: absolute; right: 52px; top: 10px; z-index: 2; height: 29px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line-strong);
+                 background: var(--panel); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .mapbox .fit:hover { border-color: var(--accent); color: var(--accent); }
+  .mapfail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--ink-2); }
+  .mfoot { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ink-3); }
+  .mfoot .key { display: inline-flex; align-items: center; gap: 6px; }
+  .mfoot .ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink-2); }
+  .mfoot .solid { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+  .maplibregl-ctrl-group { background: var(--panel) !important; border: 1px solid var(--line-strong); box-shadow: none !important; }
+  .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line-strong) !important; }
+  .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(.85); }
+  .maplibregl-ctrl-attrib { background: rgba(11, 18, 32, .7) !important; color: var(--ink-3) !important; font-size: 12px; }
+  .maplibregl-user-location-dot::before { animation: none !important; }
+  .maplibregl-ctrl-attrib a { color: var(--ink-2) !important; }
+  .maplibregl-popup-content { background: var(--raised); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px 14px;
+                              box-shadow: var(--shadow); font: 13px/1.45 inherit; min-width: 220px; max-width: 300px; }
+  .maplibregl-popup-tip { border-top-color: var(--line-strong) !important; border-bottom-color: var(--line-strong) !important; }
+  .maplibregl-popup-close-button { color: var(--ink-2); font-size: 18px; right: 6px; top: 4px; }
+  .pop h5 { margin: 0 0 6px; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .pop h5 i { width: 9px; height: 9px; border-radius: 50%; }
+  .pop dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 12.5px; }
+  .pop dt { color: var(--ink-3); } .pop dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .pop p { margin: 8px 0 0; font-size: 12px; color: var(--ink-3); }
+  .pop a { font-size: 12.5px; font-weight: 600; }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .side { position: sticky; top: 56px; z-index: 5; height: auto; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .side h2, .side .src-note { display: none; }
+    .tabs { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+    .tab { width: auto; flex: none; grid-template-columns: auto; padding: 6px; }
+    .tab .num { grid-row: auto; height: 32px; padding: 0 10px; }
+    .tab .t, .tab .d { display: none; }
+    .side .foot { margin: 8px 0 0; padding: 8px 0 0; }
+    main { padding: 20px 16px 40px; }
+  }
+  @media (max-width: 640px) {
+    .topbar { padding: 0 12px; gap: 10px; }
+    .nav { display: none; }
+    .scope { padding: 0 10px; font-size: 11.5px; }
+    .hero h2 { font-size: 22px; }
+    .stat .value { font-size: 26px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 </style>
 </head>
 <body>
-<div class="banner error" id="scope-banner">NO DEMO DATA LOADED: run scripts/build_u4_demo.py and serve
-this directory with make ui. Nothing below is data.</div>
-<header>
-  <h1>Ghost Ships — bounded demo</h1>
-  <div class="sub">UI iteration <strong>U4</strong> (GS-17), <strong>local-only</strong> bounded build, served from a
-  team member's checkout and not published: one view per research
-  question, built from what has actually run. This is <strong>not a full year</strong>. Every number
-  is read from a committed receipt; hover or read the line under it for the receipt file and path.
-  Results are candidates for human review; unknown and censored outcomes are shown, never hidden.</div>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20c2 1.3 4 1.3 6 0s4-1.3 6 0 4 1.3 6 0"/><path d="M4 16l1.5-5h13L20 16"/><path d="M12 11V4l5 4h-5"/></svg></span>
+    Ghost Ships
+  </div>
+  <nav class="nav" aria-label="Ghost Ships pages"><a href="u4_demo.html#q1" aria-current="page">Overview</a><a href="u1_pilot_map.html">Gap map</a><a href="u2_close_pairs.html">Close pairs</a><a href="u2_review.html">Labelling</a></nav>
+  <div class="spacer"></div>
+  <span class="scope" id="scope-pill" title="Local-only: served from a checkout, not published. Not a full year: one development month and single days. Every number comes from a committed receipt."><i aria-hidden="true"></i>Local-only · not a full year</span>
 </header>
-<nav id="tabs" role="tablist" aria-label="Demo views"></nav>
-<main><section class="card" id="view" role="tabpanel" aria-live="polite"></section></main>
-<footer>Sources: NOAA MarineCadastre AIS (published US AIS). Global Fishing Watch data appear
-only in the GFW panel and are credited there. Gap ≠ transponder switched off; proximity ≠ transfer;
-duplicate identity ≠ cloned hull.</footer>
+
+<div class="shell">
+  <aside class="side" aria-label="Questions">
+    <h2>Research questions</h2>
+    <div class="tabs" id="tabs" role="tablist" aria-label="Demo views" aria-orientation="vertical"></div>
+    <div class="foot">
+      <button class="tour" id="tour" type="button" hidden><span class="label">Next view</span><span class="count" id="tour-count"></span></button>
+      <p class="src-note">Candidates for human review. Every figure names its receipt; unknown and censored outcomes stay visible.</p>
+    </div>
+  </aside>
+
+  <main>
+    <div class="notice" id="scope-banner" role="status" hidden>No demo data loaded: run scripts/build_u4_demo.py and serve
+    this directory with a local web server. Nothing below is data.</div>
+    <section id="view" role="tabpanel" aria-live="polite"><div class="card empty">Waiting for data/u4_demo.json…</div></section>
+    <footer class="foot-note">
+      <span>Sources: NOAA MarineCadastre AIS (published US AIS). Global Fishing Watch data appear only in the GFW panel and are credited there.</span>
+      <span>Gap ≠ transponder switched off · proximity ≠ transfer · duplicate identity ≠ cloned hull.</span>
+    </footer>
+  </main>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+<script src="vendor/maplibre-gl/maplibre-gl.js"></script>
+
 <script>
 "use strict";
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const pct = v => v.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1});
+const num = v => v.toLocaleString("en-US", {maximumFractionDigits: 6});
 const fmt = m => {
   const v = m.value;
-  if (m.kind === "ratio" || m.kind === "fraction") return v.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1});
+  if (m.kind === "ratio" || m.kind === "fraction") return pct(v);
   if (v === true) return "yes";
   if (v === false) return "no";
   if (v === null) return "unknown (not recorded)";
-  if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString("en-US") : String(v);
+  if (typeof v === "number") return num(v);
   return String(v);
 };
-const srcOf = m => m.kind === "ratio"
-  ? `${m.receipt} : (${m.numerator.join(" + ")}) / (${m.denominator.join(" + ")})`
-  : `${m.receipt} : ${m.path}`;
-const card = m => `<div class="m" title="${esc(srcOf(m) + "  sha256 " + m.receipt_sha256)}">
-  <div class="v">${esc(fmt(m))}</div><div class="l">${esc(m.label)}</div>
-  <div class="src">${esc(srcOf(m))}</div></div>`;
+const srcOf = m => m.kind === "ratio" ? `(${m.numerator.join(" + ")}) / (${m.denominator.join(" + ")})` : m.path;
+const full = m => `${m.receipt} : ${srcOf(m)}  sha256 ${m.receipt_sha256}`;
+const ICON = {
+  doc: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>',
+  warn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
+  info: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  cross: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  link: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>',
+};
+const srcLine = m => `<div class="src" title="${esc(full(m))}">${ICON.doc}<span>${esc(m.receipt.replace(/^docs\//, ""))}</span></div>`;
+const pathLine = m => `<div class="path" title="${esc(full(m))}">${esc(srcOf(m))}</div>`;
 
-function chart(s) {
-  const W = 22, H = 90, pad = 14, max = Math.max(...s.rows.map(r => r[1] + r[2] + r[3]));
-  const cls = ["sup", "drop", "unk"];
-  let bars = "";
+// Group "… x" metrics under the metric before them; split run facts (text / yes-no) from counts.
+function groups(metrics) {
+  const out = [];
+  for (const m of metrics) {
+    if (m.label.startsWith("…") && out.length) out[out.length - 1].children.push(m);
+    else out.push({head: m, children: []});
+  }
+  return out;
+}
+const isFact = g => !g.children.length && typeof g.head.value !== "number";
+
+function badge(m) {
+  if (m.value === true) return `<span class="badge good">${ICON.check} yes</span>`;
+  if (m.value === false) return `<span class="badge no">${ICON.cross} no</span>`;
+  return `<span class="fv">${esc(fmt(m))}</span>`;
+}
+
+function statCard(g) {
+  const h = g.head, isText = typeof h.value !== "number";
+  const rows = g.children.map(c => `<div class="row"><span class="rl">${esc(c.label.replace(/^…\s*/, ""))}</span>
+    <span class="rv">${typeof c.value === "boolean" ? badge(c) : esc(fmt(c))}</span>${pathLine(c)}</div>`).join("");
+  return `<article class="card stat" title="${esc(full(h))}">
+    <div class="label">${esc(h.label)}</div>
+    <div class="value${isText ? " small" : ""}">${esc(fmt(h))}</div>${pathLine(h)}
+    ${rows ? `<div class="rows">${rows}</div>` : ""}${srcLine(h)}</article>`;
+}
+
+function factsCard(list) {
+  return `<article class="card facts">${list.map(g => `<div class="fact"><span class="fl">${esc(g.head.label)}</span>
+    ${badge(g.head)}${pathLine(g.head)}</div>`).join("")}</article>`;
+}
+
+function uncertaintyCard(m) {
+  const share = (m.kind === "ratio" || m.kind === "fraction") && typeof m.value === "number";
+  return `<article class="card stat" title="${esc(full(m))}">
+    <div class="label">${esc(m.label)}</div>
+    <div class="value">${esc(fmt(m))}</div>
+    ${share ? `<div class="meter" role="img" aria-label="${esc(fmt(m))}"><i style="width:${Math.min(1, Math.max(0, m.value)) * 1e2}%"></i></div>` : ""}
+    ${pathLine(m)}${srcLine(m)}</article>`;
+}
+
+// ---- Tooltip ----
+const tip = $("tip");
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.classList.add("on");
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => tip.classList.remove("on");
+
+// ---- Q1 per-day stacked columns (supported bottom, coverage_drop, unknown top) ----
+const SERIES = [["f-s1", "b-s1"], ["f-s2", "b-s2"], ["f-n", "b-n"]];
+function niceStep(max) {
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+function dayChart(s) {
+  const cv = k => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(k));
+  const host = $("series-body"), avail = Math.max(cv("--chart-min-width"), host ? host.clientWidth : 0);
+  const n = s.rows.length, L = 36, T = 10, B = 26, W = avail;
+  const PH = Math.round(Math.min(cv("--chart-max-height"), Math.max(cv("--chart-min-height"), W * 0.28)));
+  const BW = (W - L) / n, GAP = Math.max(2, Math.min(8, BW * 0.28)), H = T + PH + B;
+  const max = Math.max(...s.rows.map(r => r[1] + r[2] + r[3]));
+  const step = niceStep(max), top = Math.ceil(max / step) * step, y = v => T + PH - v / top * PH;
+  let g = "";
+  for (let v = 0; v <= top; v += step)
+    g += `<line class="${v ? "grid" : "base"}" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
   s.rows.forEach((r, i) => {
-    let y = H;
-    [1, 2, 3].forEach(k => {
-      const h = r[k] / max * (H - pad);
-      y -= h;
-      bars += `<rect class="${cls[k - 1]}" x="${i * W + 2}" y="${y.toFixed(1)}" width="${W - 4}" height="${h.toFixed(1)}"><title>${esc(r[0])}: ${s.keys[k - 1]} ${r[k]}</title></rect>`;
+    const x = L + i * BW + GAP / 2, w = BW - GAP;
+    let acc = 0, marks = "";
+    [1, 2, 3].forEach((k, j) => {
+      if (!r[k]) return;
+      const y0 = y(acc), y1 = y(acc + r[k]);
+      const isTop = r.slice(k + 1).every(v => !v);
+      const h = Math.max(0, y0 - y1 - (isTop ? 0 : 1.5));
+      marks += `<rect class="mark ${SERIES[j][0]}" x="${x}" y="${y1}" width="${w}" height="${h}" rx="${isTop ? 3 : 0}"/>`;
+      acc += r[k];
     });
-    if (i % 7 === 0 && i < s.rows.length - 3) bars += `<text x="${i * W + 2}" y="${H + 11}">${esc(r[0].slice(5))}</text>`;
+    g += `<g class="col" data-i="${i}">${marks}<rect class="hit" x="${L + i * BW}" y="${T}" width="${BW}" height="${PH}"/></g>`;
+    const every = BW < 18 ? 14 : 7;
+    if (i % every === 0 || i === n - 1) g += `<text x="${x + w / 2}" y="${T + PH + 18}" text-anchor="middle">${esc(r[0].slice(5))}</text>`;
   });
-  return `<h3>${esc(s.label)}</h3>
-    <div class="key">${s.keys.map((k, i) => `<span><i class="${cls[i]}" style="background:var(--${cls[i]})"></i>${esc(k)}</span>`).join("")}</div>
-    <svg class="chart" viewBox="0 0 ${s.rows.length * W} ${H + pad}" role="img" aria-label="${esc(s.label)}">${bars}</svg>
-    <div class="src">${esc(s.receipt)} : ${esc(s.path)}  sha256 ${esc(s.receipt_sha256)}</div>`;
+  return `<svg class="plot" id="daychart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.label)}; table view available">${g}</svg>`;
+}
+function dayTable(s) {
+  return `<div class="tablewrap"><table class="data"><thead><tr><th>Day</th>${s.keys.map(k => `<th>${esc(k)}</th>`).join("")}<th>Total</th></tr></thead>
+    <tbody>${s.rows.map(r => `<tr><td>${esc(r[0])}</td>${r.slice(1).map(v => `<td>${num(v)}</td>`).join("")}<td>${num(r[1] + r[2] + r[3])}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function seriesCard(s) {
+  const legend = s.keys.map((k, i) => `<span><i class="${SERIES[i][1]}"></i>${esc(k)}</span>`).join("");
+  return `<article class="card chartcard">
+    <div class="chart-head"><h4>${esc(s.label)}</h4><div class="legend">${legend}</div>
+      <div class="seg" role="group" aria-label="Chart or table"><button type="button" data-mode="chart" aria-pressed="true">Chart</button><button type="button" data-mode="table" aria-pressed="false">Table</button></div></div>
+    <div id="series-body"></div>
+    <div class="src" title="${esc(s.receipt + " : " + s.path + "  sha256 " + s.receipt_sha256)}">${ICON.doc}<span>${esc(s.receipt.replace(/^docs\//, ""))} : ${esc(s.path)}</span></div></article>`;
+}
+function wireSeries(s) {
+  const body = $("series-body");
+  body.innerHTML = dayChart(s);
+  const bindHover = () => {
+    const svg = $("daychart");
+    if (!svg) return;
+    svg.querySelectorAll(".col").forEach(c => {
+      const r = s.rows[+c.dataset.i];
+      const html = `<b>${esc(r[0])}</b>${s.keys.map((k, j) => `<div><span><i class="legend ${SERIES[j][1]}" style="width:8px;height:8px;border-radius:2px;display:inline-block"></i>${esc(k)}</span>${num(r[j + 1])}</div>`).join("")}<div><span>total</span>${num(r[1] + r[2] + r[3])}</div>`;
+      c.addEventListener("mousemove", ev => showTip(ev, html));
+      c.addEventListener("mouseleave", hideTip);
+    });
+  };
+  bindHover();
+  let rt = null;
+  window.onresize = () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => {
+      const svg = $("daychart");
+      if (svg) { body.innerHTML = dayChart(s); bindHover(); }
+    }, 60);
+  };
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    body.innerHTML = b.dataset.mode === "table" ? dayTable(s) : dayChart(s);
+    hideTip(); bindHover();
+  }));
 }
 
+// ---- Calibration panel ----
+const LABEL_CLASS = {pattern_supported: "b-s1", pattern_not_supported: "b-s2", insufficient_evidence: "b-s3", unresolved: "b-n"};
 function calibration(c) {
-  if (c.status !== "merged") return `<h3>Two-reviewer calibration (GS-07)</h3><p>${esc(c.text)}</p>`;
-  const s = c.summary, src = `${c.receipt}  sha256 ${c.receipt_sha256}`;
-  const tile = (v, l) => `<div class="m" title="${esc(src)}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="src">${esc(c.receipt)}</div></div>`;
-  const kinds = Object.entries(s.labels_by_stratum_kind).map(([k, labs]) =>
-    tile(Object.entries(labs).map(([l, n]) => `${n} ${l}`).join(" · "), `${k} units: labels after merge`)).join("");
-  return `<h3>Two-reviewer calibration (${esc(s.protocol_id)}) — CALIBRATION, not holdout</h3>
+  if (c.status !== "merged")
+    return `<div class="section-title"><h3>Two-reviewer calibration</h3></div><article class="card stat"><div class="label">${esc(c.text)}</div></article>`;
+  const s = c.summary, srcTitle = `${c.receipt}  sha256 ${c.receipt_sha256}`;
+  const src = `<div class="src" title="${esc(srcTitle)}">${ICON.doc}<span>${esc(c.receipt.replace(/^docs\//, ""))}</span></div>`;
+  const kinds = Object.entries(s.labels_by_stratum_kind).map(([k, labs]) => {
+    const total = Object.values(labs).reduce((a, b) => a + b, 0);
+    const segs = Object.entries(labs).map(([l, n]) =>
+      `<i class="${LABEL_CLASS[l] || "b-n"}" style="flex:${n}" title="${esc(l)}: ${n} of ${total}"></i>`).join("");
+    return `<div class="hbar-row"><div class="hl"><span>${esc(k)} units</span><span>${total}</span></div>
+      <div class="hbar" role="img" aria-label="${esc(k)}: ${esc(Object.entries(labs).map(([l, n]) => n + " " + l).join(", "))}">${segs}</div>
+      <div class="path">${esc(Object.entries(labs).map(([l, n]) => n + " " + l).join(" · "))}</div></div>`;
+  }).join("");
+  const used = new Set(Object.values(s.labels_by_stratum_kind).flatMap(Object.keys));
+  const legend = Object.keys(LABEL_CLASS).filter(l => used.has(l)).map(l => `<span><i class="${LABEL_CLASS[l]}"></i>${esc(l)}</span>`).join("");
+  return `<div class="section-title"><h3>Two-reviewer calibration</h3><span>${esc(s.protocol_id)} · CALIBRATION, not holdout</span></div>
     <div class="grid">
-      ${tile(s.units, "units labelled by both reviewers (" + s.reviewers.join(", ") + ")")}
-      ${tile(s.agreement_rate.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1}), "label agreement between the two reviewers")}
-      ${tile(s.unresolved, "unresolved: awaiting a non-reviewer adjudicator")}
-      ${tile(s.status, "merge status")}
-      ${kinds}
+      <article class="card stat"><div class="label">Label agreement between the two reviewers</div><div class="value">${esc(pct(s.agreement_rate))}</div>
+        <div class="meter" role="img" aria-label="${esc(pct(s.agreement_rate))}"><i style="width:${s.agreement_rate * 1e2}%;background:var(--good)"></i></div>
+        <div class="path">${esc(s.units)} units labelled independently by ${esc(s.reviewers.join(" and "))}</div>${src}</article>
+      <article class="card stat"><div class="label">Awaiting adjudication</div><div class="value">${esc(s.unresolved)}</div>
+        <div class="path">status ${esc(s.status)} · a non-reviewer adjudicator decides</div>
+        <p class="note">Weighted estimate: ${esc(s.weighted === null ? s.weighted_note : JSON.stringify(s.weighted))}.</p>${src}</article>
+      <article class="card chartcard"><div class="chart-head"><h4>Labels after merge</h4><div class="legend">${legend}</div></div>
+        ${kinds}${src}</article>
     </div>
-    <p class="sub">Weighted estimate: ${esc(s.weighted === null ? s.weighted_note : JSON.stringify(s.weighted))}.
-    Calibration labels check the rubric and the reviewers on the development frame; they are not a detector accuracy result.</p>
-    <div class="src">${esc(src)}</div>`;
+    <p class="note">Calibration labels check the rubric and the reviewers on the development frame; they are not a detector accuracy result.</p>`;
 }
 
+// ---- Interactive map (MapLibre GL) over the private local snapshots; MMSIs never shown ----
+const MAPS = {
+  q1: {src: "data/u1_snapshot.json", page: "u1_pilot_map.html", pageLabel: "Open the gap map",
+       cats: [["supported", "--s1", true], ["coverage_drop", "--s2", true], ["unknown", "--s-neutral", true]]},
+  q2: {src: "data/u2_close_pairs.json", page: "u2_close_pairs.html", pageLabel: "Open the close-pair map",
+       cats: [["candidate", "--s1", true], ["open", "--s2", false], ["below_min_span", "--s3", false], ["unknown", "--s-neutral", false]]},
+};
+let MAP = null;
+const cssv = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+const hhmm = t => t ? t.slice(11, 16) + " UTC" : "open / right-censored";
+function mapPanel(id) {
+  return `<article class="card mapcard" id="mapcard"><div class="mhead"><div><h3 id="map-title">Loading map…</h3><p class="msub" id="map-sub"></p></div>
+    <div class="mtoggles" id="map-toggles" role="group" aria-label="Show categories"></div></div>
+    <div class="mapbox"><div class="glmap" id="glmap"></div><button class="fit" id="map-fit" type="button">Fit region</button>
+    <div class="mapnote" id="map-note"></div></div>
+    <div class="mfoot" id="map-foot"></div></article>`;
+}
+function gapFeatures(d) {
+  const f = [];
+  for (const e of d.events) {
+    if (!e.geometry) continue;
+    const ev = e.evidence || {};
+    const props = {cat: e.coverage_status, status: e.status, disp: e.disposition, start: e.window_start, end: e.window_end || "",
+                   dur: ev.duration_minutes, sep: ev.endpoint_separation_km, sfrac: ev.supported_fraction};
+    e.geometry.coordinates.forEach((c, i) => f.push({type: "Feature", geometry: {type: "Point", coordinates: c},
+      properties: Object.assign({role: i === 0 ? "before" : "after"}, props)}));
+  }
+  return f;
+}
+function pairFeatures(d) {
+  const f = [];
+  for (const sgm of d.segments) {
+    const c = sgm.closest || {};
+    const props = {cat: sgm.status, ev: sgm.evidence, start: sgm.window_start, end: sgm.window_end || "", hours: sgm.supported_hours,
+                   mind: sgm.min_dist_m, n: sgm.n_contacts, port: sgm.port_context, t: c.t || ""};
+    for (const side of ["a", "b"]) if (c[side]) f.push({type: "Feature", geometry: {type: "Point", coordinates: [c[side].lon, c[side].lat]},
+      properties: Object.assign({role: side === "a" ? "after" : "partner"}, props)});
+  }
+  return f;
+}
+function popupHtml(id, p, color) {
+  const rows = id === "q1"
+    ? [["window", `${hhmm(p.start)} → ${hhmm(p.end)}`], ["silence", p.dur == null ? "unknown" : `${Math.round(p.dur)} min`],
+       ["endpoints apart", p.sep == null ? "unknown" : `${num(p.sep)} km`], ["status", `${p.status} · ${p.disp}`],
+       ["this marker", p.role === "before" ? "last report before the gap" : "first report after the gap"]]
+    : [["co-observed", `${hhmm(p.start)} → ${hhmm(p.end)}`], ["supported span", p.hours == null ? "unknown" : `${num(Math.round(p.hours * 10) / 10)} h`],
+       ["closest approach", p.mind == null ? "unknown" : `${num(p.mind)} m`], ["contacts", num(p.n)], ["evidence", p.ev], ["port context", p.port]];
+  return `<div class="pop"><h5><i style="background:${color}"></i>${esc(p.cat)}</h5><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    <p>${id === "q1" ? "Observed reports only; no route is drawn through the gap." : "Proximity only: a candidate for review, not a finding."} Vessel IDs are hidden in this view.</p>
+    <a href="${esc(MAPS[id].page)}">${esc(MAPS[id].pageLabel)} →</a></div>`;
+}
+function wireMap(id) {
+  const cfg = MAPS[id], box = $("glmap");
+  if (!window.maplibregl) { box.innerHTML = '<div class="mapfail">Map library not loaded (vendor/maplibre-gl).</div>'; return; }
+  fetch(cfg.src).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    if ($("glmap") !== box) return;  // view changed while loading
+    const feats = id === "q1" ? gapFeatures(d) : pairFeatures(d);
+    const counts = {}; for (const x of (id === "q1" ? d.events.filter(e => e.geometry) : d.segments)) {
+      const k = id === "q1" ? x.coverage_status : x.status; counts[k] = (counts[k] || 0) + 1; }
+    const colors = Object.fromEntries(cfg.cats.map(([k, v]) => [k, cssv(v)]));
+    const active = new Set(cfg.cats.filter(c => c[2]).map(c => c[0]));
+    const day = id === "q1" ? d.scope.eval_date : d.scope.date, region = (d.scope.region || {}).name || "study region";
+    $("map-title").textContent = id === "q1" ? `Gap candidates · ${day} · ${region}` : `Close-pair candidates · ${day} · ${region}`;
+    $("map-sub").textContent = `${d.data_provenance === "PILOT_SAMPLE" ? "Pilot sample, receipts verified" : "UNVERIFIED RUN"} · drag to pan, scroll to zoom, click a marker`;
+    $("map-sub").title = d.banner || "";
+    const tg = $("map-toggles");
+    tg.innerHTML = cfg.cats.map(([k]) => `<button type="button" class="mtog" data-k="${esc(k)}" aria-pressed="${active.has(k)}"><i style="background:${colors[k]}"></i>${esc(k)} <b>${num(counts[k] || 0)}</b></button>`).join("")
+      + (id === "q1" ? `<span class="mtog static" title="Censored or position-less gaps are listed on the gap map, not mapped">not mappable <b>${num(d.events.filter(e => !e.geometry).length)}</b></span>` : "");
+    $("map-foot").innerHTML = (id === "q1"
+      ? `<span class="key"><i class="ring"></i>last report before the gap</span><span class="key"><i class="solid"></i>first report after it</span><span>no route drawn between them</span>`
+      : `<span class="key"><i class="solid"></i>each pair's two fixes at closest approach</span><span>no line or route drawn</span>`)
+      + `<span>dashed box: study core</span><span>${esc((d.basemap && d.basemap.attribution) || "")}</span>`;
+    const coast = {type: "FeatureCollection", features: ((d.basemap && d.basemap.lines) || []).map(l => ({type: "Feature", geometry: {type: "LineString", coordinates: l}, properties: {}}))};
+    const reg = d.scope.region || {}, r = reg.core || (reg.west != null ? reg : d.view), core = {type: "Feature", properties: {}, geometry: {type: "Polygon", coordinates: [[[r.west, r.south], [r.east, r.south], [r.east, r.north], [r.west, r.north], [r.west, r.south]]]}};
+    const v = d.view, bounds = [[v.west, v.south], [v.east, v.north]];
+    const colorExpr = ["match", ["get", "cat"], ...cfg.cats.flatMap(([k]) => [k, colors[k]]), cssv("--s-neutral")];
+    if (MAP) { MAP.remove(); MAP = null; }
+    const map = new maplibregl.Map({container: box, bounds, fitBoundsOptions: {padding: 24}, attributionControl: false, dragRotate: false, pitchWithRotate: false, preserveDrawingBuffer: true,
+      style: {version: 8, sources: {}, layers: [{id: "sea", type: "background", paint: {"background-color": cssv("--bg")}}]}});
+    MAP = map;
+    map.addControl(new maplibregl.NavigationControl({showCompass: false}), "top-right");
+    map.addControl(new maplibregl.AttributionControl({compact: true, customAttribution: "Coastline: Natural Earth (public domain)"}));
+    const filt = () => ["in", ["get", "cat"], ["literal", [...active]]];
+    map.on("load", () => {
+      map.addSource("coast", {type: "geojson", data: coast});
+      map.addSource("core", {type: "geojson", data: core});
+      map.addSource("pts", {type: "geojson", data: {type: "FeatureCollection", features: feats}});
+      map.addLayer({id: "core-fill", type: "fill", source: "core", paint: {"fill-color": cssv("--accent"), "fill-opacity": 0.035}});
+      map.addLayer({id: "core-line", type: "line", source: "core", paint: {"line-color": cssv("--accent"), "line-opacity": 0.7, "line-width": 1.2, "line-dasharray": [3, 2]}});
+      map.addLayer({id: "coast", type: "line", source: "coast", paint: {"line-color": "#4a6a96", "line-width": 1.3}});
+      map.addLayer({id: "glow", type: "circle", source: "pts", filter: filt(),
+        paint: {"circle-color": colorExpr, "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 7, 13, 14], "circle-blur": 1, "circle-opacity": 0.45}});
+      map.addLayer({id: "ring", type: "circle", source: "pts", filter: ["all", filt(), ["==", ["get", "role"], "before"]],
+        paint: {"circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 4.5, 13, 8], "circle-color": cssv("--bg"), "circle-opacity": 0.6,
+                "circle-stroke-color": colorExpr, "circle-stroke-width": 2.2}});
+      map.addLayer({id: "dot", type: "circle", source: "pts", filter: ["all", filt(), ["!=", ["get", "role"], "before"]],
+        paint: {"circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["match", ["get", "role"], "partner", 3, 3.2], 13, 6.5],
+                "circle-color": ["match", ["get", "role"], "partner", cssv("--s7") || "#9887ef", colorExpr],
+                "circle-stroke-color": cssv("--bg"), "circle-stroke-width": 1}});
+      const hover = new maplibregl.Popup({closeButton: false, closeOnClick: false, offset: 10});
+      for (const layer of ["ring", "dot"]) {
+        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mousemove", layer, e => { const p = e.features[0].properties;
+          hover.setLngLat(e.lngLat).setHTML(`<div class="pop"><h5><i style="background:${colors[p.cat] || cssv("--s-neutral")}"></i>${esc(p.cat)}</h5><dl><dt>window</dt><dd>${esc(hhmm(p.start))} → ${esc(hhmm(p.end))}</dd></dl></div>`).addTo(map); });
+        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; hover.remove(); });
+        map.on("click", layer, e => { hover.remove(); const p = e.features[0].properties;
+          new maplibregl.Popup({offset: 12}).setLngLat(e.lngLat).setHTML(popupHtml(id, p, colors[p.cat] || cssv("--s-neutral"))).addTo(map); });
+      }
+      const shown = () => feats.filter(f => active.has(f.properties.cat)).length;
+      $("map-note").textContent = `${num(shown())} markers shown`;
+      tg.querySelectorAll(".mtog[data-k]").forEach(b => b.addEventListener("click", () => {
+        const k = b.dataset.k; active.has(k) ? active.delete(k) : active.add(k); b.setAttribute("aria-pressed", String(active.has(k)));
+        map.setFilter("glow", filt()); map.setFilter("ring", ["all", filt(), ["==", ["get", "role"], "before"]]);
+        map.setFilter("dot", ["all", filt(), ["!=", ["get", "role"], "before"]]);
+        $("map-note").textContent = `${num(shown())} markers shown`;
+      }));
+      $("map-fit").addEventListener("click", () => map.fitBounds(bounds, {padding: 24}));
+    });
+  }).catch(err => {
+    box.innerHTML = `<div class="mapfail">The map needs the private local snapshot (${esc(cfg.src)}), which is not in this checkout (${esc(err.message)}). Every figure below still loads from the committed receipts.</div>`;
+    $("map-title").textContent = "Map not available here";
+  });
+}
+
+// ---- Receipts switch: figures stay hover-traceable; paths on demand ----
+let RECEIPTS = false;
+try { RECEIPTS = localStorage.getItem("u4-receipts") === "1"; } catch (e) {}
+function setReceipts(on) {
+  RECEIPTS = on; document.body.classList.toggle("receipts", on);
+  const b = $("receipts"); if (b) b.setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("u4-receipts", on ? "1" : "0"); } catch (e) {}
+}
+const receiptsSwitch = () => `<button type="button" class="switch" id="receipts" aria-pressed="${RECEIPTS}" title="Show the receipt file and JSON path under every figure"><i></i>Show receipts</button>`;
+
+// ---- Views ----
 function renderView(v) {
-  const pages = v.pages.length ? `<h3>Open the detailed view</h3><p>${v.pages.map(([href, label]) =>
-    `<a href="${esc(href)}">${esc(label)}</a>`).join(" · ")}</p>` : "";
-  return `<h2>${esc(v.question)}</h2><div class="sub">${esc(v.task)}</div>
-    <div class="vb">${esc(v.banner)}</div>
-    <div class="limits"><strong>Limits.</strong> ${esc(v.limits)}</div>
-    <h3>Measured</h3><div class="grid">${v.metrics.map(card).join("")}</div>
-    <h3>Uncertainty and abstention</h3><div class="grid">${v.uncertainty.map(card).join("")}</div>
-    ${v.series ? chart(v.series) : ""}${v.calibration ? calibration(v.calibration) : ""}${pages}`;
+  const gs = groups(v.metrics), facts = gs.filter(isFact), stats = gs.filter(g => !isFact(g));
+  const pages = v.pages.length ? `<div class="section-title"><h3>Open the detailed view</h3></div><div class="pages">${v.pages.map(([href, label]) =>
+    `<a class="pagelink" href="${esc(href)}">${esc(label)} ${ICON.link}</a>`).join("")}</div>` : "";
+  return `<div class="hero"><div><h2>${esc(v.question)}</h2><p class="meta">${esc(v.task)}</p></div>
+      <div class="hero-tools"><span class="chip">${esc(v.banner)}</span>${receiptsSwitch()}</div></div>
+    <div class="limits">${ICON.warn}<div><strong>Limits.</strong> ${esc(v.limits)}</div></div>
+    ${MAPS[v.id] ? mapPanel(v.id) : ""}
+    <div class="section-title"><h3>Measured</h3></div>
+    <div class="grid">${stats.map(statCard).join("")}</div>
+    ${facts.length ? `<div class="section-title"><h3>Run and verification</h3></div>${factsCard(facts)}` : ""}
+    <div class="section-title"><h3>Uncertainty and abstention</h3></div>
+    <div class="grid">${v.uncertainty.map(uncertaintyCard).join("")}</div>
+    ${v.series ? `<div class="section-title"><h3>Per day</h3></div>${seriesCard(v.series)}` : ""}
+    ${v.calibration ? calibration(v.calibration) : ""}${pages}`;
 }
 
 function renderGfw(g) {
-  return `<h2>Global Fishing Watch comparison</h2><div class="sub">GS-04 probe (T3); matching is GS-10</div>
-    <div class="vb">BLOCKER RECORDED: agreement not measured</div>
-    <div class="limits"><strong>Status.</strong> ${esc(g.blocker)}</div>
-    <h3>What the probe recorded</h3><div class="grid">${g.metrics.map(card).join("")}</div>
-    <p class="sub">${esc(g.credit)}</p>`;
+  const gs = groups(g.metrics), facts = gs.filter(isFact), stats = gs.filter(x => !isFact(x));
+  return `<div class="hero"><div><h2>Global Fishing Watch comparison</h2><p class="meta">GS-04 probe (T3) · matching is GS-10</p></div>
+      <div class="hero-tools"><span class="chip block">BLOCKER RECORDED: agreement not measured</span>${receiptsSwitch()}</div></div>
+    <div class="limits">${ICON.info}<div><strong>Status.</strong> ${esc(g.blocker)}</div></div>
+    <div class="section-title"><h3>What the probe recorded</h3></div>
+    <div class="grid">${stats.map(statCard).join("")}</div>
+    ${facts.length ? `<div class="section-title"><h3>Probe</h3></div>${factsCard(facts)}` : ""}
+    <p class="credit">${ICON.info}<span>${esc(g.credit)}</span></p>`;
 }
 
-let DATA = null, tabs = [], cur = 0;
-function show(i) {
+// ---- Navigation ----
+let DATA = null, tabs = [], cur = 0, ids = [];
+function show(i, focus) {
   cur = i;
-  history.replaceState(null, "", "#" + (i < DATA.views.length ? DATA.views[i].id : "gfw"));
-  tabs.forEach((t, j) => t.setAttribute("aria-selected", j === i ? "true" : "false"));
-  const view = document.getElementById("view");
-  view.innerHTML = i < DATA.views.length ? renderView(DATA.views[i]) : renderGfw(DATA.gfw);
+  tabs.forEach((t, j) => { t.setAttribute("aria-selected", j === i ? "true" : "false"); t.tabIndex = j === i ? 0 : -1; });
+  if (focus) tabs[i].focus();
+  tabs[i].scrollIntoView({block: "nearest", inline: "nearest"});
+  history.replaceState(null, "", "#" + ids[i]);
+  $("tour-count").textContent = `${i + 1} / ${tabs.length}`;
+  const view = $("view");
+  view.setAttribute("aria-labelledby", tabs[i].id);
+  if (MAP) { MAP.remove(); MAP = null; }
+  if (i < DATA.views.length) {
+    view.innerHTML = renderView(DATA.views[i]);
+    if (DATA.views[i].series) wireSeries(DATA.views[i].series);
+    if (MAPS[DATA.views[i].id]) wireMap(DATA.views[i].id);
+  } else view.innerHTML = renderGfw(DATA.gfw);
+  setReceipts(RECEIPTS);
+  $("receipts").addEventListener("click", () => setReceipts(!RECEIPTS));
+  hideTip();
 }
 
 fetch("data/u4_demo.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
   if (d.schema !== "gs17-u4-demo-v1") throw new Error("unexpected schema");
   DATA = d;
-  const banner = document.getElementById("scope-banner");
-  banner.className = "banner";
-  banner.textContent = "LOCAL-ONLY BOUNDED DEMO — " + d.scope + ". Not part of the public presentation build. Every number links to its receipt.";
-  const nav = document.getElementById("tabs");
-  const names = d.views.map(v => v.question.split(" ")[0]).concat(["GFW"]);
-  names.forEach((n, i) => {
+  $("scope-banner").hidden = true;
+  $("scope-pill").title = `Local-only bounded demo: ${d.scope}. Not part of the public presentation build. Every number comes from a committed receipt.`;
+  ids = d.views.map(v => v.id).concat(["gfw"]);
+  const bar = $("tabs");
+  const SHORT = {q1: "Gaps", q2: "Close pairs", q3: "Identity", q4: "Replay", q5: "Trust & scale", gfw: "Comparison"};
+  const names = d.views.map(v => [v.question.split(" ")[0], SHORT[v.id] || v.question]).concat([["GFW", SHORT.gfw]]);
+  names.forEach(([n, t], i) => {
     const b = document.createElement("button");
-    b.setAttribute("role", "tab");
-    b.textContent = i < d.views.length ? d.views[i].question : "GFW panel";
+    b.type = "button"; b.className = "tab"; b.id = "tab-" + ids[i];
+    b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "view");
+    const desc = i < d.views.length ? d.views[i].task : "GS-04 probe · blocker recorded";
+    b.innerHTML = `<span class="num">${esc(n)}</span><span class="t">${esc(t)}</span><span class="d">${esc(desc)}</span>`;
+    b.title = i < d.views.length ? d.views[i].question : "Global Fishing Watch comparison";
     b.addEventListener("click", () => show(i));
-    nav.appendChild(b); tabs.push(b);
+    b.addEventListener("keydown", ev => {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowDown") { ev.preventDefault(); show((i + 1) % tabs.length, true); }
+      if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") { ev.preventDefault(); show((i - 1 + tabs.length) % tabs.length, true); }
+    });
+    bar.appendChild(b); tabs.push(b);
   });
-  const tour = document.createElement("button");
-  tour.id = "tour"; tour.textContent = "Tour: next view →";
-  tour.addEventListener("click", () => { show((cur + 1) % tabs.length); tabs[cur].focus(); });
-  nav.appendChild(tour);
-  const ids = d.views.map(v => v.id).concat(["gfw"]);
+  const tour = $("tour");
+  tour.hidden = false;
+  tour.addEventListener("click", () => { show((cur + 1) % tabs.length); scrollTo({top: 0, behavior: "smooth"}); });
   const start = ids.indexOf(location.hash.slice(1));
   show(start < 0 ? 0 : start);
 }).catch(e => {
-  document.getElementById("view").textContent = "Could not load data/u4_demo.json (" + e.message + "). No receipt values are shown.";
+  $("scope-banner").hidden = false;
+  $("view").innerHTML = `<div class="card empty">Could not load data/u4_demo.json (${esc(e.message)}). No receipt values are shown.</div>`;
 });
 </script>
 </body>
