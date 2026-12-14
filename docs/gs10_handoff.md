@@ -43,6 +43,24 @@ now set in the shared config by PO decision on #11, so `manifest.prepare` return
 (`null`), status is `blocked`, exit code is 1 and `draw` is null. Reaching `ready_for_owner_review` still does not authorize opening holdout
 evidence without explicit fingerprint approval in
 `docs/gs10_approved_manifests.json` via a reviewed PR (PO delegation on #11).
+
+Per the PO's dependency-loop decision on #11 (items 1–4 and 7):
+1. **Fixed Mar–Dec days:** Only the 10 preselected pilot days in
+   `docs/gs14_pilot_days_2024.json` (`gs14-pilot-v1`, seed `6513`) are
+   authorized as holdout frame inputs, not full month runs.
+2. **Detector-only outputs:** Generating silver/positions and detector outputs
+   on those days is permitted before protocol freeze, with no labels, review
+   votes, GFW comparison, ranking, or threshold/rubric changes informed by them.
+3. **GS-10 owns the draw:** Frames still pass through `manifest.prepare`, and
+   no review page opens holdout evidence until the manifest fingerprint is
+   approved in `docs/gs10_approved_manifests.json`.
+4. **GS-13 stop gates bind:** Published-generation cleanup, per-owner quota
+   probes, cluster re-measurement, gold sizing, and written run-release still
+   gate any multi-day Mar–Dec run.
+5. **Sub-threshold controls (30–60 min silences):** Approved as a separate T1
+   slice from the same receipts at a 30-min extraction threshold, with
+   `dark_gap_min_minutes: 60` unchanged, tests first, no relabelling of flagged
+   units, and predeclared U2 strata.
 Shortfalls stay in their original strata and do not trigger replacements.
 
 The record binds the parsed config, complete supplied frame, protocol and draw
