@@ -5,85 +5,188 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Ships — pilot map (U1)</title>
 <style>
-  :root{
-    --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
-    --supported:#3fb950; --unknown:#d29922; --drop:#58a6ff; --warn:#f85149;
-    --sea:#0b1a2a; --land-line:#6e7681; --core:#8b949e;
+  :root {
+    color-scheme: dark;
+    --bg: #0b1220; --bar: #0e1729; --surface: #111c30; --surface-2: #16233b; --line: #1e2b45; --line-strong: #2b3c5c;
+    --ink: #e6edf7; --ink-2: #a3b1c6; --ink-3: #8b98ae;
+    --accent: #22d3ee; --accent-ink: #04121c;
+    --notice-bg: #2a2110; --notice-ink: #f2c66d; --notice-line: #5a4517;
+    --limit-bg: #2a1414; --limit-ink: #f5b4ad; --limit-line: #5a2622;
+    --good: #4ade80; --warn-ink: #f87171;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s7: #9887ef; --neutral: #7d8796;
+    --supported: #338ced; --drop: #e76624; --unknown: #7d8796;
+    --sea: #0f1d33; --sea-2: #09121f; --land-line: #3d5a80; --core: #22d3ee; --grat: #16243a;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 30px rgba(0, 0, 0, .25);
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --fg: var(--ink); --dim: var(--ink-3); --panel: var(--surface); --warn: var(--warn-ink);
   }
-  @media (prefers-color-scheme: light){
-    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
-           --supported:#1a7f37; --unknown:#9a6700; --drop:#0969da; --warn:#cf222e;
-           --sea:#eef4fb; --land-line:#57606a; --core:#656d76; }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html { accent-color: var(--accent); caret-color: var(--accent); scrollbar-color: var(--line-strong) transparent; }
+  ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: inherit; }
+  button svg { vertical-align: -2px; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Helvetica, Arial, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
+
+  /* App bar */
+  .appbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+  .appbar-in { max-width: 1440px; margin: 0 auto; padding: 0 24px; min-height: 64px; display: flex; align-items: center; gap: 14px; }
+  .logo { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center;
+          background: linear-gradient(135deg, var(--accent), #6a4ce2); color: #fff; }
+  header h1 { font-size: 17px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--ink-3); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  .iconbtn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; text-decoration: none;
+             border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+  .iconbtn:hover { border-color: var(--line-strong); color: var(--ink); }
+  .nav { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
+  .nav a { padding: 5px 12px; border-radius: 7px; color: var(--ink-2); text-decoration: none; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .nav a:hover { color: var(--ink); }
+  .nav a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .appbar-in { flex-wrap: wrap; }
+  @media (max-width: 640px) { .nav { order: 3; width: 100%; overflow-x: auto; } }
+
+  .page { max-width: 1440px; margin: 0 auto; padding: 16px 24px 32px; }
+  .banner { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+            background: var(--notice-bg); color: var(--notice-ink); border: 1px solid var(--notice-line); }
+  .banner.error { background: var(--limit-bg); color: var(--limit-ink); border-color: var(--limit-line); }
+  .manifest { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; font-size: 12px; color: var(--ink-3); }
+  .manifest span { padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+  .manifest b { color: var(--ink); font-weight: 600; }
+  .manifest .bad, .bad { color: var(--warn); font-weight: 600; }
+
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  .stack { display: grid; gap: 16px; min-width: 0; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  aside.card { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  @media (max-width: 1000px) { aside.card { position: static; max-height: none; } }
+
+  .toolbar { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .toolbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
+  select, input, button { font: inherit; }
+  select { height: 32px; padding: 0 28px 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+           appearance: none; -webkit-appearance: none; font-size: 13px;
+           background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+           background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px; background-size: 4px 4px; background-repeat: no-repeat; }
+  button { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; font-size: 13px; }
+  button:hover { color: var(--ink); border-color: var(--line-strong); }
+  #reset { margin-left: auto; }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  output { font: 600 13px var(--mono); color: var(--ink); padding: 3px 8px; background: var(--surface-2); border-radius: 6px; }
+  .toolbar > span { font-size: 12.5px; color: var(--ink-3); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+
+  .map { display: block; width: 100%; height: auto; background: radial-gradient(ellipse at 30% 20%, var(--sea), var(--sea-2)); }
+  .coast { fill: none; stroke: var(--land-line); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .core { fill: color-mix(in srgb, var(--core) 6%, transparent); stroke: var(--core); stroke-dasharray: 6 4; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .grat { stroke: var(--grat); stroke-width: .6; vector-effect: non-scaling-stroke; }
+  .glabel { fill: var(--ink-3); font-size: 11px; font-family: var(--mono); }
+  .marker { cursor: pointer; }
+  .marker .pt { stroke: var(--sea); stroke-width: 1.5; }
+  .marker .start { fill-opacity: 0; stroke-width: 2.5; }
+  .marker.supported .pt { fill: var(--supported); } .marker.supported .start { stroke: var(--supported); }
+  .marker.unknown .pt { fill: var(--unknown); } .marker.unknown .start { stroke: var(--unknown); }
+  .marker.coverage_drop .pt { fill: var(--drop); } .marker.coverage_drop .start { stroke: var(--drop); }
+  .marker:hover .ring { stroke: var(--ink-3); stroke-width: 1.5; }
+  .marker[aria-pressed="true"] .ring { stroke: var(--ink); stroke-width: 2.5; fill: none; }
+  .marker .ring { fill: none; stroke: none; }
+  .marker[hidden] { display: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 14px; font-size: 12.5px; color: var(--ink-2); border-top: 1px solid var(--line); }
+  .legend .key { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .glyph { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .legend .glyph.hollow { border: 2.5px solid var(--ink-2); }
+  .legend .glyph.solid { background: var(--ink-2); width: 9px; height: 9px; }
+  .legend .glyph.box { border-radius: 2px; border: 1.5px dashed var(--core); }
+  #markers-check { margin-left: auto; font: 12px var(--mono); color: var(--ink-3); }
+
+  .count { color: var(--ink-2); padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 600;
+       position: sticky; top: 0; background: var(--surface); z-index: 1; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--surface-2); }
+  tbody tr[aria-selected="true"] { outline: 2px solid var(--accent); outline-offset: -2px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .tablewrap { max-height: 440px; overflow: auto; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+          color: var(--ink-2); border: 1px solid var(--line-strong); background: var(--surface); white-space: nowrap; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--pill-c, var(--ink-3)); }
+  .pill.supported { --pill-c: var(--supported); }
+  .pill.unknown { --pill-c: var(--unknown); }
+  .pill.coverage_drop { --pill-c: var(--drop); }
+  .panel-body { padding: 16px; }
+  aside .toolbar strong { font-size: 14px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 14px; font-size: 13px; }
+  dt { color: var(--ink-3); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .limits { padding: 10px 12px; margin-bottom: 14px; border-radius: 8px; font-size: 13px;
+            background: var(--limit-bg); color: var(--limit-ink); border: 0; }
+  code { font: 12px/1.5 var(--mono); color: var(--ink-2); }
+  footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--ink-3); font-size: 12px; }
+  .empty { padding: 28px; color: var(--ink-3); text-align: center; }
+  .disclaimer { margin: 0 0 12px; font-weight: 600; font-size: 13px; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); }
+  @media (max-width: 640px) {
+    .appbar-in, .page, footer { padding-left: 16px; padding-right: 16px; }
+    .appbar .sub { display: none; }
+    #reset { margin-left: 0; }
+    input[type=range] { width: 110px; }
+    th, td { padding: 8px 10px; }
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);
-       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
-  .banner{background:#9a6700;color:#fff;padding:10px 16px;font-weight:600;letter-spacing:.01em}
-  .banner.error{background:var(--warn)}
-  header{padding:16px 16px 8px}
-  h1{font-size:18px;margin:0 0 4px}
-  .sub{color:var(--dim);font-size:13px}
-  .manifest{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 12px;font-size:12px;color:var(--dim)}
-  .manifest b{color:var(--fg);font-weight:600}
-  .manifest .bad{color:var(--warn);font-weight:600}
-  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:0 16px 24px}
-  @media (max-width:900px){ .wrap{grid-template-columns:minmax(0,1fr)} }
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
-  select,input,button{background:var(--bg);color:var(--fg);border:1px solid var(--line);
-    border-radius:6px;padding:6px 8px;font:inherit}
-  input[type=range]{padding:0;width:140px}
-  button{cursor:pointer}
-  :focus-visible{outline:2px solid var(--drop);outline-offset:2px}
-  .map{display:block;width:100%;height:auto;background:var(--sea)}
-  .coast{fill:none;stroke:var(--land-line);stroke-width:1.2;vector-effect:non-scaling-stroke}
-  .core{fill:none;stroke:var(--core);stroke-dasharray:6 4;stroke-width:1;vector-effect:non-scaling-stroke}
-  .grat{stroke:var(--line);stroke-width:.5;vector-effect:non-scaling-stroke}
-  .glabel{fill:var(--dim);font-size:11px}
-  .marker{cursor:pointer}
-  .marker .pt{stroke:var(--bg);stroke-width:1.5}
-  .marker .start{fill-opacity:0;stroke-width:2.5}
-  .marker.supported .pt{fill:var(--supported)} .marker.supported .start{stroke:var(--supported)}
-  .marker.unknown .pt{fill:var(--unknown)}     .marker.unknown .start{stroke:var(--unknown)}
-  .marker.coverage_drop .pt{fill:var(--drop)}  .marker.coverage_drop .start{stroke:var(--drop)}
-  .marker[aria-pressed="true"] .ring{stroke:var(--fg);stroke-width:2;fill:none}
-  .marker .ring{fill:none;stroke:none}
-  .marker[hidden]{display:none}
-  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--dim);
-    border-top:1px solid var(--line)}
-  table{width:100%;border-collapse:collapse}
-  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}
-  tbody tr{cursor:pointer}
-  tbody tr[aria-selected="true"]{outline:2px solid var(--drop);outline-offset:-2px}
-  .tablewrap{max-height:420px;overflow:auto}
-  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid}
-  .supported{color:var(--supported);border-color:var(--supported)}
-  .unknown{color:var(--unknown);border-color:var(--unknown)}
-  .coverage_drop{color:var(--drop);border-color:var(--drop)}
-  .panel-body{padding:12px}
-  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px}
-  dt{color:var(--dim)}
-  dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
-    border-radius:0 6px 6px 0;margin-bottom:12px}
-  code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
-  .count{color:var(--dim);padding:10px 12px;font-size:13px}
-  footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
-  .empty{padding:24px;color:var(--dim);text-align:center}
-  .stack{display:grid;gap:16px}
-  .disclaimer{margin:0 0 8px;font-weight:600}
+
+  /* ---- Console world (DESIGN.md: canon, dark navy) ---- */
+  .appbar { background: var(--bar); position: sticky; top: 0; z-index: 10; }
+  .appbar-in { min-height: 56px; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: rgba(34, 211, 238, .12); color: var(--accent); border: 1px solid rgba(34, 211, 238, .35); }
+  .appbar h1 { font-size: 16px; }
+  .nav { background: transparent; border: 0; padding: 0; gap: 4px; }
+  .nav a { padding: 7px 12px; border-radius: 8px; }
+  .nav a:hover { background: var(--surface); }
+  .nav a[aria-current="page"] { background: var(--surface-2); color: var(--accent); box-shadow: none; }
+  .card { box-shadow: var(--shadow); }
+  select { background-color: var(--bg); }
+  button { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+  output { background: var(--bg); color: var(--accent); }
+  .map { background: radial-gradient(ellipse at 35% 30%, var(--sea), var(--sea-2) 75%); }
+  .coast { stroke: var(--land-line); }
+  .core { fill: rgba(34, 211, 238, .04); stroke: var(--core); stroke-opacity: .7; }
+  .glabel { fill: #5d6f8c; }
+  .marker .pt { stroke: var(--sea-2); }
+  .marker.supported .pt, .marker.candidate .pt.a, .marker.gap .pt { filter: drop-shadow(0 0 2.5px rgba(51, 140, 237, .6)); }
+  .marker.coverage_drop .pt, .marker.open .pt.a { filter: drop-shadow(0 0 2.5px rgba(231, 102, 36, .6)); }
+  .marker.below_min_span .pt.a { filter: drop-shadow(0 0 2.5px rgba(0, 168, 136, .6)); }
+  .marker .pt.b { filter: drop-shadow(0 0 2.5px rgba(152, 135, 239, .6)); }
+  .marker:hover .ring { stroke: var(--ink-2); }
+  .marker[aria-pressed="true"] .ring { stroke: var(--accent); stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(34, 211, 238, .8)); }
+  tbody tr[aria-selected="true"] { outline-color: var(--accent); background: rgba(34, 211, 238, .08); }
+  .pill { background: var(--bg); }
+  .labels button[aria-pressed="true"] { border-color: var(--accent); outline-color: var(--accent); background: rgba(34, 211, 238, .1); }
+  .chart { background: var(--bg); }
+  .chart .dot { fill: var(--accent); }
 </style>
 </head>
 <body>
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="logo" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20c2 1.3 4 1.3 6 0s4-1.3 6 0 4 1.3 6 0"/><path d="M4 16l1.5-5h13L20 16"/><path d="M12 11V4l5 4h-5"/></svg>
+    </div>
+    <div>
+      <h1>Ghost Ships — pilot map</h1>
+      <div class="sub">Gap candidates for human review · UI iteration U1 — never a verdict about any vessel</div>
+    </div>
+    <div class="spacer"></div>
+    <nav class="nav" aria-label="Ghost Ships pages"><a href="u4_demo.html#q1">Overview</a><a href="u1_pilot_map.html" aria-current="page">Gap map</a><a href="u2_close_pairs.html">Close pairs</a><a href="u2_review.html">Labelling</a></nav>
+  </div>
+</header>
+
+<div class="page">
 <div class="banner error" id="provenance-banner">NO SNAPSHOT LOADED — build one with
 scripts/build_ui_snapshot.py and serve this directory with make ui. Nothing below is data.</div>
-
-<header>
-  <h1>Ghost Ships — pilot map</h1>
-  <div class="sub">UI iteration <strong>U1</strong>: real pilot gap candidates on a map, linked to
-  the table and evidence panel. Candidates for human review — never a verdict about any vessel.</div>
-</header>
 <div class="manifest" id="manifest" aria-label="Snapshot manifest"></div>
 
 <div class="wrap">
@@ -94,7 +197,7 @@ scripts/build_ui_snapshot.py and serve this directory with make ui. Nothing belo
         <label>Coverage <select id="f-coverage"><option value="">all</option></select></label>
         <label>Status <select id="f-status"><option value="">all</option></select></label>
         <label>Disposition <select id="f-disposition"><option value="">all</option></select></label>
-        <button id="reset" type="button">Reset</button>
+        <button id="reset" type="button">Reset filters</button>
       </div>
       <div class="toolbar" aria-label="Time brush">
         <span>Gap start (UTC)</span>
@@ -104,10 +207,11 @@ scripts/build_ui_snapshot.py and serve this directory with make ui. Nothing belo
       </div>
       <svg class="map" id="map" role="group" aria-label="Pilot region map" viewBox="0 0 1000 600"></svg>
       <div class="legend">
-        <span>○ last report before the gap · ● first report after it · no route is drawn between them (unobserved)</span>
-        <span>coverage: <span class="pill supported">supported</span> <span class="pill coverage_drop">coverage_drop</span>
-          <span class="pill unknown">unknown</span> (each marker's tooltip and the table state it in words)</span>
-        <span>dashed box: study core region; markers outside it are counted as endpoint_outside_core</span>
+        <span class="key"><i class="glyph hollow"></i>last report before the gap</span>
+        <span class="key"><i class="glyph solid"></i>first report after it</span>
+        <span class="key">no route drawn (unobserved)</span>
+        <span class="key"><i class="glyph box"></i>study core region</span>
+        <span class="key"><span class="pill supported">supported</span><span class="pill coverage_drop">coverage_drop</span><span class="pill unknown">unknown</span></span>
         <span id="markers-check" role="status"></span>
       </div>
     </section>
@@ -135,12 +239,11 @@ scripts/build_ui_snapshot.py and serve this directory with make ui. Nothing belo
     </div>
   </aside>
 </div>
+</div>
 
 <footer id="footer">
-  No Global Fishing Watch data is used in this view.
-  U2 adds the review workspace and coverage charts; U3 the replay alert feed; U4 the demo build.
+  No Global Fishing Watch data is used in this view. Markers outside the dashed core box are counted as endpoint_outside_core.
 </footer>
-
 <script>
 const SNAPSHOT_URL = 'data/u1_snapshot.json';
 const SVGNS = 'http://www.w3.org/2000/svg';

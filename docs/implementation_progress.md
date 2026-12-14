@@ -627,10 +627,19 @@ link; a failed delete leaves the old directory as a reported orphan instead of u
 the selection. Every exception is caught and reported, including py4j's `Py4JJavaError`, which
 is what a real HDFS delete failure raises (it is an `Exception`, not an `OSError`); a report for a
 run that stopped before the swap says `not reached`. Ten synthetic tests were observed failing
-first. **The step is still
-unverified on real HDFS**, and the one-day publish script always starts from a fresh
-root, so no cluster run has exercised it: GS-14 stop gate 2 stays open and the
-un-cleaned scenario remains the planning case.
+first.
+
+**Verified on real HDFS 2026-12-14** (GS-14 stop gate 2). `scripts/gs13_cleanup_smoke.py`
+published two 4 KiB generations into one new root
+(`/user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z`) through the real
+`HdfsBackend` against `hdfs://nyu-dataproc-m`: the first with `cleanup_previous=False`, the
+second with `cleanup_previous=True`. Result `status: passed`: the first generation is gone,
+the second is selected and read back by `read_hdfs_selected`, staging is consumed, and the
+second report is `previous: gen-a, removed: true, reason: removed`. Receipt (aggregate, no
+credentials): `docs/gs13_cleanup_smoke_run.json`; six local tests cover the script itself.
+Not proven by it: concurrent or multi-host writers, a crash between the pointer swap and the
+delete, and any multi-day or annual ingest. The un-cleaned scenario is no longer the only
+planning case, but no ingest is approved.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
@@ -1231,8 +1240,84 @@ to the 60-min detector default, strata declared before counting. The declaration
   accounting, manifest-shaped units with inventory refs, slices first, refusal of a non-30-min
   run, bad rules, identifier-free summary, unchanged default, and a CLI refusal of the 60-min
   record. 15 planted bugs, all caught.
-- Not done: no real counts. February needs a 30-min re-run of the month's detector on the
-  cluster (its raw days are there), which waits on its own run release. Calibration slice only.
+- Not done: no real counts. The February 30-min re-run was released on #11 (next section) and has
+  not run yet. Calibration slice only.
+
+### GS-06 U2 re-run tooling (T1; PO release on #11, 2026-12-14)
+
+The PO released one February 2024 re-run at `dark_gap_min_minutes: 30`, calibration slice only
+([#11 release](https://github.com/shaahid-ahmed/ghost-ships/issues/11#issuecomment-7709778613)): reuse the reviewed February inputs byte by byte, do not re-stage raw,
+write a new record and never `docs/q1_month_run.json`, and keep it refused as a GS-14 month. The
+existing tools could not do that (the runner always staged raw into its new root; the only record
+writer was `--write-doc`), so this slice adds:
+- `q1_month.py respec --spec docs/q1_month_spec_2024-02.json --dark-gap-min-minutes 30 --out S`:
+  the reviewed spec with only the threshold and its hash changed (`103f1a7a9ad134a5`); same days,
+  files, SHA-256s and snapshot; nothing downloaded. The reviewed spec must still match its own
+  config hash and snapshot; `provenance.derived_from` names it and its SHA-256.
+  Before it writes anything (#113 review: check before the 11.7 GB re-hash and the YARN job), it
+  refuses a threshold that is not below the reviewed default (only a sub-threshold control is
+  released) and any source but the committed `docs/q1_month_spec_<month>.json`, byte for byte,
+  whose SHA-256 is the `receipt.spec_sha256` of the passed month record `docs/q1_month_run.json`.
+- `run_q1_spark_yarn.sh --reuse-raw hdfs://.../month-202402a/raw`: nothing fetched from NOAA and
+  nothing uploaded, but a real read: every file is streamed from HDFS to the client and re-hashed
+  against the spec before Spark starts (February: 57 files, 11,744,318,085 bytes; `hdfs dfs
+  -checksum` is not SHA-256), and the Spark job reads and hashes the same bytes again. A missing
+  file stops the run as "blocked" and any byte difference stops it to be reported. The runner now
+  runs on bash 3.2 (macOS): `mapfile` is replaced by a read loop over a listed-days file, and a
+  spec that cannot be listed stops the run. The runner record says `raw_reused_from` and lists each day's
+  `read_from` with the check it really ran; `q1_yarn_parity` accepts that form only (another run's
+  HDFS raw, not under the new root, no `uploaded_as`).
+- `q1_month.py report --record-out R --spec-out S`: only for a derived spec; writes the report as
+  a new write-once record labelled `record_kind: threshold_rerun`, `gs14_month: false`, with
+  `derived_from`, plus the exact spec. It refuses the reviewed record and spec paths (even if
+  absent), existing files and any failed check. Inside `docs/` it writes only the canonical
+  `q1_month_run_<month>_dark_gap_<m>.json` / `q1_month_spec_<month>_dark_gap_<m>.json`. With no 30-min pilot run the record is
+  `incomplete` by design; `--write-doc` refuses a derived spec. The spec it came from must be the
+  committed `docs/q1_month_spec_<month>.json` with the SHA-256 `derived_from` names, and the
+  derived spec must equal it except the threshold, its hash and provenance (#113 review). The spec
+  and the record are written together: if the record cannot be written, the spec is removed.
+- `gs14_completeness.check_run` refuses a `threshold_rerun` record by its kind, on top of the
+  status and config-hash reasons.
+- Tests (`tests/test_q1_threshold_rerun.py`, 24, observed failing first; the runner runs against
+  stand-in `hdfs` and `spark-submit` with `mapfile`/`readarray` disabled, as on macOS bash 3.2, and
+  a scan refuses bash-4-only constructs): respec changes only the threshold and refuses bad
+  requests; write-once CLI; reused-raw runner records accepted and eight wrong claims refused;
+  staged runs unchanged; the record is written once, labelled, beside the exact spec, never over the
+  reviewed files, never after a failed check, never from a spec that is not the committed reviewed
+  one with only the threshold changed (eleven cases), and never leaving a spec without its record;
+  GS-14 refuses it; the runner reads in place, stages nothing, stops on a byte difference, a
+  missing file or an unreadable spec and refuses bad `--reuse-raw` paths; respec refuses a
+  non-lower threshold and every source but the committed reviewed spec (six cases), and inside
+  `docs/` only the canonical names are written. 35 planted bugs, all caught. The first version (a371fd6) failed four runner tests on macOS bash 3.2 (`mapfile`), which
+  CI's bash 5 did not show; caught in review.
+- Capacity before launch (#11 item 5), measured 2026-12-14: `hdfs dfs -count -q /user/ak12486_nyu_edu`
+  15,156,088,449 bytes used of a 536,870,912,000-byte quota; `hdfs dfs -df /` 1,412,694,687,744
+  bytes available (63% used). The February raw (`month-202402a/raw`) holds its 57 files,
+  11,744,318,085 bytes. Re-checked at launch.
+- Not done: the run, its record and the identifier-free U2 summary (next PR). Not capacity
+  evidence for the full year and not a release for any other month (#11 items 7-8).
+
+
+### GS-14 one record per month (T1; PO review on #113, 2026-12-14)
+
+`q1_month.py report --write-doc` wrote every month to the single constant `docs/q1_month_run.json`
+with no month or existence check, so the first March report would have replaced the reviewed
+February record, the only accepted run in `docs/gs14_completeness_2024.json`. The PO asked for this
+before any Mar-Dec run reaches its report step. `write_month_doc` (called by `--write-doc`):
+- writes `docs/q1_month_run_<month>.json` (`month_record_path`) and the exact spec bytes to
+  `docs/q1_month_spec_<month>.json`, for a passed report only;
+- refuses: the month that `docs/q1_month_run.json` already records (it stays February's reviewed
+  record; an unreadable one stops the write), an existing record (write-once; opened with `x`, so
+  one created after the check is not replaced either), a record file that holds another month, an
+  existing spec with different bytes (an identical spec is kept and never rewritten), a month that
+  is not a literal `YYYY-MM`, and a receipt whose `spec_file` is not the month's spec;
+- writes the spec and the record together or not at all (a spec it created is removed if the
+  record cannot be written); after a passed report a refusal exits 2.
+`gs14_completeness.py` already takes one `--run RECORD SPEC` pair per month, so March is checked as
+`--run docs/q1_month_run.json docs/q1_month_spec_2024-02.json --run docs/q1_month_run_2024-03.json
+docs/q1_month_spec_2024-03.json`. Tests (`tests/test_q1_month_record_path.py`, 13, observed failing
+first, including the CLI on a synthetic passed run): 15 planted bugs, all caught. No run or record
+in this slice.
 
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
