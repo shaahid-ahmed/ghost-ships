@@ -291,5 +291,36 @@ class TestCli(unittest.TestCase):
             self.assertFalse(out.exists())
 
 
+class TestCommittedDevelopmentFrame(unittest.TestCase):
+    """The frame built from the reviewed 2024-01-02 segments (identifier-free summary only)."""
+    SUMMARY = ROOT / "docs/gs07_review_frame_2024-01-02.json"
+
+    def setUp(self):
+        self.s = json.loads(self.SUMMARY.read_text())
+        self.r = json.loads((ROOT / "docs/gs07_silver_day_parity_yarn_run.json").read_text())
+
+    def test_bound_to_the_reviewed_gs07_run_and_the_agreed_rules(self):
+        s, r = self.s, self.r
+        self.assertEqual(s["receipt_sha256"], r["events"]["sha256"])
+        self.assertEqual((s["source_snapshot"], s["config_hash"]),
+                         (r["selection"]["source_snapshot"], r["config_hash"]))
+        self.assertEqual(s["counts"]["segments"], r["events"]["count"])
+        self.assertEqual(s["rules"], {"review_unit_gap_minutes": 60, "min_span_hours": 2.0})
+
+    def test_counts_reconcile(self):
+        s = self.s
+        self.assertEqual(sum(s["by_slice_and_stratum"].values()), s["frame_units"])
+        self.assertEqual(s["flagged"] + s["unflagged"], s["frame_units"])
+        self.assertEqual(s["frame_units"] + sum(s["excluded"].values()), s["counts"]["units"])
+        self.assertEqual(s["member_segments"] + s["counts"]["excluded_segments"], s["counts"]["segments"])
+        self.assertEqual((s["counts"]["units"], s["flagged"], s["unflagged"]), (4556, 410, 385))
+
+    def test_identifier_free(self):
+        import re
+        text = self.SUMMARY.read_text()
+        self.assertIsNone(re.search(r"\b\d{9}\b", text))
+        self.assertNotIn("gs07-artifact:", text)
+
+
 if __name__ == "__main__":
     unittest.main()
