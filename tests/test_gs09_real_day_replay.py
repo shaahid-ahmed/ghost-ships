@@ -5,7 +5,9 @@ as the Jan-2 00:00-01:00 hour even when fed Feb-5 receipts. The report must
 describe the input it actually processed: the runner now validates every
 receipt against the claimed window and fails closed on any out-of-window row.
 """
+import hashlib
 import importlib.util
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -74,6 +76,37 @@ class DeriveDayTests(unittest.TestCase):
     def test_window_spanning_two_days_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "spans more than one UTC day"):
             mod.derive_day(START, datetime(2024, 1, 3, 0, 0, 1, tzinfo=timezone.utc))
+
+
+class BoundedReplayEvidenceTests(unittest.TestCase):
+    """A retained Jan-2 hour was rerun locally through the real replay runner.
+
+    This is not a fresh source download, a full day, a cluster run, or GS-06
+    finalization: bind the generated identifier-free aggregate to #61's prior
+    reviewed hour and to a checked-in digest, without storing private rows.
+    """
+    PATH = Path(__file__).resolve().parents[1] / "docs/gs09_real_day_replay_alert_ids_run.json"
+    SHA256 = "c4750552782caef7d6faa36218734b198479bb6bdec92a6ba929298edaa64f7b"
+
+    def test_generated_receipt_hash_and_reconciled_hour(self):
+        self.assertTrue(self.PATH.is_file(), "generated bounded replay receipt missing")
+        raw = self.PATH.read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), self.SHA256)
+        new = json.loads(raw)
+        old = json.loads((self.PATH.parent / "gs09_real_day_replay_run.json").read_text())
+        self.assertEqual(new["status"], "passed")
+        self.assertTrue(all(new["checks"].values()))
+        self.assertIs(new["checks"]["batch_parity_matches_independent_recompute"], True)
+        self.assertIs(new["checks"]["closed_unknown_alert_ids_present"], True)
+        self.assertEqual(new["closed_unknown_alert_ids_count"], new["status_counts"]["unknown"])
+        self.assertEqual(new["source"], old["source"])
+        for key in ("rows_in_slice", "rows_replayed", "clean_mmsi_replayed",
+                    "alerts_total", "status_counts", "same_time_conflict_rows_deferred"):
+            self.assertEqual(new[key], old[key], key)
+        self.assertEqual(new["rows_replayed"] + new["same_time_conflict_rows_deferred"],
+                         new["rows_in_slice"])
+        self.assertEqual(sum(new["status_counts"].values()), new["alerts_total"])
+        self.assertEqual(new["status_counts"], {"provisional": 792, "unknown": 1647})
 
 
 if __name__ == "__main__":

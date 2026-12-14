@@ -356,8 +356,9 @@ def plan_windows(receipts: tuple[Receipt, ...], base_clock: datetime, window_sec
 #   * ``unknown`` — a closed candidate gap (a consecutive same-MMSI pair whose
 #     source-event silence strictly exceeds ``min_gap_seconds``) once the
 #     per-MMSI event-time watermark has advanced ``allowed_lateness_seconds``
-#     past the gap's end. ``alert_id`` is ``None`` (no provisional precedes it
-#     in a file replay, which has no idle ticks between receipts).
+#     past the gap's end. Its ``alert_id`` is the stable kind="alert" episode_id
+#     from the gap-start observation; if an idle-tick provisional preceded it,
+#     the same ID is reused.
 #   * ``provisional`` — the trailing open candidate for an MMSI's last event,
 #     emitted only when the GLOBAL event timeline extends strictly more than
 #     ``min_gap_seconds`` past that last event (the flush-tick timer).
@@ -395,8 +396,10 @@ def batch_alerts(verified: VerifiedSource, receipts: tuple[Receipt, ...], *,
     verified source day of eligible receipts.
 
     Fails closed on the same cases the engine does (foreign snapshot, same-time
-    conflict) so parity is asserted over the genuinely eligible batch. Returns a
-    sorted list of parity fingerprints comparable with :func:`replay_parity_keys`.
+    conflict) so parity is asserted over the genuinely eligible batch. Closed
+    ``unknown`` alerts receive the scope-bound ID from the gap-start Observation,
+    identical to any prior provisional for that gap. Returns a sorted list of
+    parity fingerprints comparable with :func:`replay_parity_keys`.
     """
     if min_gap_seconds <= 0 or allowed_lateness_seconds < 0:
         raise ValueError("gap threshold must be positive and lateness nonnegative")
@@ -423,7 +426,8 @@ def batch_alerts(verified: VerifiedSource, receipts: tuple[Receipt, ...], *,
         for a, b in zip(events, events[1:]):
             if (b.at - a.at).total_seconds() > min_gap_seconds and \
                     (last.at - b.at).total_seconds() >= allowed_lateness_seconds:
-                out.append(_batch_key(mmsi, "unknown", None, a.at, b.at,
+                alert_id = episode_id(verified.scope, (mmsi,), (a,), kind="alert")
+                out.append(_batch_key(mmsi, "unknown", alert_id, a.at, b.at,
                                       verified.source_snapshot))
         if (global_max - last.at).total_seconds() > min_gap_seconds:
             alert_id = episode_id(verified.scope, (mmsi,), (last,), kind="alert")

@@ -172,6 +172,10 @@ def main() -> int:
     batch = drv.batch_alerts(verified, clean_receipts, min_gap_seconds=min_gap_seconds,
                              allowed_lateness_seconds=allowed_lateness_seconds)
     batch_parity = (drv.replay_parity_keys(fine) == batch)
+    unknown_ids = [a.alert_id for a in fine.alerts if a.status == "unknown"]
+    unknown_ids_valid = (all(isinstance(x, str) and len(x) == 64 and
+                             all(c in "0123456789abcdef" for c in x) for x in unknown_ids)
+                         and len(set(unknown_ids)) == len(unknown_ids))
 
     # 2) honesty boundary: nothing final/censored, no canonical id, all pending_gs06
     bad = [a for a in fine.alerts if a.status not in ALLOWED_STATUS
@@ -228,6 +232,7 @@ def main() -> int:
         "windows_at_60s": len(windows),
         "status_counts": status_counts(fine.alerts),
         "alerts_total": len(fine.alerts),
+        "closed_unknown_alert_ids_count": len(unknown_ids),
         "acquisition_seconds": {
             "n": len(acq),
             "min": acq[0] if acq else None,
@@ -242,6 +247,7 @@ def main() -> int:
             "checkpoint_save_restore_identical": checkpoint_roundtrip,
             "resume_equals_whole_run_no_reemit": resume_matches_whole,
             "batch_parity_matches_independent_recompute": batch_parity,
+            "closed_unknown_alert_ids_present": unknown_ids_valid,
         },
         "timing_seconds": {"read": round(read_s, 2), "replay_two_windowings": round(replay_s, 2)},
     }

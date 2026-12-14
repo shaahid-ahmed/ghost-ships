@@ -186,6 +186,9 @@ class ReplayEngineTests(unittest.TestCase):
         alert = a_unknown[0]
         self.assertEqual(alert.window_start, BASE)
         self.assertEqual(alert.window_end, BASE + timedelta(minutes=200))
+        expected_alert = episode_id(_verified().scope, (MMSI_A,),
+                                    (Observation(BASE, f"{SNAP[:8]}:0"),), kind="alert")
+        self.assertEqual(alert.alert_id, expected_alert)
         self.assertTrue(alert.pending_gs06)
         self.assertEqual(alert.coverage_status, "pending_gs06")
         self.assertIsNone(alert.canonical_event_id)
@@ -249,6 +252,18 @@ class BatchParityTests(unittest.TestCase):
             result = self._replay(receipts, window_seconds=window_seconds)
             self.assertEqual(drv.replay_parity_keys(result), batch,
                              f"batch parity broke at window_seconds={window_seconds}")
+
+    def test_closed_unknown_batch_alert_uses_gap_start_observation_and_scope(self):
+        receipts = _receipts(SCENARIO)
+        unknown = [r for r in drv.batch_alerts(_verified(), receipts,
+                    min_gap_seconds=3600, allowed_lateness_seconds=900) if r[1] == "unknown"]
+        self.assertEqual(len(unknown), 1)
+        expected = episode_id(_verified().scope, (MMSI_A,),
+                              (Observation(BASE, f"{SNAP[:8]}:0"),), kind="alert")
+        self.assertEqual(unknown[0][2], expected)
+        other = drv.batch_alerts(_verified("f" * 64), _receipts(SCENARIO, snapshot="f" * 64),
+                                 min_gap_seconds=3600, allowed_lateness_seconds=900)
+        self.assertNotEqual(unknown[0][2], next(r[2] for r in other if r[1] == "unknown"))
 
     def test_multi_vessel_mixed_gaps_returns_and_trailing_match_batch(self):
         C, D, E = "367000003", "367000004", "367000005"

@@ -49,19 +49,18 @@ are always `None` here. The trailing `provisional` (and, outside a file replay,
 a `retracted`) carries a `kind="alert"` `episode_id` (`alert_id`) under the
 verified scope.
 
-**A closed `unknown` from a file replay carries `alert_id = None`**: it has no
-provisional precursor (no idle tick minted one), so no alert id exists. GS-06
-therefore maps a file-replay closed gap to its canonical event **by window
-identity** (`source_snapshot`, MMSI, `window_start`, `window_end`), not by
-`alert_id`; only alerts that were provisional first map by `alert_id`.
-
-**Open decision (GS-09 × GS-06, settle before `finalize_window` integration):**
-whether a closed `unknown` should instead mint its own `kind="alert"`
-`episode_id` from the gap's start observation — so `finalize_window(alert_ids=…)`
-always has an id to map — versus the by-window mapping above. The batch-parity
-test freezes only the *current* behavior (`alert_id = None` for file-replay
-closed gaps), **not** this decision; changing it is a single, separately
-reviewed change to `replay.state`/this contract.
+**PO decision (T4 replay alert ID, GS-06 seam still pending):** a closed
+`unknown` always carries a stable `kind="alert"` `episode_id` from the gap's
+start `Observation` under the verified `IdentityScope`. In a file replay there
+is no idle-tick provisional, so the ID is minted when the gap is released;
+if a provisional was already emitted in another replay mode, the `unknown`
+reuses its ID. `finalize_window(alert_ids=…)` can map that alert to a canonical
+event; `(source_snapshot, MMSI, window_start, window_end)` is an independent
+verification key, **not** an alternate mapping scheme. A changed snapshot
+or scope changes the ID; future-only receipts cannot change it. The replay
+still does **not** produce canonical IDs, coverage classifications, `final` or
+`censored` events: the GS-06/T1-owned adapter must verify the closed source
+window and assign coverage before invoking `finalize_window`.
 
 ## The GS-06 surface the replay WILL consume (GS-06 implements; do not build here)
 

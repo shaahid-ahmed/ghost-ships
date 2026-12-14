@@ -48,6 +48,54 @@ class ReplayStateTests(unittest.TestCase):
         self.assertIsNone(prior[0].window_end)
         self.assertEqual(state.pending, ())
 
+    def test_closed_unknown_mints_stable_alert_id_without_prior_provisional(self):
+        first = obs(0, "first")
+        state = ReplayState(SCOPE, MMSI, 3600, 900)
+        state, _ = step(state, [(first, CLOCK)], at=CLOCK)
+        state, _ = step(state, [(obs(120, "return"), CLOCK + timedelta(minutes=120))],
+                        at=CLOCK + timedelta(minutes=120))
+        _, emitted = step(state, [(obs(136, "progress"), CLOCK + timedelta(minutes=136))],
+                          at=CLOCK + timedelta(minutes=136))
+        self.assertEqual([e.status for e in emitted], ["unknown"])
+        self.assertEqual(emitted[0].alert_id,
+                         episode_id(SCOPE, (MMSI,), (first,), kind="alert"))
+        self.assertIsNone(emitted[0].event_id)
+        self.assertIsNone(emitted[0].finalization_seconds)
+
+    def test_closed_unknown_reuses_prior_provisional_alert_id(self):
+        state = ReplayState(SCOPE, MMSI, 3600, 900)
+        state, _ = step(state, [(obs(0, "first"), CLOCK)], at=CLOCK)
+        state, provisional = step(state, (), at=CLOCK + timedelta(minutes=61))
+        state, _ = step(state, [(obs(120, "return"), CLOCK + timedelta(minutes=120))],
+                        at=CLOCK + timedelta(minutes=120))
+        _, unknown = step(state, [(obs(136, "progress"), CLOCK + timedelta(minutes=136))],
+                          at=CLOCK + timedelta(minutes=136))
+        self.assertEqual(unknown[0].alert_id, provisional[0].alert_id)
+
+    def test_closed_unknown_alert_id_is_invariant_to_future_receipts(self):
+        first, returned, later = obs(0, "first"), obs(120, "return"), obs(136, "later")
+        state = ReplayState(SCOPE, MMSI, 3600, 900)
+        state, _ = step(state, [(first, CLOCK)], at=CLOCK)
+        state, _ = step(state, [(returned, CLOCK + timedelta(minutes=120))],
+                        at=CLOCK + timedelta(minutes=120))
+        _, unknown_a = step(state, [(later, CLOCK + timedelta(minutes=136))],
+                            at=CLOCK + timedelta(minutes=136))
+        _, unknown_b = step(state, [(obs(180, "different-future"),
+                                    CLOCK + timedelta(minutes=136))],
+                            at=CLOCK + timedelta(minutes=136))
+        self.assertEqual(unknown_a[0].alert_id, unknown_b[0].alert_id)
+        self.assertEqual(unknown_a[0].alert_id,
+                         episode_id(SCOPE, (MMSI,), (first,), kind="alert"))
+        other_scope = IdentityScope("f" * 64, SCOPE.config_hash,
+                                    SCOPE.detector, SCOPE.detector_version)
+        other = ReplayState(other_scope, MMSI, 3600, 900)
+        other, _ = step(other, [(first, CLOCK)], at=CLOCK)
+        other, _ = step(other, [(returned, CLOCK + timedelta(minutes=120))],
+                        at=CLOCK + timedelta(minutes=120))
+        _, unknown_other = step(other, [(later, CLOCK + timedelta(minutes=136))],
+                                at=CLOCK + timedelta(minutes=136))
+        self.assertNotEqual(unknown_a[0].alert_id, unknown_other[0].alert_id)
+
     def test_unverified_closed_gap_cannot_claim_final_or_canonical_id(self):
         state = ReplayState(SCOPE, MMSI, 3600, 900)
         state, _ = step(state, [(obs(0, "first"), CLOCK)], at=CLOCK)

@@ -475,13 +475,31 @@ reproduces (closed `unknown` released per MMSI at `>= allowed_lateness_seconds`
 past the gap end; trailing `provisional` on the global timeline at
 `> min_gap_seconds`; no `retracted` in a file replay) is now stated as a spec in
 `docs/gs09_gs06_integration_contract.md`, so parity is a check against the spec,
-not only against the engine. The contract also records that a file-replay closed
-`unknown` carries `alert_id = None` (mapped to a GS-06 canonical event by window
-identity), and flags as an open GS-09×GS-06 decision — to settle before the
-`finalize_window` integration — whether a closed gap should instead mint its own
-`kind="alert"` id. `scripts/gs09_real_day_replay.py` now also asserts and records
-`batch_parity_matches_independent_recompute` on the real bounded slice, so the
-next real run captures parity beyond the synthetic scenarios.
+not only against the engine. The PO has now settled the mapping choice: a
+closed `unknown` mints the existing `kind="alert"` `episode_id` from the gap's
+start Observation under the verified scope when no provisional preceded it,
+and reuses the provisional ID otherwise. `replay.state` and the independent
+`batch_alerts` oracle now agree on this ID in fixture tests; the window
+identity is a verification key, not an alternative mapping scheme. Replay
+still emits only `pending_gs06` and never a final/censored/canonical event.
+The GS-06/T1 adapter and `finalize_window` integration remain outstanding.
+`scripts/gs09_real_day_replay.py` now asserts and records
+`batch_parity_matches_independent_recompute` and
+`closed_unknown_alert_ids_present` without publishing the private IDs.
+On 2026-12-14 UTC the retained #61 Jan-2 00:00–01:00 `heard_at` slice was
+rerun locally from `heard_at_hour0.parquet` (SHA-256
+`73771011ae110336fed09db4098a02b4017ad54fd73850146c098e055cf48563`),
+not re-fetched from HDFS. The generated identifier-free receipt is
+`docs/gs09_real_day_replay_alert_ids_run.json` (SHA-256
+`c4750552782caef7d6faa36218734b198479bb6bdec92a6ba929298edaa64f7b`,
+pinned in `tests/test_gs09_real_day_replay.py`). It agrees with #61 on its
+source snapshot, observed window, 299,993 rows / 11,420 MMSIs, 53 conflicting
+rows deferred, 299,940 clean rows, and 2,439 transitions (792 provisional,
+1,647 unknown); the independent batch parity and all 1,647 closed-unknown
+alert IDs passed. This is a local rerun of the *retained* bounded slice,
+not a new cluster read, full-day result or GS-06 finalization. GS-09 stays
+`in_progress`: GS-08 is not completed, finalization metrics and a deployed
+replay have not landed, and the GS-06 seam is still T1-owned.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
 
