@@ -41,14 +41,21 @@ and are reported by ``static_identity_report`` with the provider-correction limi
 NOAA/BOEM correct some identity attributes using AVID, so raw broadcast churn is not
 recoverable from this source.
 
+This module is the single-machine reference and the decision code. A local-mode Spark
+path (``identity_evidence_spark``) partitions by MMSI and calls this module's
+``check_identity_evidence`` on executors; it is tested for exact parity on fixtures, a
+bounded local probe, and a persisted GS-05 silver day read by ``identity_evidence_silver``
+(``scripts/gs08_silver_day.py``), and has now been run on YARN against GS-05's real
+published 2024-01-02 day (``docs/gs08_silver_day_yarn_run.json``, 7,292,731 rows,
+paired with ``docs/gs08_silver_day_yarn_status.txt`` showing FINISHED/SUCCEEDED).
+
 Every record carries a stable ``event_id`` (detector, version, config hash, source
 snapshot, kind, MMSI, times and sorted row keys); with an optional ``window`` the output
 flags records near the window's edges as censored and counts edge episodes.
 
-Not yet done: carrying track state across windows (GS-09 replay state), reading
-persisted ``silver/positions`` (GS-05 has not published it), the versioned GS-05 event
-schema (these IDs follow its recipe but are GS-08-local), class-sensitive thresholds, and
-any calibrated threshold.
+Not yet done: carrying track state across windows (GS-09 replay state), the versioned
+GS-05 event schema (these IDs follow its recipe but are GS-08-local), class-sensitive
+thresholds, and any calibrated threshold.
 """
 from __future__ import annotations
 

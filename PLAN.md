@@ -319,10 +319,16 @@ operators, sensitivity sweeps and unknown-data behavior are in [thresholds](docs
   preserve original values, check temporal persistence and legitimate reassignment. NOAA's
   identity corrections make raw broadcast-churn rates non-identifiable from this source.[1]
   If field provenance is insufficient, report that limitation rather than fabricating a result.
-- GS-08 status (in progress): a pure-Python reference (`ghost_ships.detectors.identity_evidence`)
+- GS-08 status (completed): a pure-Python reference (`ghost_ships.detectors.identity_evidence`)
   keeps duplicate, same-time conflict and positive-dt speed paths separate, bounds implied speed
   for clock error, requires persistence for multi-track candidates and reports static-field
-  provider-correction limits. Not yet: persisted silver input, cross-window state, Spark parity.
+  provider-correction limits. A local-mode Spark path (MMSI-partitioned, same decision code on
+  executors) is parity-tested against that reference, `identity_evidence_silver` feeds one GS-05
+  `silver/positions` day into it, and the YARN run on the published 2024-01-02 day
+  (`application_1788279331828_16639`, 7,292,731 rows) is committed as
+  `docs/gs08_silver_day_yarn_run.json` with its status file. Deferred and out of the acceptance
+  text, not done: multi-day runs, cross-window state with GS-09, class-sensitive thresholds and
+  the versioned GS-05 event schema.
   See [Q3 identity evidence](docs/q3_identity_evidence.md).
 
 ### Ranking

@@ -438,9 +438,50 @@ same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
 missing source-window rejection. GS-09 is now **`in_progress`** on the merged
 task manifest: the in-memory replay state, the file-source driver, durable
-checkpoint and a real one-day slice are merged (PRs through #61). Still missing
-for completion: coverage peer/baseline classification and compatible canonical
-IDs (GS-06 integration), separate finalization metrics, and a deployed replay.
+checkpoint, a real one-day slice and exact eligible-batch parity are merged
+(PRs through #61 and the batch-parity PR). Still missing for completion:
+coverage peer/baseline classification and compatible canonical IDs (GS-06
+integration), separate finalization metrics, and a deployed replay.
+
+### GS-09 exact eligible-batch parity (merged)
+
+`ghost_ships.replay.driver.batch_alerts` recomputes, from scratch and sharing no
+code with the stateful windowed engine, the alert set the replay must emit over
+one verified day of eligible receipts. Working per MMSI over the event-time
+sequence, it marks a closed candidate gap (`unknown`) for each consecutive pair
+whose source silence strictly exceeds `min_gap_seconds`, but only once the
+per-MMSI event-time watermark has advanced `allowed_lateness_seconds` past the
+gap end (so a gap ending at an MMSI's last observed event is never released);
+and a single trailing open `provisional` for an MMSI's last event when the
+**global** timeline extends more than `min_gap_seconds` past it. It never
+produces `retracted` (a file replay has no idle tick before a short return) or
+any `final`/`censored`/canonical event, and fails closed on a foreign snapshot
+or a same-time conflict exactly as the engine does. The property
+`batch_alerts(...) == replay_parity_keys(replay_day(...))` — compared on the
+identity/semantic fingerprint, independent of the replay clock — holds for the
+merged scenario at every window length. This is a stronger check than
+window-length invariance (which only compares two windowings of the same
+engine): it pins the state machine to the intended gap semantics. 7 tests cover
+the scenario across windows, a multi-vessel mix of released/unreleased gaps and
+trailing candidates, the exact release-watermark boundary (±1 s), the
+fail-closed cases, the empty day, and a load-bearing check that dropping an
+eligible vessel breaks parity (so the equality is not vacuously true). Still
+replay-domain and `pending_gs06`: this is not detector accuracy, a full day, or
+a live feed, and finalization metrics still await the GS-06 seam (GS-06/T1's
+lane).
+
+Following AleenaBoscoK's #71 review: the exact emission/release rule the oracle
+reproduces (closed `unknown` released per MMSI at `>= allowed_lateness_seconds`
+past the gap end; trailing `provisional` on the global timeline at
+`> min_gap_seconds`; no `retracted` in a file replay) is now stated as a spec in
+`docs/gs09_gs06_integration_contract.md`, so parity is a check against the spec,
+not only against the engine. The contract also records that a file-replay closed
+`unknown` carries `alert_id = None` (mapped to a GS-06 canonical event by window
+identity), and flags as an open GS-09×GS-06 decision — to settle before the
+`finalize_window` integration — whether a closed gap should instead mint its own
+`kind="alert"` id. `scripts/gs09_real_day_replay.py` now also asserts and records
+`batch_parity_matches_independent_recompute` on the real bounded slice, so the
+next real run captures parity beyond the synthetic scenarios.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
 
@@ -540,7 +581,7 @@ retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
-## GS-08 — in progress (T3), reference implementation and prefix probe
+## GS-08 — completed (T3), reference implementation, persisted-silver reader and one YARN day
 
 `ghost_ships.detectors.identity_evidence` consumes GS-05 `silver/positions` rows through a
 strict validator and keeps three paths separate: duplicates (same MMSI/second/point; row keys
@@ -607,9 +648,26 @@ times, row keys); an optional declared window flags records within one episode g
 as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
 partitioned full-day path (the full-day script declares the calendar day).
 
-Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
-the versioned GS-05 event schema.
+Local-mode Spark path (branch `t3/gs-08-spark`): `identity_evidence_spark` partitions by
+MMSI and calls the reference's `check_identity_evidence` on executors, with exact parity
+in 9 fixture tests (hosted `spark-parity` job) and on one author-reported local
+200,000-row probe (`--spark-parity`, `local[2]`); the driver input requires an explicit
+`max_rows` and the per-vessel executor buffer is bounded.
+
+Persisted-silver reader (branch `t3/gs-08-silver-reader`): `identity_evidence_silver`
+reads one GS-05 `silver/positions` day (frozen schema, UTC session, whole-second times,
+one snapshot, whole-day row cap) straight into `check_identity_evidence_spark`, with
+`scripts/gs08_silver_day.py`/`run_gs08_silver_yarn.sh` as the bounded one-day driver and
+YARN runner (identifier-free receipt, private events, same split as GS-07's). Run for real
+on YARN against GS-05's published 2024-01-02 day: `docs/gs08_silver_day_yarn_run.json`
+(application `application_1788279331828_16639`, 7,292,731 rows, 15,123 MMSIs, 185 duplicate
+groups, 18 conflict groups, 1,374 speed edges exceeding the review threshold, 132
+multi-track records, 10 split_patterns records, 22 persistent candidates) paired with
+`docs/gs08_silver_day_yarn_status.txt` (FINISHED/SUCCEEDED).
+
+Remaining: cross-window state with GS-09 and chunk parity, class-sensitive thresholds and
+sweeps, the versioned GS-05 event schema -- all explicitly out of GS-08's acceptance text
+and deferred by PO choice, not blocking GS-08 completion.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
@@ -640,7 +698,6 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
-
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
@@ -661,6 +718,48 @@ other three owners are placeholders. The cluster-free snapshot must be re-read
 before any full-year run. The PO still needs a defensible full-year row model,
 independently measured current home quota/free/used readings, publish/retention
 and replication decisions, and gold sizing. GS-13 stays `in_progress`.
+
+## GS-06 → GS-09 seam — draft adapter (T1), not integrated yet
+
+PO decision (#71, #15): a closed file-replay `unknown` gets
+`alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")`, reusing a
+provisional's ID when one was emitted. `(source_snapshot, MMSI, window_start, window_end)` is a
+verification key, not the mapping key. T4 changes `replay.state`, `batch_alerts` and the
+contract; this GS-06-owned adapter is the other half and stays dependent on that reviewed change.
+
+`ghost_ships.detectors.gs06_replay_seam.finalize_replay` takes the replay's alerts, the same
+verified receipts (`HeardRow`: silver row key and position), and the verified window and
+available days. It does not live in, and is not imported by, `ghost_ships.replay`. For each
+closed `unknown` it checks:
+- the snapshot, config, detector and version match this GS-06 detector;
+- the window is a closed gap between consecutive heard points in the receipts;
+- the `alert_id` follows the PO recipe.
+
+It then classifies coverage through the same `decide_coverage` path as `coverage_gaps.detect`,
+and resolves the canonical ID with `finalize_window(alert_ids=(alert_id,))`. Every closed gap in
+the receipts is either finalized or listed as `held` under the replay's lateness rule; a gap the
+replay should have released but did not raises. Censoring uses the verified window end. It
+fails closed on:
+- same-time multi-row endpoints (the replay itself refuses them);
+- sub-second times;
+- receipts outside the window or on unavailable days;
+- `retracted`, foreign snapshots and duplicate alerts.
+
+Evidence (`tests/test_gs06_replay_seam.py`, 27 tests, real `replay_day` on synthetic fixtures):
+- exact parity with `coverage_gaps.detect` on every vessel and field except IDs. The
+  oracle's own IDs match exactly (`oracle_event_id`/`oracle_alert_id`). Cases: supported,
+  coverage_drop, sparse peers, a missing baseline day, and a gap across a missing day;
+- the same-time conflict case: `detect` marks `endpoint_conflict`, while the replay and the
+  adapter both refuse;
+- canonical IDs equal `episode_id(kind="event")` over the gap start and map the replay alert;
+  they are stable across runs and change with the snapshot;
+- lateness holds are accounted for, not lost;
+- every fail-closed path. 17 planted bugs, one per rule, were all caught.
+
+Open before calling the seam integrated: the T4 change (until then a test asserts that merged
+replay output is refused, and a labelled stand-in supplies the IDs); a run on a real silver day;
+and whether a gap across a missing source day should be finalized at all. Today it follows
+`detect`: final, coverage `unknown`, `ingestion_hole`.
 
 ## Report drafts (T3 sections; GS-15 not started)
 
@@ -1026,6 +1125,44 @@ inconclusive. GS-04 acceptance is met; it supersedes the 17:38, 16:48 and 15:37 
 limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA lacks GFW's
 satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
 a full-window re-run with the fixed client before GS-10; GS-10 matching.
+
+## GS-14 — planned (T1); completion checker ahead of the full-year run
+
+GS-14 stays **planned**: it depends on GS-10 and GS-13, and no full-year run exists. This slice
+adds the check the full-year claim must pass, so it is settled before the runs exist.
+
+`ghost_ships.detectors.gs14_completeness` (CLI `scripts/gs14_completeness.py`) reads committed
+GS-06 month runs, each a `yarn_month` report record plus its `q1_month_spec`, and nothing else:
+no data, no cluster. A run counts only if all of these hold:
+- the record passed with every check true, and its `receipt.spec_sha256` is the SHA-256 of the
+  exact spec file given (the spec is parsed from those bytes);
+- the snapshot recomputed from the spec's per-day hashes equals the spec's and the record's;
+- record and spec agree on month, config hash, detector version and region;
+- the evaluation days are the whole month and the baseline is the `coverage_baseline_days` days
+  before it (28 today), read from `configs/config.yaml` rather than restated in code;
+- the run's config hash equals the hash of that same config;
+- the source days are exactly baseline plus evaluation days, each with a lowercase SHA-256.
+
+Across counted runs there must be one detector version, config hash and region, and one SHA-256
+per source day wherever it appears (and equal to an optional release manifest). The year is
+`complete` only if each of the 366 days of 2024, Feb 29 included, is evaluated by exactly one
+counted run. Otherwise it is `incomplete`, with the missing, duplicated and rejected days
+listed: **a missing day blocks the full-year claim**. The verdict also records the boundary
+context: January's December-2023 baseline days with their hashes, and each month's censored
+events, including year-end censoring from the December run.
+
+Evidence: 17 tests (`tests/test_gs14_completeness.py`) cover a synthetic complete leap year,
+a missing month, a leap day dropped from a run, a month evaluated twice, runs outside 2024,
+failed or edited records, snapshot/config/region/month disagreements, a wrong baseline,
+malformed or extra source hashes, cross-run hash conflicts, the manifest check, CLI exit codes,
+and the real February record. 21 planted bugs, one per rule, were each caught by the tests.
+On the merged February run (`docs/q1_month_run.json` + `docs/q1_month_spec_2024-02.json`) the
+committed verdict `docs/gs14_completeness_2024.json` (aggregate only) is: run accepted,
+**29/366 days evaluated, 337 missing, status `incomplete`**, as it should be.
+
+Not covered here: running the remaining eleven months (GS-13 capacity approval comes first),
+the release-wide source manifest that `--source-manifest` would check against, and the
+detector-output side of reconciliation beyond the per-run event accounting the record carries.
 
 ## Other gates
 

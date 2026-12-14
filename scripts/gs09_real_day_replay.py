@@ -166,6 +166,13 @@ def main() -> int:
     window_invariant = (fine.alerts == coarse.alerts
                         and fine.checkpoint.states == coarse.checkpoint.states)
 
+    # Exact eligible-batch parity on the REAL slice (AleenaBoscoK, #71 review): an
+    # independent declarative recompute of the alert set must equal the engine's,
+    # which is stronger evidence than the synthetic scenarios alone.
+    batch = drv.batch_alerts(verified, clean_receipts, min_gap_seconds=min_gap_seconds,
+                             allowed_lateness_seconds=allowed_lateness_seconds)
+    batch_parity = (drv.replay_parity_keys(fine) == batch)
+
     # 2) honesty boundary: nothing final/censored, no canonical id, all pending_gs06
     bad = [a for a in fine.alerts if a.status not in ALLOWED_STATUS
            or a.canonical_event_id is not None or a.event_id is not None
@@ -234,6 +241,7 @@ def main() -> int:
             "no_final_or_censored_or_canonical_id": not bad,
             "checkpoint_save_restore_identical": checkpoint_roundtrip,
             "resume_equals_whole_run_no_reemit": resume_matches_whole,
+            "batch_parity_matches_independent_recompute": batch_parity,
         },
         "timing_seconds": {"read": round(read_s, 2), "replay_two_windowings": round(replay_s, 2)},
     }
