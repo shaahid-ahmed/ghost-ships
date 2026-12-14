@@ -52,7 +52,13 @@ container on one host, not two workers with measured parallel scaling.
 HDFS quota probes: November 19 `/user/sn4272_nyu_edu` had `500 G` space quota,
 `499.6 G` remaining and `300 K` namespace quota; after the November 28 UTC
 one-day probe it had `499.3 G` remaining, with the probe's Parquet file at
-replication 1. This is shared, changing space, not annual storage approval;
+replication 1. A fresh self-run read-back on **2026-12-14 19:58 UTC**
+(`hdfs dfs -count -q`, under the owner's own login) reports namespace quota
+`307,200` with `304,992` remaining, space quota `536,870,912,000 B` with
+`531,872,724,987 B` remaining, 58 directories, 2,150 files and
+`4,998,187,013 B` of content. The same session read cluster free space as
+`1,412,641,996,800 B` (1.284 TiB) of `4,326,730,563,584 B`, 63% used. Both
+numbers are a dated reading of shared space, not durable headroom. This is shared, changing space, not annual storage approval;
 see [cluster probe evidence](cluster_capacity_probe.json) and
 [historical environment evidence](cluster_verification.json).
 
@@ -146,7 +152,12 @@ GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO is
 
 **GS-14 stop gates (must be verified before the PO issues a run release):**
 1. Each participant runs `hdfs dfs -count -q /user/<HDFS_PRINCIPAL>` themselves and reports quota/free/used.
-2. Generation cleanup is implemented, tested and verified on actual HDFS (not a local test double). *Implemented and unit-tested (`cleanup_previous=True`); the on-HDFS verification is still outstanding.*
+2. Generation cleanup is implemented, tested and verified on actual HDFS (not a local test double). **VERIFIED 2026-12-14** by `scripts/gs13_cleanup_smoke.py` in root
+   `/user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z`: two 4 KiB publishes,
+   the second with `cleanup_previous=True`; the first generation was deleted, the second was
+   selected and read back, and the report said `previous: gen-a, removed: true, reason: removed`.
+   Receipt: `docs/gs13_cleanup_smoke_run.json`. A crash between the swap and the delete, and
+   concurrent writers, remain unproven. *Implemented and unit-tested (`cleanup_previous=True`); the on-HDFS verification is still outstanding.*
 3. Cluster-wide free space is re-measured at job launch and must exceed scenario total + transient + 100 GiB reserve.
 4. Gold sizing is estimated from at least one actual detector-day run (GS-10/GS-15).
 5. PO issues a written GS-14 run-release decision after all stop gates are confirmed.
