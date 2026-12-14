@@ -156,14 +156,58 @@ def write_rerun_record(rep: dict, spec_path, record_out, spec_out) -> str | None
         return "refusing to write over the reviewed month record or spec"
     if rec.exists() or out.exists():
         return "refusing to overwrite an existing record or spec"
+    problem = _not_derived_from_reviewed(json.loads(spec_bytes), derived, rep["month"])
+    if problem:
+        return problem
     if rep["status"] not in ("passed", "incomplete") or not all(rep["checks"].values()):
         return f"not writing: status {rep['status']}, a check failed"
     record = dict(rep, record_kind="threshold_rerun", gs14_month=False, derived_from=derived,
                   receipt=dict(rep["receipt"], spec_file=os.path.relpath(out, ROOT.resolve())))
-    with open(out, "xb") as f:
-        f.write(spec_bytes)
-    with open(rec, "x") as f:
-        f.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    text = json.dumps(record, indent=2, sort_keys=True) + "\n"
+    created = []  # the spec and the record land together or not at all (#113 review)
+    try:
+        with open(out, "xb") as f:
+            created.append(out)
+            f.write(spec_bytes)
+        with open(rec, "x") as f:
+            created.append(rec)
+            f.write(text)
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+    return None
+
+
+def _not_derived_from_reviewed(spec: dict, derived: dict, month: str) -> str | None:
+    """Refuse a 'derived' spec unless it is the committed reviewed month spec with only the threshold changed.
+
+    The reviewed spec must be ``docs/q1_month_spec_<month>.json`` as committed (same SHA-256 as
+    ``derived_from`` names), and the derived spec must equal it except ``config`` (only
+    ``dark_gap_min_minutes`` changed), ``config_hash`` (that config's hash) and ``provenance``.
+    """
+    name = f"docs/q1_month_spec_{month}.json"
+    if derived.get("spec_file") != name:
+        return f"not derived from the reviewed spec: derived_from names {derived.get('spec_file')!r}, not {name}"
+    try:
+        reviewed_bytes = (ROOT / name).read_bytes()
+        reviewed = json.loads(reviewed_bytes)
+    except (OSError, ValueError) as exc:
+        return f"the reviewed spec {name} cannot be read: {exc}"
+    if hashlib.sha256(reviewed_bytes).hexdigest() != derived.get("spec_sha256"):
+        return f"derived_from.spec_sha256 is not the reviewed spec's SHA-256 ({name})"
+    if derived.get("config_hash") != reviewed.get("config_hash"):
+        return "derived_from.config_hash is not the reviewed spec's"
+    same = set(spec) | set(reviewed)
+    differing = sorted(k for k in same - {"config", "config_hash", "provenance"} if spec.get(k) != reviewed.get(k))
+    if differing:
+        return f"differs from the reviewed spec beyond the threshold: {differing}"
+    cfg, old = spec.get("config") or {}, reviewed.get("config") or {}
+    changed = sorted(k for k in set(cfg) | set(old) if cfg.get(k) != old.get(k))
+    if changed != ["dark_gap_min_minutes"]:
+        return f"config differs from the reviewed spec in {changed}, not only dark_gap_min_minutes"
+    if spec.get("config_hash") != cg.config_hash(cg._params(cfg)):
+        return "config_hash does not match the derived config (reviewed spec check)"
     return None
 
 

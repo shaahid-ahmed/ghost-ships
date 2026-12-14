@@ -1232,26 +1232,36 @@ writer was `--write-doc`), so this slice adds:
   the reviewed spec with only the threshold and its hash changed (`103f1a7a9ad134a5`); same days,
   files, SHA-256s and snapshot; nothing downloaded. The reviewed spec must still match its own
   config hash and snapshot; `provenance.derived_from` names it and its SHA-256.
-- `run_q1_spark_yarn.sh --reuse-raw hdfs://.../month-202402a/raw`: no upload and no download. Every
-  file is re-hashed from HDFS against the spec before Spark starts; a missing file stops the run as
-  "blocked" and any byte difference stops it to be reported. The Spark job hashes the bytes it
-  parses again, as before. The runner record says `raw_reused_from` and lists each day's
+- `run_q1_spark_yarn.sh --reuse-raw hdfs://.../month-202402a/raw`: nothing fetched from NOAA and
+  nothing uploaded, but a real read: every file is streamed from HDFS to the client and re-hashed
+  against the spec before Spark starts (February: 57 files, 11,744,318,085 bytes; `hdfs dfs
+  -checksum` is not SHA-256), and the Spark job reads and hashes the same bytes again. A missing
+  file stops the run as "blocked" and any byte difference stops it to be reported. The runner now
+  runs on bash 3.2 (macOS): `mapfile` is replaced by a read loop over a listed-days file, and a
+  spec that cannot be listed stops the run. The runner record says `raw_reused_from` and lists each day's
   `read_from` with the check it really ran; `q1_yarn_parity` accepts that form only (another run's
   HDFS raw, not under the new root, no `uploaded_as`).
 - `q1_month.py report --record-out R --spec-out S`: only for a derived spec; writes the report as
   a new write-once record labelled `record_kind: threshold_rerun`, `gs14_month: false`, with
   `derived_from`, plus the exact spec. It refuses the reviewed record and spec paths (even if
   absent), existing files and any failed check. With no 30-min pilot run the record is
-  `incomplete` by design; `--write-doc` refuses a derived spec.
+  `incomplete` by design; `--write-doc` refuses a derived spec. The spec it came from must be the
+  committed `docs/q1_month_spec_<month>.json` with the SHA-256 `derived_from` names, and the
+  derived spec must equal it except the threshold, its hash and provenance (#113 review). The spec
+  and the record are written together: if the record cannot be written, the spec is removed.
 - `gs14_completeness.check_run` refuses a `threshold_rerun` record by its kind, on top of the
   status and config-hash reasons.
-- Tests (`tests/test_q1_threshold_rerun.py`, 17, observed failing first; the runner runs against
-  stand-in `hdfs` and `spark-submit`): respec changes only the threshold and refuses bad requests;
-  write-once CLI; reused-raw runner records accepted and eight wrong claims refused; staged runs
-  unchanged; the record is written once, labelled, beside the exact spec, never over the reviewed
-  files, never after a failed check; GS-14 refuses it; the runner reads in place, stages nothing,
-  stops on a byte difference or a missing file and refuses bad `--reuse-raw` paths. 19 planted
-  bugs, all caught.
+- Tests (`tests/test_q1_threshold_rerun.py`, 21, observed failing first; the runner runs against
+  stand-in `hdfs` and `spark-submit` with `mapfile`/`readarray` disabled, as on macOS bash 3.2, and
+  a scan refuses bash-4-only constructs): respec changes only the threshold and refuses bad
+  requests; write-once CLI; reused-raw runner records accepted and eight wrong claims refused;
+  staged runs unchanged; the record is written once, labelled, beside the exact spec, never over the
+  reviewed files, never after a failed check, never from a spec that is not the committed reviewed
+  one with only the threshold changed (eleven cases), and never leaving a spec without its record;
+  GS-14 refuses it; the runner reads in place, stages nothing, stops on a byte difference, a
+  missing file or an unreadable spec and refuses bad `--reuse-raw` paths. 28 planted bugs, all
+  caught. The first version (a371fd6) failed four runner tests on macOS bash 3.2 (`mapfile`), which
+  CI's bash 5 did not show; caught in review.
 - Capacity before launch (#11 item 5), measured 2026-12-14: `hdfs dfs -count -q /user/ak12486_nyu_edu`
   15,156,088,449 bytes used of a 536,870,912,000-byte quota; `hdfs dfs -df /` 1,412,694,687,744
   bytes available (63% used). The February raw (`month-202402a/raw`) holds its 57 files,

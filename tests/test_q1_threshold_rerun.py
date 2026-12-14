@@ -174,6 +174,8 @@ class TestRecordOut(unittest.TestCase):
         self.docs.mkdir()
         self.doc = self.docs / "q1_month_run.json"
         self.doc.write_text('{"reviewed": true}\n')
+        self.reviewed_spec = self.docs / "q1_month_spec_2024-02.json"  # what respec named
+        self.reviewed_spec.write_bytes(spec60.read_bytes())
 
     def argv(self, record, spec_out, *extra):
         return ["report", "--spec", str(self.spec_path), "--events", str(self.sub / "e.jsonl"),
@@ -203,8 +205,8 @@ class TestRecordOut(unittest.TestCase):
 
     def test_never_the_reviewed_files_and_never_twice(self):
         rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
-        reviewed_spec = self.docs / "q1_month_spec_2024-02.json"
-        reviewed_spec.write_text("{}\n")
+        reviewed_spec = self.reviewed_spec
+        reviewed_bytes = reviewed_spec.read_bytes()
         for name, (r, s) in {"record over the reviewed doc": (self.doc, spec_out),
                              "spec over the reviewed spec": (rec, reviewed_spec),
                              "same path twice": (rec, rec)}.items():
@@ -213,7 +215,7 @@ class TestRecordOut(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertFalse(spec_out.exists() and name != "spec over the reviewed spec")
         self.assertEqual(self.doc.read_text(), '{"reviewed": true}\n')
-        self.assertEqual(reviewed_spec.read_text(), "{}\n")
+        self.assertEqual(reviewed_spec.read_bytes(), reviewed_bytes)
         for target in (self.doc, reviewed_spec):  # refused by name, even where the file is absent
             with self.subTest(absent=target.name):
                 saved = target.read_bytes()
@@ -231,6 +233,82 @@ class TestRecordOut(unittest.TestCase):
         self.assertEqual(self.run_cli(self.argv(rec, self.docs / "s30b.json"))[0], 2)
         self.assertEqual(rec.read_bytes(), first)
         self.assertFalse((self.docs / "s30b.json").exists())
+
+    def test_the_named_spec_must_be_the_committed_reviewed_spec(self):
+        """Review note 1 on #113: a self-made, self-consistent 'derived' spec is not a re-run of the reviewed month."""
+        rep = {"month": "2024-02", "status": "incomplete", "checks": {"all": True}, "receipt": {}}
+        good = json.loads(self.spec_path.read_text())
+
+        def attempt(spec=None, reviewed_bytes=None):
+            for p in (self.docs / "r.json", self.docs / "s.json", self.tmp / "cand.json"):
+                p.unlink(missing_ok=True)
+            cand = self.tmp / "cand.json"
+            cand.write_text(json.dumps(spec if spec is not None else good))
+            saved = self.reviewed_spec.read_bytes()
+            if reviewed_bytes is not None:
+                self.reviewed_spec.write_bytes(reviewed_bytes)
+            try:
+                with mock.patch.object(qm, "DOC", self.doc), mock.patch.object(qm, "ROOT", self.tmp):
+                    return qm.write_rerun_record(rep, cand, self.docs / "r.json", self.docs / "s.json")
+            finally:
+                self.reviewed_spec.write_bytes(saved)
+
+        self.assertIsNone(attempt())
+        def edit(fn):
+            spec = copy.deepcopy(good)
+            fn(spec)
+            return spec
+        other_days = edit(lambda s: s["source_sha256"].update({d: "0" * 64 for d in list(s["source_sha256"])[:1]}))
+        cases = {
+            "names another spec file": (edit(lambda s: s["provenance"]["derived_from"].update(spec_file="tmp/mine.json")), None),
+            "names the wrong hash": (edit(lambda s: s["provenance"]["derived_from"].update(spec_sha256="0" * 64)), None),
+            "reviewed spec bytes changed": (None, b'{"kind": "q1_month_spec"}\n'),
+            "reviewed spec absent": (None, b""),
+            "different source hashes": (other_days, None),
+            "different region": (edit(lambda s: s["region"].update(margin_km=11)), None),
+            "another config key changed": (edit(lambda s: s["config"].update(coverage_radius_km=11)), None),
+            "config hash not its config": (edit(lambda s: s.update(config_hash="0" * 16)), None),
+            "threshold not changed": (edit(lambda s: s["config"].update(dark_gap_min_minutes=60)), None),
+            "another key changed, hash recomputed": (edit(lambda s: (
+                s["config"].update(coverage_radius_km=11),
+                s.update(config_hash=cg.config_hash(cg._params(s["config"]))))), None),
+            "threshold back to 60, hash recomputed": (edit(lambda s: (
+                s["config"].update(dark_gap_min_minutes=60),
+                s.update(config_hash=cg.config_hash(cg._params(s["config"]))))), None),
+        }
+        for name, (spec, reviewed) in cases.items():
+            with self.subTest(name):
+                if reviewed == b"":
+                    saved = self.reviewed_spec.read_bytes()
+                    self.reviewed_spec.unlink()
+                    try:
+                        with mock.patch.object(qm, "DOC", self.doc), mock.patch.object(qm, "ROOT", self.tmp):
+                            cand = self.tmp / "cand.json"
+                            cand.write_text(json.dumps(good))
+                            why = qm.write_rerun_record(rep, cand, self.docs / "r.json", self.docs / "s.json")
+                    finally:
+                        self.reviewed_spec.write_bytes(saved)
+                else:
+                    why = attempt(spec, reviewed)
+                self.assertIsNotNone(why)
+                self.assertIn("reviewed", why)
+                self.assertFalse((self.docs / "r.json").exists() or (self.docs / "s.json").exists())
+
+    def test_a_failed_record_write_leaves_no_spec_behind(self):
+        """Review note 2 on #113: the spec and the record are written together or not at all."""
+        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        real_open = open
+
+        def failing_open(path, *a, **k):
+            if Path(path) == rec.resolve():
+                raise OSError("disk full")
+            return real_open(path, *a, **k)
+
+        with mock.patch("builtins.open", side_effect=failing_open):
+            with self.assertRaises(OSError):
+                self.run_cli(self.argv(rec, spec_out))
+        self.assertFalse(rec.exists() or spec_out.exists())
+        self.assertEqual(self.run_cli(self.argv(rec, spec_out))[0], 3)  # and a clean retry still works
 
     def test_a_failed_check_writes_nothing(self):
         bad = copy.deepcopy(self.yarn)
@@ -269,6 +347,31 @@ class TestRecordOut(unittest.TestCase):
         self.assertIn("record is a threshold re-run, not a GS-14 month (PO release on #11)",
                       gc.check_run(forced, json.loads(spec_bytes), spec_bytes, baseline_days=28,
                                    config_hash=SHARED_HASH, pilot_days={"2024-02": "2024-02-05"}))
+
+
+class TestRunnerPortability(unittest.TestCase):
+    """The runner must run under macOS's bash 3.2 (review on #113): no bash-4-only constructs."""
+
+    BASH4 = {"mapfile": r"\bmapfile\b", "readarray": r"\breadarray\b", "associative array": r"declare\s+-[a-zA-Z]*A",
+             "case conversion": r"\$\{[A-Za-z_][A-Za-z0-9_]*(,,?|\^\^?)", "&>> redirection": r"&>>",
+             "|& pipe": r"\|&", "coproc": r"\bcoproc\b", "globstar": r"globstar", "negative index": r"\[-[0-9]+\]\}"}
+
+    def test_no_bash4_constructs_in_the_runner(self):
+        import re
+        code = "\n".join(line for line in (ROOT / "scripts/run_q1_spark_yarn.sh").read_text().splitlines()
+                         if not line.lstrip().startswith("#"))
+        for name, pattern in self.BASH4.items():
+            with self.subTest(name):
+                self.assertIsNone(re.search(pattern, code), name)
+
+    def test_the_scan_finds_what_it_looks_for(self):
+        import re
+        samples = {"mapfile": "mapfile -t X < f", "readarray": "readarray X", "associative array": "declare -A M",
+                   "case conversion": "echo ${x,,}", "&>> redirection": "cmd &>> log", "|& pipe": "a |& b",
+                   "coproc": "coproc cat", "globstar": "shopt -s globstar", "negative index": "${a[-1]}"}
+        for name, sample in samples.items():
+            with self.subTest(name):
+                self.assertIsNotNone(re.search(self.BASH4[name], sample), name)
 
 
 FAKE_HDFS = textwrap.dedent('''\
@@ -325,8 +428,12 @@ class TestRunnerReuseRaw(unittest.TestCase):
             (binp / name).write_text(body)
             (binp / name).chmod(0o755)
         self.log = self.tmp / "calls.log"
+        # macOS ships bash 3.2, which has no mapfile/readarray (review on #113): switch them off here
+        # so the runner is held to that on Linux CI as well.
+        bash32 = self.tmp / "bash32.sh"
+        bash32.write_text("enable -n mapfile readarray 2>/dev/null || true\n")
         self.env = dict(os.environ, PATH=f"{binp}{os.pathsep}{os.environ['PATH']}", FAKE_FS=str(self.fs),
-                        FAKE_LOG=str(self.log))
+                        FAKE_LOG=str(self.log), BASH_ENV=str(bash32))
         self.raw_rel = "user/me/ghost-ships/q1-spark/month-old/raw"
         (self.fs / self.raw_rel).mkdir(parents=True)
         self.raw = "hdfs://nn/" + self.raw_rel
@@ -403,6 +510,13 @@ class TestRunnerReuseRaw(unittest.TestCase):
         for day, entry in runner["days"].items():
             self.assertEqual(entry["checks"], qp.RUNNER_CHECKS)
             self.assertEqual(entry["uploaded_as"], f"{self.root}/raw/ais-{day}.csv.zst")
+
+    def test_an_unreadable_spec_stops_before_anything(self):
+        (self.work / "spec.json").write_text("{not json")
+        res = self.run_script("--reuse-raw", self.raw)
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("cannot list the days", res.stderr)
+        self.assertFalse([c for c in self.calls() if c.startswith("spark-submit") or c.startswith("dfs -cat")])
 
     def test_bad_reuse_dirs_are_refused(self):
         cases = {"missing dir": (self.raw + "-gone", "blocked"),

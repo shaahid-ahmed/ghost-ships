@@ -12,9 +12,11 @@
 #     --spec q1_spec.json [--partitions 64] [--executors N] [--executor-memory 2g] [--overhead 1g]
 #
 # --reuse-raw hdfs://NAMENODE/user/YOU/.../raw (PO release on #11, threshold re-run only): read an
-# earlier run's raw in place instead of staging. Every file is re-hashed from HDFS against the spec
-# before Spark starts; a missing file or any byte difference stops the run ("blocked": nothing is
-# downloaded or uploaded). Output still goes to the new --root.
+# earlier run's raw in place instead of staging. Nothing is fetched from NOAA and nothing is
+# uploaded, but this is a real read: every file is streamed from HDFS to this client and hashed
+# against the spec before Spark starts (February: 57 files, 11.7 GB), and the Spark job reads and
+# hashes the same bytes again. A missing file stops the run as "blocked"; any byte difference
+# stops it to be reported. Output still goes to the new --root.
 #
 # These checks are the runner's attestation. The evidence the comparison relies on is produced by
 # the Spark job itself: each task hashes the exact bytes it parses, and the job fails unless those
@@ -57,10 +59,13 @@ if hdfs dfs -test -e "$ROOT"; then die "$ROOT already exists; use a new unique r
 if [ -n "$REUSE" ]; then hdfs dfs -test -d "$REUSE" || die "$REUSE does not exist: blocked (nothing is re-downloaded)"; fi
 SPEC_SHA=$(sha256sum "$SPEC" | cut -d' ' -f1)
 echo "spec $SPEC sha256 $SPEC_SHA"
-mapfile -t DAYS < <(python3 -c 'import json, sys
+# Bash 3.2 (the macOS default) has no mapfile: list the days into a file, then read it line by line.
+python3 -c 'import json, sys
 s = json.load(open(sys.argv[1]))
 for d, f in sorted(s["files"].items()):
-    print(d, f["name"], f["sha256"], f["url"])' "$SPEC")
+    print(d, f["name"], f["sha256"], f["url"])' "$SPEC" > spec-days.txt || die "cannot list the days in $SPEC"
+DAYS=()
+while IFS= read -r line; do DAYS+=("$line"); done < spec-days.txt
 [ "${#DAYS[@]}" -ge 1 ] || die "spec lists no files"
 
 INPUT="$ROOT/raw"
