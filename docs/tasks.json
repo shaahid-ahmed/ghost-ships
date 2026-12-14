@@ -125,7 +125,7 @@
       "GS-07",
       "GS-08"
     ],
-    "status": "planned",
+    "status": "completed",
     "acceptance": "Identical inputs/outputs and resource caps; warmup plus >=3 repetitions; cold/warm separated; counts/event IDs exact; failures and resource usage recorded. Include fixed-input multiple-core scaling where allocations permit; fully materialize both engines before stopping timers."
   },
   {

@@ -7,7 +7,7 @@ We study coverage-qualified AIS gaps, sustained vessel proximity and position/id
 inconsistencies in the published MarineCadastre 2024 release. Findings are **candidates for
 review—not proof of intent, illegal activity or physical transfers**.
 
-> **Current stage: GS-00 through GS-09, GS-12, GS-13 and GS-16 are completed.** The full-year lake and deployed demo are not complete. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
+> **Current stage: GS-00 through GS-09, GS-11, GS-12, GS-13 and GS-16 are completed.** The full-year lake and deployed demo are not complete. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
 
 ## What works today
 
