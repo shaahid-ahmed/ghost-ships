@@ -99,7 +99,7 @@
       "GS-06",
       "GS-08"
     ],
-    "status": "in_progress",
+    "status": "completed",
     "acceptance": "File replay has provisional/final/censored events, separate acquisition/processing/finalization metrics, idle/late/restart tests and exact eligible batch parity; no false live-feed claim. Future-only record changes cannot alter past alerts; provisional alert IDs map to canonical final IDs."
   },
   {
@@ -186,7 +186,7 @@
     "depends_on": [
       "GS-00"
     ],
-    "status": "in_progress",
+    "status": "completed",
     "acceptance": "Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
   },
   {
