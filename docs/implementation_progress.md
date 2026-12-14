@@ -1466,6 +1466,20 @@ and 2024; `download.file_url` returns the per-year URL); this slice is the `q1_m
 
 ## Other gates
 
+### Public presentation preview (T4; not GS-17 U3 acceptance)
+
+`presentation-site/` is a static, allowlisted demonstration surface. Its build
+reads the identifier-free GS-14 completeness, GS-05 publication and GS-09
+file-replay receipts for bounded aggregate progress; the four interactive
+examples come only from the existing U0 **synthetic** fixture and have
+pseudonymous vessel labels. The Render Blueprint publishes only the generated
+`presentation-dist/`, never the repo root, `dashboard/data/`, AIS files or real
+transition exports. Local build and browser verification do not establish a
+live Render deployment. The yearly evaluation remains 29/366, one silver day
+has been published, and the replay is a partial-day file run, not a live feed.
+The draft U3 PR and its outstanding review changes are independent of this
+presentation preview. The full-year/deployed-demo gate remains open.
+
 GS-00 completed with deadline, approved scope and roster recorded; GS-16 completed in #87
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
