@@ -14,7 +14,17 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from ghost_ships.detectors import coverage_gaps as cg  # noqa: E402
 from ghost_ships.detectors import gs14_completeness as gc  # noqa: E402
+from ghost_ships.detectors.q1_pilot import load_thresholds  # noqa: E402
+
+CFG = load_thresholds(ROOT / "configs/config.yaml")
+CONFIG_HASH = cg.config_hash(cg._params(CFG))
+BASELINE = CFG["coverage_baseline_days"]
+
+
+def check(runs, cfg=CFG, **kw):
+    return gc.check_year(runs, cfg=cfg, **kw)
 
 REGION = {"east": -73.3, "margin_km": 10.0, "name": "ny_bight", "north": 40.9, "south": 40.2, "west": -74.3}
 MONTHS = [f"2024-{m:02d}" for m in range(1, 13)]
@@ -24,11 +34,11 @@ def fake_sha(day: str, salt: str = "") -> str:
     return hashlib.sha256(f"{day}{salt}".encode()).hexdigest()
 
 
-def month_run(month: str, *, config_hash="00172a02a29e41bf", region=REGION, salt=""):
+def month_run(month: str, *, config_hash=CONFIG_HASH, region=REGION, salt="", baseline_days=BASELINE):
     """A spec exactly as scripts/q1_month.py builds one, and a passed yarn_month record bound to it."""
     evals = gc.month_days(month)
     first = dt.date.fromisoformat(evals[0])
-    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(28, 0, -1)]
+    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(baseline_days, 0, -1)]
     hashes = {d: fake_sha(d, salt) for d in baseline + evals}
     spec = {"kind": "q1_month_spec", "month": month, "eval_dates": evals, "baseline_dates": baseline,
             "available_days": baseline + evals, "source_sha256": hashes,
@@ -63,7 +73,7 @@ def year_runs(**kw):
 
 class TestYear(unittest.TestCase):
     def test_full_year_is_complete_and_records_boundaries(self):
-        v = gc.check_year(as_input(year_runs()))
+        v = check(as_input(year_runs()))
         self.assertEqual(v["status"], "complete", v["problems"] or v["runs_rejected"])
         self.assertEqual((v["days_expected"], v["days_evaluated_once"], v["days_missing"]), (366, 366, 0))
         out_of_year = v["boundary"]["out_of_year_baseline_days"]
@@ -73,7 +83,7 @@ class TestYear(unittest.TestCase):
 
     def test_a_missing_month_blocks_the_claim(self):
         runs = [r for r in year_runs() if r[0] != "2024-06.json"]
-        v = gc.check_year(as_input(runs))
+        v = check(as_input(runs))
         self.assertEqual(v["status"], "incomplete")
         self.assertEqual(v["missing_days"], gc.month_days("2024-06"))
         self.assertIn("30 of 366", v["blocking"])
@@ -83,19 +93,19 @@ class TestYear(unittest.TestCase):
         spec = copy.deepcopy(spec)
         spec["eval_dates"].remove("2024-02-29")  # leap day silently left out
         runs = [r for r in year_runs() if r[0] != "2024-02.json"] + [seal(name, record, spec)]
-        v = gc.check_year(as_input(runs))
+        v = check(as_input(runs))
         self.assertEqual(v["status"], "incomplete")
         self.assertIn("2024-02.json", v["runs_rejected"])
         self.assertIn("2024-02-29", v["missing_days"])
 
     def test_a_day_evaluated_twice_is_not_complete(self):
         runs = year_runs() + [("2024-02-again.json",) + month_run("2024-02")[1:]]
-        v = gc.check_year(as_input(runs))
+        v = check(as_input(runs))
         self.assertEqual(v["status"], "incomplete")
         self.assertEqual(len(v["duplicated_days"]), 29)
 
     def test_runs_outside_the_year_are_flagged(self):
-        v = gc.check_year(as_input(year_runs() + [month_run("2025-01")]))
+        v = check(as_input(year_runs() + [month_run("2025-01")]))
         self.assertEqual(v["status"], "incomplete")
         self.assertTrue(any("outside 2024" in p for p in v["problems"]))
 
@@ -112,7 +122,7 @@ class TestRunAcceptance(unittest.TestCase):
         # reseal=True: the record is bound to the edited spec, so only the edit itself can reject it
         run = seal(name, record, spec) if reseal else (name, record, spec, spec_file(spec))
         runs = [r for r in year_runs() if r[0] != name] + [run]
-        v = gc.check_year(as_input(runs))
+        v = check(as_input(runs))
         self.assertEqual(v["status"], "incomplete")
         self.assertIn(name, v["runs_rejected"])
         self.assertEqual(v["missing_days"], gc.month_days("2024-03"))
@@ -168,34 +178,62 @@ class TestRunAcceptance(unittest.TestCase):
 
 
 class TestConsistency(unittest.TestCase):
-    def test_one_config_detector_and_region_across_runs(self):
-        for kw in ({"config_hash": "ffffffffffffffff"}, {"region": {**REGION, "name": "other"}}):
+    def test_one_detector_and_region_across_runs(self):
+        for kw in ({"region": {**REGION, "name": "other"}},):
             runs = [r for r in year_runs() if r[0] != "2024-07.json"] + [month_run("2024-07", **kw)]
-            v = gc.check_year(as_input(runs))
+            v = check(as_input(runs))
             self.assertEqual(v["status"], "incomplete", kw)
             self.assertTrue(v["problems"], kw)
 
     def test_a_source_day_has_one_hash_across_runs(self):
         # August's run claims a different file for July days that July's run evaluated
         runs = [r for r in year_runs() if r[0] != "2024-08.json"] + [month_run("2024-08", salt="x")]
-        v = gc.check_year(as_input(runs))
+        v = check(as_input(runs))
         self.assertEqual(v["status"], "incomplete")
         self.assertTrue(any("conflicting SHA-256" in p for p in v["problems"]))
 
     def test_source_manifest_hashes_are_enforced(self):
         manifest = {d: fake_sha(d) for d in gc.year_days()}
-        self.assertEqual(gc.check_year(as_input(year_runs()), source_manifest=manifest)["status"], "complete")
+        self.assertEqual(check(as_input(year_runs()), source_manifest=manifest)["status"], "complete")
         manifest["2024-05-05"] = "0" * 64
-        v = gc.check_year(as_input(year_runs()), source_manifest=manifest)
+        v = check(as_input(year_runs()), source_manifest=manifest)
         self.assertEqual(v["status"], "incomplete")
         self.assertIn("2024-05-05", " ".join(v["problems"]))
+
+
+class TestConfig(unittest.TestCase):
+    def test_baseline_length_and_hash_come_from_the_config(self):
+        self.assertEqual(CONFIG_HASH, json.loads((ROOT / "docs/q1_month_run.json").read_text())["config_hash"])
+        v = check(as_input(year_runs()))
+        self.assertEqual((v["baseline_days"], v["config_hash"]), (BASELINE, CONFIG_HASH))
+
+    def test_runs_under_another_config_are_rejected(self):
+        runs = [r for r in year_runs() if r[0] != "2024-07.json"] + [month_run("2024-07", config_hash="f" * 16)]
+        v = check(as_input(runs))
+        self.assertEqual(v["status"], "incomplete")
+        self.assertTrue(any("different GS-06 config" in r for r in v["runs_rejected"]["2024-07.json"]))
+
+    def test_a_different_configured_baseline_is_followed(self):
+        cfg = dict(CFG, coverage_baseline_days=BASELINE - 7)
+        chash = cg.config_hash(cg._params(cfg))
+        runs = [month_run(m, config_hash=chash, baseline_days=BASELINE - 7) for m in MONTHS]
+        self.assertEqual(check(as_input(runs), cfg=cfg)["status"], "complete")
+        v = check(as_input(year_runs()), cfg=cfg)  # 28-day specs, run under the 28-day config
+        self.assertEqual(len(v["runs_rejected"]), 12)
+        self.assertTrue(any(f"{BASELINE - 7} days" in r for r in v["runs_rejected"]["2024-01.json"]))
+
+    def test_missing_or_bad_baseline_setting_fails_closed(self):
+        with self.assertRaises(KeyError):
+            check(as_input(year_runs()), cfg={k: v for k, v in CFG.items() if k != "coverage_baseline_days"})
+        with self.assertRaises(ValueError):
+            check(as_input(year_runs()), cfg=dict(CFG, coverage_baseline_days=0))
 
 
 class TestRealRecordAndCli(unittest.TestCase):
     def test_real_february_record_is_accepted_and_the_year_is_incomplete(self):
         spec_bytes = (ROOT / "docs/q1_month_spec_2024-02.json").read_bytes()
         run = ("q1_month_run.json", json.loads((ROOT / "docs/q1_month_run.json").read_text()), spec_bytes)
-        v = gc.check_year([run])
+        v = check([run])
         self.assertEqual(v["runs_rejected"], {})
         self.assertEqual((v["status"], v["days_evaluated_once"], v["days_missing"]), ("incomplete", 29, 337))
         self.assertNotIn("2024-02-29", v["missing_days"])

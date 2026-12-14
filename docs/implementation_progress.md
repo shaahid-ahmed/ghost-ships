@@ -1138,7 +1138,9 @@ no data, no cluster. A run counts only if all of these hold:
   exact spec file given (the spec is parsed from those bytes);
 - the snapshot recomputed from the spec's per-day hashes equals the spec's and the record's;
 - record and spec agree on month, config hash, detector version and region;
-- the evaluation days are the whole month and the baseline is the 28 days before it;
+- the evaluation days are the whole month and the baseline is the `coverage_baseline_days` days
+  before it (28 today), read from `configs/config.yaml` rather than restated in code;
+- the run's config hash equals the hash of that same config;
 - the source days are exactly baseline plus evaluation days, each with a lowercase SHA-256.
 
 Across counted runs there must be one detector version, config hash and region, and one SHA-256

@@ -1,4 +1,5 @@
 {
+ "baseline_days": 28,
  "blocking": "337 of 366 days have no accepted run",
  "boundary": {
   "censoring_by_month": {
@@ -13,6 +14,7 @@
   "out_of_year_baseline_days": {},
   "year_end": null
  },
+ "config_hash": "00172a02a29e41bf",
  "days_evaluated_once": 29,
  "days_expected": 366,
  "days_missing": 337,
