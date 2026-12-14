@@ -1,4 +1,9 @@
-"""GS-10 stratum allocation and promotion-gate evaluation over merged U2 votes."""
+"""GS-10 stratum allocation and promotion-gate evaluation over merged U2 votes.
+
+``evaluate_merge`` checks evidence sufficiency only (``protocol.gate``); it does not
+itself verify that a holdout manifest fingerprint is approved in
+``docs/gs10_approved_manifests.json`` (enforced separately by ``review_u2.load_review_set``).
+"""
 from __future__ import annotations
 
 from . import protocol
@@ -9,6 +14,8 @@ def allocate_strata(counts: dict[str, int], *, total: int) -> dict[str, int]:
     nonempty = {s: n for s, n in counts.items() if n > 0}
     if not nonempty or total < len(nonempty):
         raise ValueError("total must be at least the number of non-empty strata")
+    if total > sum(nonempty.values()):
+        raise ValueError("total exceeds available population across non-empty strata")
     out = {s: 1 for s in nonempty}
     remaining = total - len(nonempty)
     if remaining == 0:

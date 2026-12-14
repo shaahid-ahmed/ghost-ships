@@ -51,6 +51,8 @@ class TestAllocateStrata(unittest.TestCase):
         self.assertEqual(sum(alloc.values()), 5)
         with self.assertRaises(ValueError):
             ev.allocate_strata({"flagged:a": 5, "flagged:b": 5}, total=1)
+        with self.assertRaises(ValueError):
+            ev.allocate_strata({"flagged:a": 3, "flagged:b": 3}, total=50)
 
 
 class TestEvaluateMerge(unittest.TestCase):

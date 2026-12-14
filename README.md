@@ -365,7 +365,9 @@ bounds for supported and unsupported proportions under uniform sampling without
 replacement in each stratum. Census strata contribute exact totals. Report
 unknown fractions and worst/best bounds alongside the interval. Unflagged review
 is a miss audit. The `gate` checks evidence sufficiency using the two configured
-promotion criteria. Both remain unset, so promotion stays blocked.
+promotion criteria (`40` adjudicable cases and `0.30` max 95% interval width, set
+by PO decision on #11); holdout itself remains unopened until Mar–Dec frames exist
+and each manifest fingerprint is approved in `docs/gs10_approved_manifests.json`.
 
 For a single unweighted sample, `ghost_ships.validation.review.summarize` reports Wilson
 intervals among adjudicable cases and bounds across all unknown outcomes.
