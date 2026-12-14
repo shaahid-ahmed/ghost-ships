@@ -1470,7 +1470,8 @@ counts as preselected if it is fixed before any month output exists, so:
   February fixed, deterministic and seed-dependent, every day of a month reachable (incl.
   2024-02-29), no file read during selection, bad seeds refused, the committed file recomputes,
   edits caught by `--check`, write-once CLI. 7 planted bugs, all caught.
-- Not done: PO approval on #15; no pilot or month run (GS-14 gates). Enforcement: next section.
+- Signed off by the PO on #15 (2026-12-14); see "Pilot days signed off" below. No pilot or month
+  run yet (GS-14 gates). Enforcement: next section.
 
 ### Pilot-day enforcement (T1; PO gate on #103)
 
@@ -1494,7 +1495,27 @@ The PO asked on #103 that the selection be a gate before any month run counts as
   preselected day, a missing record and a wrong-kind record; the year rejects a month with another
   pilot day or without a pilot check, records the days, refuses five unusable selections, and the
   committed February record meets the rule. 9 planted bugs, all caught.
-- Not done: PO sign-off of the days (#15); seed recomputation stays in `gs14_pilot_days.py --check`.
+- The days it enforces are signed off (next section); seed recomputation stays in
+  `gs14_pilot_days.py --check`.
+
+### Pilot days signed off (PO, #15, 2026-12-14)
+
+The PO approved `docs/gs14_pilot_days_2024.json` as the preselected pilot days
+([#15 comment](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7709688397)).
+Anchor: sha256 `4f0041527db5785622bdcfbe64728cf6df16e3d708c74fe285634b6709c5296b` (file
+introduced in `777e604`). The PO checked it independently: the hash recomputed on `origin/main`,
+the 11 seeded days recomputed without calling `gs14_pilot_days.py`, `--check` returning
+`{"ok": true, "problems": []}`, and February kept at 2024-02-05 (`method: fixed`) with
+`docs/gs14_completeness_2024.json` still `incomplete`, 29/366. The sign-off is bounded:
+1. It fixes the days, nothing more. It authorizes no pilot run and no month run. Silver exists
+   for 2024-01-02 only, so the January pilot (2024-01-09) cannot run today, and the GS-13 stop
+   gates still bind every multi-day Mar–Dec run.
+2. No re-picking after data. If a preselected day is missing, damaged or unusable in the source,
+   its month stays `incomplete`; no day is substituted because of what a day shows.
+3. A change is a new sign-off. Any byte change to the file, including its `decision` text,
+   invalidates this approval. A replacement needs the new sha256 and a reason that does not
+   depend on that month's output, proposed before any run on that month.
+4. The February rule stands: 2024-02-05 is the February pilot only and counts for no other month.
 
 ## Other gates
 
