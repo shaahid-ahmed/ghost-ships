@@ -1224,7 +1224,7 @@ detector-output side of reconciliation beyond the per-run event accounting the r
 
 ## Other gates
 
-GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
+GS-00 completed with deadline, approved scope and roster recorded; GS-16 completed in #87
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
