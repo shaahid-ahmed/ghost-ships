@@ -5,3 +5,4 @@
 # Unselected design extras are listed in requirements-optional.in, not installed by default.
 --require-hashes
 -r requirements-core.lock
+# Optional local GS-11 SQL parity and isolated Java runtime: requirements-benchmark.lock

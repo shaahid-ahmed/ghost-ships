@@ -42,6 +42,7 @@ review—not proof of intent, illegal activity or physical transfers**.
 | GS-09 file-source replay driver + checkpoint (merged) | On top of the single-MMSI replay state, `ghost_ships.replay.driver` reads a **persisted silver `heard_at` day** (the frozen 15-column GS-05 contract, validated exactly) and drives one replay state per MMSI in strict source-event-time order. Alerts are bound to the single **verified `source_snapshot`** (mixed snapshots and receipt/verified-source mismatch rejected; restored checkpoints must match the full snapshot/configuration/detector scope; a changed source yields a different scope, so an `alert_id` can never be silently reused across snapshots). Receipts are batched into contiguous event-time windows for checkpointing only: ordered alerts and final per-MMSI state are **invariant to window length** (15 tests, incl. an end-to-end Parquet read). A **durable JSON checkpoint** (atomic write + fsync) restores identical state and resumes without re-emitting or mutating past alerts. Every transition is `provisional`/`unknown`/`retracted` labelled **`pending_gs06`** with `canonical_event_id=None` | **No GS-06 logic**: no coverage peer/baseline classification, no canonical gap/final id, no `final`/`censored` event is emitted — the exact consumed GS-06 surface and its invariants are frozen as a doc contract (`docs/gs09_gs06_integration_contract.md`), not implemented (GS-06 is AleenaBoscoK's lane). Trailing unconfirmed closed gaps stay pending (fail-closed on the lateness watermark); replay arrival is a deterministic offset of source event time, not a sink-ack latency. This slice is merged; GS-09 is `in_progress` on the manifest |
 | GS-09 replay on REAL GS-05 output — bounded one-day slice (merged #61) | First run of the driver on **real** published silver `heard_at` (reviewed generation `silver-2024-01-02`, snapshot `99d28685…`), not fixtures. It surfaced and fixed a timestamp-contract bug — GS-05 writes `event_time_utc` as Spark-default `timestamp[ns]` tz-**naive** (INT96), which the driver's exact `timestamp[us, tz=UTC]` check rejected; the validator now accepts any precision with tz `UTC`/`None` (reader stamps UTC), a non-timestamp still rejected, pinned by two regression tests wired into `make test-spark`. On the first event-time hour (**299,993 rows / 11,420 MMSIs**): real same-time-conflict vessels fail closed and are counted (1 MMSI / 53 rows deferred, set aside whole), **11,419 MMSIs / 299,940 rows** replayed → **2,439 transitions (792 `provisional`, 1,647 `unknown`, 0 `final`/`censored`)**; window-length invariance and a mid-run checkpoint save→restore (no re-emit) both held on real rows. Evidence: `scripts/gs09_real_day_replay.py`, `docs/gs09_real_day_replay_run.json` (`passed`). The runner now **validates the claimed time window against the data and fails closed** (no report written) if any receipt falls outside `[--window-start, --window-end)`, and records the observed min/max event time — so the report can never mislabel the input it processed, and the **day/generation provenance is derived from the validated window** (never a hardcoded day; a window spanning two UTC days is rejected) (regression `tests/test_gs09_real_day_replay.py`; raised in review #61 by seshxnk14) | One hour of one day; the 600 s silence cadence is a **replay parameter, not the GS-06 coverage threshold**. No GS-06 classification/canonical id, no same-time-conflict resolution policy, no Spark, no live feed. GS-09 is `in_progress` on the manifest (this real one-day slice merged, #61) |
 | GS-09 exact eligible-batch parity (merged) | `ghost_ships.replay.driver.batch_alerts` independently recomputes the expected replay alert set directly from each MMSI's event-time sequence — closed candidate gaps (silence strictly over `min_gap`) released once the per-MMSI watermark advances `lateness` past the gap end, plus the trailing open `provisional` when the global timeline extends over `min_gap` past an MMSI's last event. It shares **no code** with the stateful windowed engine, so `batch_alerts == replay_parity_keys(replay_day(...))` cross-checks the state machine against the intended gap semantics (stronger than window-length invariance, which only compares two windowings). 7 tests cover the merged scenario at every window length, a multi-vessel mix, the exact release watermark boundary (±1 s), same-time-conflict/foreign-snapshot fail-closed, the empty day, and a load-bearing check that dropping an eligible vessel breaks parity. All `pending_gs06`; no coverage/finalization | Parity is over the **eligible** (clean, non-conflicting) batch; same-time-conflict MMSIs are deferred, as in the engine. This is a replay-semantics cross-check, not detector accuracy, a full day or a live feed. **Finalization metrics, GS-06 coverage/baseline integration, canonical final IDs and a deployed replay remain unbuilt; GS-09 stays `in_progress`** |
+| GS-06 → GS-09 seam: draft adapter (T1, this PR; depends on the T4 alert-ID change) | `ghost_ships.detectors.gs06_replay_seam.finalize_replay` turns a file replay's closed `unknown` gaps into GS-06 events, outside `ghost_ships.replay`. Per the PO decision on #71/#15 it requires each closed gap's `alert_id` to be `episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")`. It checks the gap against the same verified receipts and classifies coverage with GS-06's `decide_coverage` (`unknown` kept where evidence is insufficient). It calls `finalize_window(alert_ids=…)` only for a gap closed in the verified source window, never on replay-clock time; right-censoring uses the verified window end. Every closed gap is accounted for: finalized, or `held` by the replay's lateness rule; one the replay should have released fails closed. 27 tests: exact parity with `coverage_gaps.detect` (all vessels; supported, coverage_drop, sparse, missing baseline day, gap across a missing day), ID mapping, lateness holds and fail-closed cases. 17 planted bugs all caught | **Not integrated**: merged `replay.state` still gives a closed file-replay `unknown` `alert_id=None`, which the adapter refuses; tests use a labelled stand-in for the T4 change, and one test fails once T4 lands so the stand-in gets removed. Same-time multi-row endpoints: the replay fails closed, so they are refused here (`detect` marks `endpoint_conflict`). Canonical IDs are `finalize_window` IDs; the oracle's own IDs are kept as `oracle_event_id`/`oracle_alert_id` |
 | Review interface | U0 synthetic-fixture review page. **U1 pilot map (GS-12 completed: PR #33, PO decision on #13)**: `scripts/build_ui_snapshot.py` turns a finished GS-06 pilot run into a bounded, manifest-backed snapshot; `dashboard/u1_pilot_map.html` draws gap endpoints only (no route through a gap) over a Natural Earth coastline, with a time brush, four filters plus disposition, and row↔map linking. It refuses runs that do not reconcile with their summary, and any event not shaped exactly as the gap detector emits it (recomputed id, exact `heard_at` evidence refs, no geometry on censored events, two numeric endpoints otherwise, the detector's own limits text). It escapes every displayed value and checks drawn markers against the manifest. The real-data label `PILOT_SAMPLE` requires a verified source chain (raw file bytes → ingest manifest → run source hashes → recomputed source snapshot → the committed `docs/q1_pilot_summary.json` as trust anchor, checked by path and by a reviewed content digest) **and** a `events.jsonl` whose SHA-256 equals the pinned digest of the reviewed pilot run (a replay is byte-identical). Any other run, including an edited event, a locally edited anchor or a caller-supplied `--expected-summary`, is labelled `UNVERIFIED_RUN` under a red banner. The digests live in reviewed code (`ghost_ships.ui.snapshot.PILOT_ANCHOR`), so a new pilot run stays unverified until its digests are reviewed in. On the 2024-02-05 NY Bight pilot: 217 evaluation-day events, 119 markers, 98 censored listed without a position | U1 covers one day, one region and the gap detector only; multi-day / dev-month views are GS-17 scope. No close-pair (GS-07) events in U1: GS-07 has a one-day YARN run (PR #54), but its segments are not wired into the map. U2–U4 reviewer/replay views not built |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
@@ -338,3 +339,85 @@ true only after checking dated mappings for every participant. The matcher
 maximizes one-to-one matches and reports both eligible denominators. Its fixture
 tests establish algorithm behavior only. Real comparison awaits the full-window
 handoff, eligibility audit and detector outputs.
+
+
+## GS-11 bounded benchmark checks
+
+The actual GS-06 detector can now run through `ghost_ships.benchmark.q1` using
+its Python reference or a capped local Spark session. Every repetition checks
+complete materialized events, including unknown/censored evidence, against the
+reference. Input/scope/config/output hashes and separate startup/setup/oracle
+costs are recorded. This is bounded warm computation, not a DuckDB detector
+comparison or a real-data scaling result.
+
+The GS-07 close-pairs detector (`close_pairs.extract_window`) can also run
+through `ghost_ships.benchmark.q2` (Python-only, `cores=1`), checking
+self-consistency across repetitions (`self_consistency_parity`, with
+`independent_oracle=false` since no distributed Spark contact-search
+implementation exists). See [usage and handoff limits](docs/gs11_handoff.md).
+
+
+Pass a callable returning fresh event IDs and an independent reference iterable
+to `ghost_ships.benchmark.run.measure(workload, expected_ids, repetitions=3)`.
+Each run collects all IDs in memory inside the timer, then checks exact IDs and
+multiplicities. A failed run raises. Record the failure with its workload and limits.
+The helper separates one warmup and reports individual timings, median and range.
+Use at least three timed runs for the study. Record cold startup and I/O separately.
+
+Use the same arguments with `report(..., metadata=...)` to retain failures and
+driver CPU time. Supply workload, snapshot, engine version and caps in metadata.
+Check status before comparing runs. Inspect error text for secrets before sharing.
+Peak RSS covers the driver process lifetime (bytes on macOS, KiB on Linux).
+Collect executor, spill and shuffle metrics separately.
+
+### Validate paired engine reports
+
+After saving fresh DuckDB and Spark fixture JSON reports, run
+`PYTHONPATH=src python -m ghost_ships.benchmark.comparison DUCKDB.json SPARK.json`.
+Mismatched inputs, budgets, workloads, queries, outputs, counts or repetitions
+block comparison (exit 1, no ratios). Timing samples must be finite and their
+medians/ranges must reproduce. Success is `synthetic_comparison_only`, never a
+real detector speedup or scaling result. See the [GS-11 handoff](docs/gs11_handoff.md)
+for interpretation limits and remaining real-workload requirements.
+
+### GS-05 Parquet read parity
+
+Use the optional benchmark environment and additionally install PyArrow from
+the upstream GS-05 requirements-parquet.lock. With the Java and Spark settings
+below, generate a new temporary fixture from the producer schema and compare it:
+
+```bash
+PYTHONPATH="$GS05_CHECKOUT/src" python tests/build_gs11_parquet_fixture.py "$NEW_FIXTURE"
+PYTHONPATH=src python -m ghost_ships.benchmark.parquet "$NEW_FIXTURE"
+GS11_TEST_PARQUET="$NEW_FIXTURE" make test
+```
+
+The generator requires a fresh file path. Three synthetic rows exercise nullable
+values, UTC microseconds, list fields and an identifier with leading zeros. The
+comparison collects every column of every row from each engine, checks exact
+multiset equality against Arrow and emits counts and hashes. Use bounded inputs.
+
+### Reproduce the synthetic SQL comparison
+
+On Apple Silicon use a separate Python 3.11 environment with
+`pip install --require-hashes -r requirements-benchmark.lock`. The optional lock
+adds DuckDB for local SQL and an isolated Java runtime for the pinned local Spark.
+Keep this environment off the NYU cluster.
+
+```bash
+export JAVA_HOME="$(python -c 'import jdk4py; print(jdk4py.JAVA_HOME)')"
+export PYSPARK_PYTHON="$(command -v python)"
+export SPARK_LOCAL_IP=127.0.0.1
+PYTHONPATH=src python -m ghost_ships.benchmark.fixture duckdb --cores 1 --memory-mb 1024 --repetitions 3
+PYTHONPATH=src python -m ghost_ships.benchmark.fixture spark --cores 1 --memory-mb 1024 --repetitions 3
+```
+
+Capture stdout in a fresh private JSON file per invocation. Require zero exit
+and matching input, SQL and output hashes. Each engine checks exact rows against
+hand-derived answers for distinct coverage, successive intervals and same-cell
+pairs. Startup, view setup, first execution, warmup and repeated executions have
+separate timings. Later queries share the process. Disk caches are uncontrolled.
+The memory settings govern DuckDB-managed memory and Spark driver heap respectively.
+Whole-process caps require external enforcement. Four synthetic rows exercise
+the adapters only. Detector parity, real input I/O, cluster metrics and measured
+scaling remain pending.
