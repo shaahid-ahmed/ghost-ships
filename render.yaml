@@ -1,0 +1,19 @@
+# Public, curated presentation preview only. The repository remains private.
+# Deploy after this PR lands on main; never publish the repo root or dashboard/data.
+services:
+  - type: web
+    name: ghost-ships-evidence-demo
+    runtime: static
+    branch: main
+    buildCommand: python3 scripts/build_presentation_site.py
+    staticPublishPath: ./presentation-dist
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
