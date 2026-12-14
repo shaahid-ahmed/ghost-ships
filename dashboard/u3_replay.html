@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Ships — replay console (U3, partial)</title>
+<style>
+  :root{ --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
+         --accent:#58a6ff; --warn:#f85149; --amber:#9a6700; --ok:#3fb950; --none:#30363d; }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
+           --accent:#0969da; --warn:#cf222e; --amber:#9a6700; --ok:#1a7f37; --none:#d0d7de; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .banner{background:var(--amber);color:#fff;padding:10px 16px;font-weight:600}
+  .banner.error{background:var(--warn)}
+  header{padding:16px 16px 8px} h1{font-size:18px;margin:0 0 4px} h2{font-size:15px;margin:0}
+  .sub{color:var(--dim);font-size:13px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:16px;padding:0 16px 24px}
+  @media (max-width:960px){ .grid{grid-template-columns:minmax(0,1fr)} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  .body{padding:12px}
+  select{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}
+  .tablewrap{max-height:520px;overflow:auto}
+  .pill{display:inline-block;padding:0 7px;border-radius:999px;font-size:12px;border:1px solid var(--line);margin:1px 2px 1px 0}
+  code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
+  dt{color:var(--dim)} dd{margin:0;font-variant-numeric:tabular-nums}
+  .note{border-left:3px solid var(--amber);padding:6px 10px;margin:10px 0;background:rgba(154,103,0,.08)}
+  .months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .month{font-size:12px} .month b{display:block;color:var(--dim);font-weight:600}
+  .cells{display:grid;grid-template-columns:repeat(7,14px);gap:2px}
+  .cell{width:14px;height:14px;border-radius:2px;background:var(--none);position:relative}
+  .cell.eval{background:var(--ok)}
+  .cell.pub::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--accent)}
+  .fault{color:var(--warn);font-weight:600}
+  footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
+</style>
+</head>
+<body>
+<div class="banner error" id="provenance-banner">NO SNAPSHOT LOADED — build one with
+scripts/build_u3_snapshot.py and serve this directory with make ui. Nothing below is data.</div>
+<header>
+  <h1>Ghost Ships — replay console</h1>
+  <div class="sub">A <strong>partial U3 slice</strong> (GS-17): one bounded GS-09 file replay of
+  recorded AIS, not a stream. Replay transitions and GS-06 seam outcomes are shown as separate
+  records, linked only where their alert IDs are equal. Every row is a candidate gap for review,
+  never a statement about intent. <strong id="eviction">Note: eviction not modeled in this bounded file replay.</strong></div>
+</header>
+
+<div class="grid">
+  <section class="card" aria-label="Alert records">
+    <div class="toolbar">
+      <label>Show <select id="f-disposition">
+        <option value="">all records</option>
+        <option value="final">seam: final</option>
+        <option value="censored">seam: censored</option>
+        <option value="held">seam: held (no alert)</option>
+        <option value="none">replay only (no seam outcome)</option>
+        <option value="provisional">replay: provisional</option>
+        <option value="unknown">replay: unknown</option>
+        <option value="retracted">replay: retracted</option>
+      </select></label>
+      <span id="count" class="sub" role="status"></span>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th scope="col">Vessel</th><th scope="col">Replay transitions</th>
+          <th scope="col">Seam outcome</th><th scope="col">Window (UTC)</th><th scope="col">Alert ID</th></tr></thead>
+        <tbody id="feed"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="stack">
+    <section class="card" aria-label="Phase runtimes">
+      <div class="toolbar"><h2>Run phase runtimes</h2></div>
+      <div class="body" id="runtimes"><div class="sub">—</div></div>
+    </section>
+    <section class="card" aria-label="Per-day status" style="margin-top:16px">
+      <div class="toolbar"><h2 id="day-headline">—</h2></div>
+      <div class="body" id="day-panel"><div class="sub">—</div></div>
+    </section>
+  </aside>
+</div>
+<footer>No Global Fishing Watch data is used in this view. Provenance labels: SYNTHETIC_FIXTURE
+(generated test data), UNVERIFIED_RUN (a paired export whose receipt is not reviewed) and
+PILOT_SAMPLE (the reviewed, pinned run only). Format and PO decisions: #18.</footer>
+
+<script>
+const URL_ = 'data/u3_replay.json';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let doc = null, rows = [];
+
+function pill(text){ return `<span class="pill">${esc(text)}</span>`; }
+function buildRows(){
+  rows = doc.feed.map(a => ({kind: 'alert', a,
+    keys: ['', a.seam ? a.seam.disposition : 'none', ...a.replay.map(t => t.status)]}))
+    .concat(doc.held.map(h => ({kind: 'held', h, keys: ['', 'held']})));
+}
+function render(){
+  const f = $('f-disposition').value, body = $('feed');
+  body.innerHTML = '';
+  const shown = rows.filter(r => r.keys.includes(f));
+  for (const r of shown) {
+    const tr = document.createElement('tr');
+    if (r.kind === 'held') {
+      const h = r.h;
+      tr.innerHTML = `<td><code>${esc(h.mmsi)}</code></td><td class="sub">none (no replay alert)</td>
+        <td>${pill('held')}<div class="sub">closed gap inside the lateness allowance</div></td>
+        <td>${esc(h.window_start)}<br><span class="sub">${esc(h.window_end)}</span></td><td class="sub">—</td>`;
+    } else {
+      const a = r.a, s = a.seam;
+      const tr_ = a.replay.map(t => `${pill(t.status)}<span class="sub">at ${esc(t.at)}</span>`).join('<br>')
+        || '<span class="sub">none in this export</span>';
+      const seam = s ? `${pill(s.disposition)}${s.coverage_status ? `<div class="sub">coverage ${esc(s.coverage_status)}</div>` : ''}`
+        : '<span class="sub">no seam outcome</span>';
+      const w = s || a.replay[0];
+      tr.innerHTML = `<td><code>${esc(a.mmsi)}</code></td><td>${tr_}</td><td>${seam}</td>
+        <td>${esc(w.window_start || '—')}<br><span class="sub">${esc(w.window_end || 'open / right-censored')}</span></td>
+        <td><code>${esc(a.alert_id.slice(0, 12))}…</code></td>`;
+    }
+    body.appendChild(tr);
+  }
+  const c = doc.counts;
+  $('count').textContent = `${shown.length} of ${rows.length} records · replay: ` +
+    Object.entries(c.replay_by_status).map(([k, v]) => `${v} ${k}`).join(', ') + ' · seam: ' +
+    Object.entries(c.seam_by_disposition).map(([k, v]) => `${v} ${k}`).join(', ');
+}
+function runtimes(){
+  const p = doc.phase_runtimes;
+  $('runtimes').innerHTML = `<dl>${Object.entries(p.seconds).map(([k, v]) =>
+    `<dt>${esc(k)}</dt><dd>${esc(v)} s phase runtime</dd>`).join('')}</dl>
+    <div class="note">${esc(p.note)}</div>`;
+}
+function days(){
+  const d = doc.days, g = d.gs14;
+  if (g.fault) {
+    $('day-headline').textContent = 'GS-14 completeness: fault';
+    $('day-panel').innerHTML = `<div class="fault">${esc(g.fault)}</div>`;
+    return;
+  }
+  $('day-headline').textContent = g.headline;
+  const byMonth = {};
+  for (const x of d.days) (byMonth[x.day.slice(5, 7)] ||= []).push(x);
+  const grid = Object.keys(byMonth).sort().map(m => `<div class="month"><b>${MONTHS[+m - 1]} 2024</b><div class="cells">${
+    byMonth[m].map(x => `<span class="cell ${x.gs14 === 'evaluated' ? 'eval' : ''} ${x.gs05 === 'published' ? 'pub' : ''}"
+      data-day="${esc(x.day)}" title="${esc(x.day)}: GS-14 ${esc(x.gs14)}; GS-05 ${esc(x.gs05)}"></span>`).join('')}</div></div>`).join('');
+  const pubs = d.gs05.published.map(p => `${esc(p.day)} (${esc(p.generation)}, snapshot ${esc(p.source_snapshot.slice(0, 12))}…)`).join('; ') || 'none';
+  $('day-panel').innerHTML = `
+    <dl><dt>Source 1</dt><dd>${esc(g.source)}: ${esc(g.evaluated)} evaluated, ${esc(g.missing)} without an accepted run (config ${esc(g.config_hash)})</dd>
+        <dt>Rule</dt><dd>${esc(g.rule)}</dd>
+        <dt>Source 2</dt><dd>${esc(d.gs05.source)}: ${pubs}</dd></dl>
+    <div class="note">${esc(g.note)} Green = evaluated by an accepted GS-14 run; blue dot = published
+      GS-05 generation; grey = neither. The two sources are different facts and are never added together.</div>
+    <div class="months">${grid}</div>`;
+}
+fetch(URL_)
+  .then(r => { if (!r.ok) throw new Error('HTTP request failed'); return r.json(); })
+  .then(d => {
+    if (!['SYNTHETIC_FIXTURE', 'UNVERIFIED_RUN', 'PILOT_SAMPLE'].includes(d.data_provenance))
+      throw new Error(`unexpected provenance ${d.data_provenance}`);
+    doc = d;
+    $('provenance-banner').textContent = d.banner;
+    $('provenance-banner').classList.toggle('error', d.data_provenance !== 'PILOT_SAMPLE');
+    if (d.eviction !== 'eviction not modeled in this bounded file replay') {
+      $('provenance-banner').classList.add('error'); $('provenance-banner').textContent += ' EVICTION NOTE MISSING.'; }
+    buildRows(); render(); runtimes(); days();
+  })
+  .catch(err => { $('count').textContent = `Could not load ${URL_}: ${err}`; });
+$('f-disposition').addEventListener('input', () => { if (doc) render(); });
+</script>
+</body>
+</html>

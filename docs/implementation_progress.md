@@ -1218,6 +1218,27 @@ unflagged review; a thin T2 merge; holdout gated by `docs/gs10_approved_manifest
 - Not done: real reviewers, GS-10's frozen rubric/codes/reviewers (the protocol file is an
   example), holdout (no manifest approved). Not U2 acceptance yet.
 
+### Replay console: partial U3 slice (GS-17; PO decisions on #18)
+
+PO on #18 (2026-12-14): the per-alert export is T4's (`--transitions-out` from
+`scripts/gs09_file_replay_seam_day.py`, paired to its receipt), metrics are per-run phase
+runtimes, no eviction is invented, and the per-day panel may start now with separate sources.
+T1 (Aleena): read `docs/gs14_completeness_2024.json` as is, keep GS-14 and GS-05 apart, use the
+checker's headline and rule, and fail closed on an unrecognised file.
+- `ghost_ships.ui.replay_u3`: validates a `gs09-transitions-v1` export against its receipt
+  (digest, count, passed status and checks, replay parity, no refused/failed seam, seam balance,
+  counts by status, disposition and coverage, final-to-replay links by alert ID and window, no
+  duplicate outcome, record shape); builds the feed, phase runtimes and `day_panel`.
+- `dashboard/u3_replay.html`, `scripts/build_u3_snapshot.py` (`--synthetic` or `--receipt`
+  with `--export`).
+- Real inputs today: the per-day panel from the committed GS-14 file (29 of 366 evaluated, 337
+  without an accepted run) and the GS-05 publication receipt (2024-01-02). The feed runs on a
+  labelled synthetic fixture until T4's reviewed export exists.
+- Tests: `tests/test_u3_replay.py`, 19, observed failing first (each fail-closed case asserts
+  its own message); 24 mutations, all caught.
+- Not done: T4's export and its review (then pin `ANCHOR`); eviction (stays open in U3's
+  acceptance unless a scope change is approved). Not U3 acceptance.
+
 ## GS-12 — completed (T2)
 
 Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets

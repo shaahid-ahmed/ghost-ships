@@ -1,0 +1,311 @@
+"""GS-17 partial U3 slice: replay console over a paired GS-09 transitions export (PO on #18).
+
+No real export exists yet (T4 adds ``--transitions-out``), so the console is exercised on a
+clearly labelled synthetic fixture in the proposed format. Real GS-14/GS-05 files are read as is.
+"""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from ghost_ships.ui import replay_u3 as u3  # noqa: E402
+from test_ui_honesty import BANNED_STEMS, BANNED_WORDS  # noqa: E402
+
+PAGE = ROOT / "dashboard/u3_replay.html"
+GS14 = ROOT / "docs/gs14_completeness_2024.json"
+GS05 = ROOT / "docs/gs05_publish_silver_day_run.json"
+
+
+def fixture():
+    receipt, text = u3.synthetic_fixture()
+    return receipt, text.encode()
+
+
+class TestExportPairing(unittest.TestCase):
+    def test_fixture_pairs_and_is_labelled_synthetic(self):
+        receipt, blob = fixture()
+        doc = u3.build_snapshot(receipt, blob, synthetic=True)
+        self.assertEqual(doc["data_provenance"], "SYNTHETIC_FIXTURE")
+        self.assertTrue(doc["banner"].startswith("SYNTHETIC FIXTURE"))
+        self.assertIn("not a real GS-09 export", doc["banner"])
+
+    def test_a_real_export_is_never_pilot_sample_without_a_pinned_reviewed_receipt(self):
+        receipt, blob = fixture()
+        doc = u3.build_snapshot(receipt, blob, synthetic=False)
+        self.assertEqual(doc["data_provenance"], "UNVERIFIED_RUN")
+        self.assertIsNone(u3.ANCHOR)  # nothing reviewed and pinned yet
+
+    def test_mismatched_or_failed_runs_are_refused(self):
+        receipt, blob = fixture()
+        fin = receipt["finalization"]
+        cases = {
+            "digest": (lambda r, b: (r, b + b"\n"), "sha256"),
+            "count": (lambda r, b: (dict(r, transitions_export=dict(r["transitions_export"], count=1)), b), "line count"),
+            "failed": (lambda r, b: (dict(r, status="failed"), b), "did not pass"),
+            "check": (lambda r, b: (dict(r, checks=dict(r["checks"], batch_parity_matches_independent_recompute=False)), b), "did not pass"),
+            "replay parity": (lambda r, b: (dict(r, replay=dict(r["replay"], batch_parity_matches_independent_recompute=False)), b), "batch parity"),
+            "refused": (lambda r, b: (dict(r, finalization=dict(fin, refused=1)), b), "refused"),
+            "error": (lambda r, b: (dict(r, finalization_error="boom"), b), "refused or failed"),
+            "unbalanced": (lambda r, b: (dict(r, finalization=dict(fin, closed_gaps=fin["closed_gaps"] + 1)), b), "balance"),
+            "censored count": (lambda r, b: (dict(r, finalization=dict(fin, censored=fin["censored"] + 1)), b), "seam dispositions"),
+        }
+        for name, (fn, msg) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, msg):
+                u3.build_snapshot(*fn(copy.deepcopy(receipt), blob), synthetic=True)
+
+    def test_counts_must_reconcile_with_the_receipt(self):
+        receipt, blob = fixture()
+        lines = [json.loads(x) for x in blob.decode().splitlines()]
+        def rewrite(fn, patch=None):
+            ls = copy.deepcopy(lines)
+            fn(ls)
+            b = "".join(json.dumps(x, sort_keys=True) + "\n" for x in ls).encode()
+            r = copy.deepcopy(receipt)
+            r["transitions_export"].update(sha256=hashlib.sha256(b).hexdigest(), count=len(ls))
+            if patch:
+                patch(r)
+            return r, b
+        first = lambda ls, **kw: next(x for x in ls if all(x.get(k) == v for k, v in kw.items()))
+        def evicted_counts(r):  # receipt agrees, so only the status guard can object
+            r["replay"]["by_status"] = {"unknown": 3, "provisional": 1, "retracted": 1, "evicted": 1}
+        cases = {
+            "replay status count": (lambda ls: first(ls, status="provisional").__setitem__("status", "retracted"), None, "replay transitions by status"),
+            "unknown disposition": (lambda ls: first(ls, disposition="held").__setitem__("disposition", "refused"), None, "not displayable"),
+            "evicted": (lambda ls: first(ls, status="provisional").__setitem__("status", "evicted"), evicted_counts, "not emitted by the file replay"),
+            "mmsi": (lambda ls: ls[0].__setitem__("mmsi", "12"), None, "nine-digit"),
+            "final without replay": (lambda ls: first(ls, disposition="final").__setitem__("alert_id", "f" * 32), None, "no replay closed-gap"),
+            "held with alert": (lambda ls: first(ls, disposition="held").__setitem__("alert_id", "a" * 32), None, "held gaps have no alert_id"),
+            "two outcomes": (lambda ls: ls.append(dict(first(ls, disposition="censored"))), None, "two seam outcomes"),
+        }
+        for name, (fn, patch, msg) in cases.items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, msg):
+                u3.build_snapshot(*rewrite(fn, patch), synthetic=True)
+
+
+class TestFeed(unittest.TestCase):
+    def setUp(self):
+        receipt, blob = fixture()
+        self.receipt = receipt
+        self.doc = u3.build_snapshot(receipt, blob, synthetic=True)
+
+    def test_dispositions_stay_separate_and_link_only_by_alert_id(self):
+        feed = self.doc["feed"]
+        finals = [a for a in feed if a["seam"] and a["seam"]["disposition"] == "final"]
+        self.assertTrue(finals)
+        for a in finals:  # a final links to the replay's closed-gap alert with the same id
+            self.assertEqual([t["status"] for t in a["replay"]], ["unknown"])
+            self.assertEqual(a["seam"]["alert_id"], a["alert_id"])
+        self.assertTrue(any(a["seam"] is None for a in feed))  # provisional still open: no outcome
+        self.assertEqual(len(self.doc["held"]), self.receipt["finalization"]["held"])
+        self.assertTrue(all(h["alert_id"] is None for h in self.doc["held"]))
+
+    def test_phase_runtimes_are_per_run_and_never_called_latency(self):
+        pr = self.doc["phase_runtimes"]
+        self.assertEqual(set(pr["seconds"]), {"acquisition", "processing", "finalization"})
+        self.assertEqual(pr["seconds"]["finalization"], self.receipt["metrics"]["finalization_seconds"])
+        self.assertIn("per run", pr["note"])
+        self.assertIn("not event-to-alert delays", pr["note"])
+        self.assertNotIn("finalization_seconds", json.dumps(self.doc["feed"]))
+
+    def test_eviction_is_stated_as_not_modelled(self):
+        self.assertEqual(self.doc["eviction"], "eviction not modeled in this bounded file replay")
+        self.assertNotIn("evicted", json.dumps(self.doc["feed"]))
+
+    def test_counts_match_the_receipt(self):
+        c = self.doc["counts"]
+        self.assertEqual(c["replay_by_status"], self.receipt["replay"]["by_status"])
+        f = self.receipt["finalization"]
+        self.assertEqual(c["seam_by_disposition"], {"final": f["finalized"], "censored": f["censored"], "held": f["held"]})
+
+
+class TestDayPanel(unittest.TestCase):
+    def test_real_gs14_and_gs05_files_are_separate_sources(self):
+        panel = u3.day_panel(json.loads(GS14.read_text()), [json.loads(GS05.read_text())])
+        g = panel["gs14"]
+        self.assertEqual(g["headline"], "INCOMPLETE: 29 of 366 days evaluated")
+        self.assertIn("complete only if every day of the year", g["rule"])
+        self.assertEqual((g["evaluated"], g["missing"]), (29, 337))
+        self.assertEqual(panel["gs05"]["published"], [{"day": "2024-01-02", "generation": "silver-2024-01-02",
+                                                        "source_snapshot": json.loads(GS05.read_text())["source_snapshot"]}])
+        days = {d["day"]: d for d in panel["days"]}
+        self.assertEqual(len(days), 366)
+        self.assertEqual(days["2024-01-02"], {"day": "2024-01-02", "gs14": "no accepted run", "gs05": "published"})
+        self.assertEqual(days["2024-02-05"], {"day": "2024-02-05", "gs14": "evaluated", "gs05": "not published"})
+        self.assertNotIn("PARTIAL", json.dumps(panel))
+        self.assertNotIn("absent", json.dumps(panel).lower())
+
+    def test_unrecognised_gs14_files_become_a_fault_not_a_guess(self):
+        base = json.loads(GS14.read_text())
+        for name, change in (("kind", {"kind": "other"}), ("year", {"year": 2023}),
+                             ("sum", {"days_expected": 365})):
+            with self.subTest(name):
+                panel = u3.day_panel(dict(base, **change), [])
+                self.assertIn("fault", panel["gs14"])
+                self.assertNotIn("headline", panel["gs14"])
+                self.assertEqual(panel["days"], [])
+
+    def test_only_passed_present_gs05_generations_count_as_published(self):
+        run = json.loads(GS05.read_text())
+        for bad in ({"status": "failed"}, {"generation_present": False}):
+            with self.subTest(bad):
+                panel = u3.day_panel(json.loads(GS14.read_text()), [dict(run, **bad)])
+                self.assertEqual(panel["gs05"]["published"], [])
+
+    def test_december_baseline_days_never_count(self):
+        panel = u3.day_panel(json.loads(GS14.read_text()), [])
+        self.assertTrue(all(d["day"].startswith("2024-") for d in panel["days"]))
+
+
+class TestCli(unittest.TestCase):
+    def test_synthetic_build_writes_a_labelled_snapshot(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "u3.json"
+            r = subprocess.run([sys.executable, str(ROOT / "scripts/build_u3_snapshot.py"), "--synthetic",
+                                "--out", str(out)], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            doc = json.loads(out.read_text())
+            self.assertEqual(doc["data_provenance"], "SYNTHETIC_FIXTURE")
+            self.assertEqual(doc["days"]["gs14"]["headline"], "INCOMPLETE: 29 of 366 days evaluated")
+
+    def test_real_export_needs_its_paired_receipt(self):
+        import subprocess
+        receipt, blob = fixture()
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "r.json").write_text(json.dumps(receipt))
+            (Path(d) / "e.jsonl").write_bytes(blob + b"\n")
+            out = Path(d) / "u3.json"
+            r = subprocess.run([sys.executable, str(ROOT / "scripts/build_u3_snapshot.py"), "--receipt",
+                                str(Path(d) / "r.json"), "--export", str(Path(d) / "e.jsonl"), "--out", str(out)],
+                               capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(r.returncode, 1)
+            self.assertFalse(out.exists())
+
+    def test_a_pinned_reviewed_receipt_is_the_only_way_to_pilot_sample(self):
+        from unittest import mock
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_u3_snapshot as cli
+        receipt, blob = fixture()
+        with tempfile.TemporaryDirectory() as d:
+            rp, ep = Path(d) / "r.json", Path(d) / "e.jsonl"
+            rp.write_text(json.dumps(receipt))
+            ep.write_bytes(blob)
+            with mock.patch.object(u3, "ANCHOR", hashlib.sha256(rp.read_bytes()).hexdigest()):
+                self.assertEqual(cli.main(["--receipt", str(rp), "--export", str(ep), "--out", str(Path(d) / "a.json")]), 0)
+            self.assertEqual(json.loads((Path(d) / "a.json").read_text())["data_provenance"], "PILOT_SAMPLE")
+            with mock.patch.object(u3, "ANCHOR", "0" * 64):
+                cli.main(["--receipt", str(rp), "--export", str(ep), "--out", str(Path(d) / "b.json")])
+            self.assertEqual(json.loads((Path(d) / "b.json").read_text())["data_provenance"], "UNVERIFIED_RUN")
+
+    def test_default_snapshot_path_is_git_ignored(self):
+        import subprocess
+        r = subprocess.run(["git", "check-ignore", "-q", "dashboard/data/u3_replay.json"], cwd=ROOT)
+        self.assertEqual(r.returncode, 0)
+
+
+def check_page(html):
+    for needed in ("provenance-banner", "NO SNAPSHOT LOADED", "data/u3_replay.json", "SYNTHETIC_FIXTURE",
+                   "UNVERIFIED_RUN", "PILOT_SAMPLE", "phase runtime", "eviction not modeled in this bounded file replay",
+                   "file replay", "day-panel", "f-disposition", "held", "censored", "provisional", "retracted",
+                   "No Global Fishing Watch data", "partial U3 slice"):
+        if needed not in html:
+            raise ValueError(f"page missing required element: {needed}")
+    low = html.lower()
+    for word in BANNED_WORDS + ("live feed is", "real-time", "latency"):
+        if re.search(rf"\b{re.escape(word)}\b", low):
+            raise ValueError(f"page uses disallowed wording: {word}")
+    for stem in BANNED_STEMS:
+        if stem in low:
+            raise ValueError(f"page uses accusatory language: {stem}")
+    if "evicted" in low:
+        raise ValueError("page must not show an eviction state the replay does not emit")
+    return True
+
+
+class TestPage(unittest.TestCase):
+    def test_page_meets_requirements(self):
+        self.assertTrue(check_page(PAGE.read_text()))
+
+    def test_rejects_latency_wording_and_invented_eviction(self):
+        html = PAGE.read_text()
+        for extra in ("<p>alert latency</p>", "<p>evicted</p>", "<p>caught</p>"):
+            with self.subTest(extra), self.assertRaises(ValueError):
+                check_page(html + extra)
+
+
+SELFTEST = r"""
+<script>
+(function(){
+  function run(){
+    if (!doc) return setTimeout(run, 30);
+    const out = {};
+    out.banner = document.getElementById('provenance-banner').textContent;
+    out.red = document.getElementById('provenance-banner').classList.contains('error');
+    out.rows = document.querySelectorAll('#feed tr').length;
+    out.inject_nodes = document.querySelectorAll('#feed b').length;
+    out.inject_text = document.getElementById('feed').textContent.includes('<b>BENIGN-MARKUP</b>');
+    out.runtimes = document.getElementById('runtimes').textContent;
+    out.headline = document.getElementById('day-headline').textContent;
+    out.day_cells = document.querySelectorAll('#day-panel [data-day]').length;
+    const f = document.getElementById('f-disposition'); f.value = 'held'; f.dispatchEvent(new Event('input'));
+    out.held_rows = document.querySelectorAll('#feed tr').length;
+    const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out);
+    document.body.appendChild(pre);
+  }
+  run();
+})();
+</script>
+"""
+
+
+@unittest.skipUnless(__import__("test_ui_u1").find_chrome(), "no headless Chrome/Chromium available")
+class TestBrowser(unittest.TestCase):
+    def test_fixture_renders_feed_runtimes_and_days(self):
+        import functools
+        import http.server
+        import subprocess
+        import threading
+        from test_ui_u1 import find_chrome
+        receipt, blob = fixture()
+        doc = u3.build_snapshot(receipt, blob, synthetic=True)
+        doc["feed"][0]["mmsi"] = "<b>BENIGN-MARKUP</b>"  # a hand-edited snapshot
+        with tempfile.TemporaryDirectory() as d:
+            site = Path(d) / "site"
+            (site / "data").mkdir(parents=True)
+            (site / "u3_replay.html").write_text(PAGE.read_text().replace("</body>", SELFTEST + "</body>"))
+            (site / "data/u3_replay.json").write_text(json.dumps(doc))
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+            handler.log_message = lambda *a: None
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+            r = subprocess.run([find_chrome(), "--headless=new", "--disable-gpu", "--no-sandbox",
+                                f"--user-data-dir={d}/profile", "--virtual-time-budget=6000", "--dump-dom",
+                                f"http://127.0.0.1:{srv.server_address[1]}/u3_replay.html"],
+                               capture_output=True, text=True, timeout=90)
+            m = re.search(r'<pre id="selftest">(.*?)</pre>', r.stdout, re.S)
+            self.assertIsNotNone(m, r.stderr[-2000:])
+            import html as h
+            out = json.loads(h.unescape(m.group(1)))
+        self.assertTrue(out["banner"].startswith("SYNTHETIC FIXTURE"))
+        self.assertTrue(out["red"])
+        self.assertEqual(out["rows"], len(doc["feed"]) + len(doc["held"]))
+        self.assertIn("phase runtime", out["runtimes"])
+        self.assertEqual(out["headline"], "INCOMPLETE: 29 of 366 days evaluated")
+        self.assertEqual(out["day_cells"], 366)
+        self.assertEqual(out["held_rows"], len(doc["held"]))
+        self.assertEqual(out["inject_nodes"], 0)
+        self.assertTrue(out["inject_text"])
+
+
+if __name__ == "__main__":
+    unittest.main()
