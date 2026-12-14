@@ -1059,9 +1059,74 @@ Carried forward, outside GS-07's acceptance:
 - No sensitivity sweep.
 - No dev-month run. `docs/course_alignment.md` plans close-pair candidates over the dev month
   for Q2. That needs more published GS-05 days and is not a GS-07 gate.
-- Not yet on the UI map; that belongs to GS-17.
+- Not on the U1 map. The GS-17 close-pair map slice shows it (in progress; see the GS-17 section).
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
+
+## GS-17 — in progress (T2): close-pair map slice toward U2
+
+Started on the PO decision on #18 (2026-12-14): GS-17 is `in_progress` for this slice only, and
+GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 included).
+- `ghost_ships.ui.close_pair_display` re-derives, for each GS-07 segment, the two **observed**
+  fixes of its closest contact and one `[seconds, metres]` separation point per contact. Each
+  record repeats the segment's events fields and a `segment_key` (SHA-256 of its exact
+  `events.jsonl` line), and the module fails closed when a contact row is missing, the contact
+  count differs from `n_contacts`, or the recomputed closest separation differs from
+  `min_dist_m`.
+- `scripts/gs07_display_extract.py` (Spark) re-reads a silver day with the GS-07 reader and
+  re-runs the day. It writes nothing unless the re-derived segments serialize to the reviewed
+  `events.jsonl` digest, so the GS-07 evidence is unchanged; it writes no events file. Outputs:
+  a private display file (MMSIs, mode 600) and an identifier-free display receipt.
+- `ghost_ships.ui.close_pair_snapshot` / `scripts/build_close_pair_snapshot.py` check the display
+  file against its receipt and the reviewed GS-07 receipt (digests, events count, snapshot,
+  config hash, region (the extract's newer code is recorded, not required to match; the events digest binds it), per-status counts, whole-day contact total, record shape, unique
+  keys). `PILOT_SAMPLE` needs both receipts to be the committed files with the reviewed digests
+  pinned in `ANCHOR`; otherwise the snapshot is `UNVERIFIED_RUN` under a red banner.
+- Gap layer (PO decision on #18, option (b), with T1's two conditions): the reviewed U1 pilot day
+  (2024-02-05), built by the unchanged U1 builder (`ghost_ships.ui.snapshot`, same evidence
+  contract and `PILOT_ANCHOR` digest check). `close_pair_snapshot` only checks it is a U1 document
+  of gap-detector events with loaded dispositions, and gives it its own banner ("Q1 gaps:
+  2024-02-05 (pilot day; close pairs: 2024-01-02) — …"). Not used: 2024-01-02 gaps, whose four-week
+  baseline (December 2023) is outside the data, so every gap would be `unknown`.
+  `build_close_pair_snapshot.py` picks, by default, the pilot run whose events match U1's
+  reviewed `PILOT_ANCHOR`; if none does, it uses the newest run with a warning, and that layer
+  builds as `UNVERIFIED_RUN`.
+- `dashboard/u2_close_pairs.html`: one layer at a time, chosen with the Detector filter; the other
+  layer is never drawn, and the banner always names the active layer's day and provenance.
+  Close pairs: candidate view by default, all four statuses selectable and counted, separation
+  chart. Gaps: every loaded disposition, `unknown` with its reason, censored listed without a
+  position, endpoints only. At most `ui_max_events` markers per page with paging; every value
+  escaped.
+- Tests: `tests/test_ui_close_pairs.py` (display records, snapshot reconciliation and tamper
+  cases, CLI, page copy, headless-browser default view/paging/escaping) and three Spark tests in
+  `tests/test_close_pairs_silver.py`, plus a board status-line guard in `tests/test_doc_sync.py`.
+  Mutation check: 34 deliberate mutations, re-run against the final code: 31 caught, 3 survivors judged not to be defects (an unbounded "next page", unreachable because the button is disabled on the last page; a page-side close-pair filter the builder already guarantees; a wording change in the not-loaded note).
+
+**YARN display run, 2024-01-02 (2026-12-14).** Run by T2 from code `54cfde2` as
+`application_1788279331828_16667` (`master=yarn`, Spark 3.5.3; saved status FINISHED/SUCCEEDED;
+52.9 s) on the same restricted copy of the GS-05 positions day as the GS-07 runs.
+- The re-derived segments serialized to the reviewed GS-07 events digest `4f661a14…`, so the
+  extract describes exactly the reviewed segments; no events file was written.
+- 19,168 display records: 494 `candidate`, 18,211 `below_min_span`, 230 `unknown`, 233 `open`
+  (equal to the GS-07 summary); 364,099 separation points (equal to the whole-day parity
+  contact total); 174,026 selected fixes; snapshot `99d28685…`; config hash `466568343ac0add1`.
+- The private display file (MMSIs, sha256 `bbe589ee…`, 19.6 MB) stays on the cluster and in a
+  git-ignored local path. Evidence: `docs/gs07_display_extract_yarn_run.json` and
+  `docs/gs07_display_extract_yarn_status.txt` (verbatim), pinned in `close_pair_snapshot.ANCHOR`
+  and by `TestCommittedDisplayRun`.
+- Built locally with the reviewed U1 pilot run as the gap layer, both layers are `PILOT_SAMPLE`.
+  In headless Chrome, on that verified build, the default view drew 494 candidate markers (cap 500); "all statuses" pages
+  as 39 pages of at most 500; the gap layer drew 217 rows and 119 markers, as in U1.
+- The real run exposed one builder mistake, fixed test-first: the builder required the extract's
+  code sha to equal the GS-07 run's, but the extract necessarily runs newer code. The events
+  digest is what binds the two; both code versions are now recorded.
+
+Not done yet:
+- The two layers are different days (close pairs 2024-01-02, gaps 2024-02-05). A same-day gap
+  layer for 2024-01-02 would need December 2023 data for its baseline; that is not planned for
+  this slice (T1: the 2023 file format is unchecked).
+- Not U2 acceptance: no two-reviewer labelling or label export with sampling weights (GS-10), no
+  dev-month output, one day and region only.
 
 ## GS-12 — completed (T2)
 
@@ -1129,8 +1194,8 @@ second-round fixes and 6 of the digest pinning made the suite fail (two further 
 Limits of the delivered U1 (carried to GS-17 where they are scope):
 - One evaluation day and one region. Multi-day / dev-month views, and how to display the
   February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
-- Gap detector only. No GS-07 close-pair events in U1: GS-07 ran one day on YARN (PR #54),
-  but its segments are not wired into the map.
+- Gap detector only. GS-07 close-pair events are not in U1; the GS-17 close-pair map slice
+  shows them on a separate page (in progress).
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector

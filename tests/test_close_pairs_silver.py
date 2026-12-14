@@ -277,6 +277,72 @@ class ClosePairsSilverTests(unittest.TestCase):
             self.assertFalse(receipt.exists())
             self.assertFalse(events.exists())
 
+    def run_driver_and_extract(self, d, expect=None):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import gs07_display_extract as ext
+        import gs07_silver_day as drv
+        src = Path(d) / "positions"
+        self.frame(self.two_vessels()).write.parquet(str(src))
+        receipt, events = Path(d) / "receipt.json", Path(d) / "events.jsonl"
+        common = ["--positions", str(src), "--source-date", DAY, "--region", "ny_bight"]
+        self.assertEqual(drv.main(common + ["--receipt", str(receipt), "--events", str(events)]), 0)
+        want = json.loads(receipt.read_text())["events"]["sha256"]
+        out = (Path(d) / "display_receipt.json", Path(d) / "display.jsonl")
+        rc = ext.main(common + ["--expect-events-sha256", expect or want, "--code-sha", "test",
+                                "--receipt", str(out[0]), "--display", str(out[1])])
+        return rc, receipt, events, out
+
+    def test_display_extract_describes_exactly_the_reviewed_segments(self):
+        from ghost_ships.ui import close_pair_display as disp
+        from ghost_ships.ui import close_pair_snapshot as snap
+        with tempfile.TemporaryDirectory() as d:
+            rc, receipt, events, (dreceipt, display) = self.run_driver_and_extract(d)
+            self.assertEqual(rc, 0)
+            r, dr = json.loads(receipt.read_text()), json.loads(dreceipt.read_text())
+            self.assertEqual(dr["status"], "gs07_display_ok_pair_with_yarn_status")
+            self.assertEqual(dr["events"], {"count": r["events"]["count"], "sha256": r["events"]["sha256"]})
+            self.assertEqual(dr["display"]["sha256"], hashlib.sha256(display.read_bytes()).hexdigest())
+            self.assertEqual(dr["segments_by_status"], r["summary"]["segments_by_status"])
+            self.assertEqual(dr["display"]["separation_points"], r["day_parity"]["segment_contacts"])
+            for k in ("source_date", "config_hash", "region"):
+                self.assertEqual(dr[k], r[k], k)
+            self.assertEqual(dr["source_snapshot"], r["selection"]["source_snapshot"])
+            recs = [json.loads(x) for x in display.read_text().splitlines()]
+            lines = events.read_text().splitlines()
+            self.assertEqual([x["segment_key"] for x in recs],
+                             [hashlib.sha256(x.encode()).hexdigest()[:32] for x in lines])
+            self.assertIn("367000001", display.read_text())       # private, with identifiers
+            self.assertNotIn("367000001", dreceipt.read_text())    # receipt: none
+            self.assertEqual(display.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(disp.DISPLAY_VERSION, dr["display_version"])
+            dr["code_sha"] = r["code_sha"]  # the driver run above records no code sha
+            dreceipt.write_text(json.dumps(dr))
+            doc = snap.build_snapshot(display, gs07_receipt=receipt, display_receipt=dreceipt,
+                                      page_size=500)
+            self.assertEqual(doc["data_provenance"], "UNVERIFIED_RUN")  # not the reviewed receipts
+            self.assertEqual(doc["manifest"]["segments_by_status"], r["summary"]["segments_by_status"])
+
+    def test_display_extract_refuses_unless_segments_match_the_reviewed_digest(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, _, _, (dreceipt, display) = self.run_driver_and_extract(d, expect="0" * 64)
+            self.assertEqual(rc, 1)
+            self.assertFalse(dreceipt.exists())
+            self.assertFalse(display.exists())
+
+    def test_display_extract_refuses_to_overwrite(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import gs07_display_extract as ext
+        with tempfile.TemporaryDirectory() as d:
+            display = Path(d) / "display.jsonl"
+            display.write_text("keep")
+            rc = ext.main(["--positions", str(Path(d) / "none"), "--source-date", DAY,
+                           "--region", "ny_bight", "--expect-events-sha256", "0" * 64,
+                           "--code-sha", "t", "--receipt", str(Path(d) / "r.json"),
+                           "--display", str(display)])
+            self.assertEqual(rc, 1)
+            self.assertEqual(display.read_text(), "keep")
+            self.assertFalse((Path(d) / "r.json").exists())
+
     def test_driver_refuses_before_running_if_either_output_exists(self):
         # Otherwise a stale receipt would leave a fresh identifier-bearing events file behind.
         sys.path.insert(0, str(ROOT / "scripts"))

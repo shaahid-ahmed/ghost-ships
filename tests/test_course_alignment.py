@@ -57,8 +57,9 @@ class TestCourseAlignment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing section"):
             validate_alignment(mutated, self.valid)
 
-    def test_rubric_inputs_are_still_marked_unknown(self):
-        self.assertGreaterEqual(self.text.count("**unknown**"), 3)
+    def test_rubric_inputs_record_gs16_confirmation(self):
+        self.assertIn("**confirmed: 35% of final course grade**", self.text)
+        self.assertGreaterEqual(self.text.count("**not specified by instructor (asked 2026-12-14)**"), 2)
         self.assertIn("GS-16", self.text)
 
     def test_every_course_technology_row_has_a_fallback(self):

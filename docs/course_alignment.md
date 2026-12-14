@@ -4,9 +4,9 @@ Purpose: make every graded unit traceable to an owner, an artifact and a gate, a
 of the proposal's five questions answerable **even if the full-year run fails**. Technical
 method stays in [`../PLAN.md`](../PLAN.md); this file is the grading-facing view.
 
-## 1. Confirmed rubric and remaining inputs (GS-16)
+## 1. Confirmed rubric and GS-16 inputs
 
-Source: product owner supplied the grading breakdown (125/125/125/40/20) and objectives on 2026-11-18; deadline (2026-11-29), deliverable (full runnable demo from deployed site), team size (5), stack/signed scope and instructor approval confirmed by owner on 2026-11-19 (GS-00). Remaining: project weight in final grade, individual-contribution grading, checkpoint dates.
+Source: product owner supplied the grading breakdown (125/125/125/40/20) and objectives on 2026-11-18; deliverable (full runnable demo from deployed site), team size (5), and stack/signed scope confirmed by owner on 2026-11-19 (GS-00), with final project weight (35%) and technology-mandate confirmation recorded on 2026-12-14 (GS-16).
 
 | Criterion | Points | Share of 435 |
 |---|---:|---:|
@@ -24,17 +24,16 @@ implementation status and acceptance artifacts per objective.
 Confirmed objectives: explain big-data/platform design principles; use/extend analytical
 algorithms; use MapReduce, Apache Spark, Dask and other large-data frameworks; implement
 profiling/cleaning; demonstrate computational reproducibility. The objective names these
-frameworks but does not explicitly say every project must use all of them. GS-16 still
-needs that instructor interpretation and the inputs below:
+frameworks without requiring every detector to use all of them (PO confirmed 2026-12-14):
 
 | Input | Status | Why it changes the plan |
 |---|---|---|
-| Project weight in final grade | **unknown** | Sets how much time the report/demo deserve vs. extra engineering |
-| Required vs. optional technologies | **confirmed: as decided (signed scope)** | Stack and signed scope are as decided per owner 2026-11-19; instructor approved — no re-decision; see technology_alignment for required/optional |
+| Project weight in final grade | **confirmed: 35% of final course grade** | 435 points represent 35% of the overall CS-GY 6513 grade (confirmed 2026-12-14) |
+| Required vs. optional technologies | **confirmed: Spark/HDFS core; MapReduce/Dask optional** | No strict per-component MapReduce/Spark/Dask mandate; MapReduce/Dask parity demos kept optional (see `technology_alignment.md`) |
 | Team size rule | **confirmed: 5 (proposal)** | Team of 5 confirmed in proposal (handles: shaahid-ahmed, AleenaBoscoK, vidnyu, vrathod07, seshxnk14); instructor approved as stated 2026-11-19 |
-| Deliverable formats and due dates | **confirmed: Nov 29, full runnable demo from deployed site** | Per proposal and owner confirmation 2026-11-19: hard deadline 2026-11-29, deliverable is full runnable demo from deployed site (not local-only) |
-| Individual-contribution grading | **unknown** | Whether each member is graded on their own question, a peer review, or only the team artifact |
-| Checkpoint/progress submissions | **unknown** | Could force an earlier freeze than our M2 gate |
+| Deliverable formats and due dates | **confirmed: full runnable demo from deployed site** | Original Nov 29 target passed; final demo and report delivery coordinated with PO |
+| Individual-contribution grading | **not specified by instructor (asked 2026-12-14)** | Using accurate per-member contribution statements and lane ownership in the report |
+| Checkpoint/progress submissions | **not specified by instructor (asked 2026-12-14)** | Tracked via GitHub milestones and PR gates (M0–M4) |
 
 Observed course topics (from local coursework file names only, `course_topics_snapshot.json`):
 HDFS + Hadoop MapReduce (A1), Spark/pandas analytics (A2), PySpark UDFs, Bloom filters, joins
@@ -130,7 +129,7 @@ demo an unrun path live.
 
 ## 7. Submission checklist (verify, don't assume)
 
-- [ ] Rubric, due date, deliverable formats and team-size rule confirmed in writing (GS-16)
+- [ ] Rubric (35% weight), deliverable format, and team-size rule recorded; individual grading and checkpoints noted as not specified by instructor (GS-16)
 - [ ] Repository: README, PLAN, reproduce instructions, environment lock, tests passing
 - [ ] 366-day manifest with per-day status, or an approved reduced scope stated as reduced
 - [ ] Each question's results with counts, unknown fractions, intervals; no bare percentages

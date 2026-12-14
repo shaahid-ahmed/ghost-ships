@@ -135,6 +135,38 @@ PYTHONPATH=src python -m ghost_ships.benchmark.q2 python PRIVATE_FIX_PACKET.json
   --repetitions 3 --cores 1 --memory-mb 1024
 ```
 
+## Measured development-window timing and limitations table
+
+All runs below executed on Darwin (macOS) over authorized bounded development
+packets (no holdout data, no source I/O or cold-start in the repeated timer,
+`memory_limit_enforced=false`, 3 warm repetitions after 1 warmup):
+
+| Workload | Input | Engine & config | Output count & parity | Warmup (s) | Median (s) |
+|---|---|---|---|---:|---:|
+| Q1 (`benchmark.q1`, GS-06) | 1,211,646 receipts (`2024-02-05` pilot) | Python reference (`cores=1`) | 2,640 events (`full_event_parity=true`) | 51.786 | 52.106 |
+| Q1 (`benchmark.q1`, GS-06) | 1,211,646 receipts (`2024-02-05` pilot) | Spark 3.5.3 `local[1]` (`2048m`) | 2,640 events (`full_event_parity=true`) | 46.101 | 43.193 |
+| Q1 (`benchmark.q1`, GS-06) | 1,211,646 receipts (`2024-02-05` pilot) | Spark 3.5.3 `local[2]` (`2048m`) | 2,640 events (`full_event_parity=true`) | 15.259 | 12.421 |
+| Q1 (`benchmark.q1`, GS-06) | 1,211,646 receipts (`2024-02-05` pilot) | Spark 3.5.3 `local[4]` (`2048m`) | 2,640 events (`full_event_parity=true`) | 21.325 | 14.798 |
+| Q2 (`benchmark.q2`, GS-07) | 174,026 fixes (`2024-01-02` `ny_bight`) | Python reference (`cores=1`) | 19,168 segments (`self_consistency_parity=true`, `independent_oracle=false`) | 8.187 | 7.875 |
+| Q3 (`benchmark.q3`, GS-08) | 299,993 rows (`2024-01-02` 00–01Z) | Python reference (`cores=1`) | 66 records (`self_consistency_parity=true`, `independent_oracle=false`) | 7.269 | 7.410 |
+
+Limitations: single-node local measurements only (not a multi-host YARN scaling
+study); `local[4]` is slightly slower than `local[2]` on 1.21M rows due to
+local shuffle/task overhead; Q2 and Q3 check Python repeatability only.
+
+### YARN cluster scaling (`nyu-dataproc-m`, 1,211,646 GS-06 receipts)
+
+Read-only `spark-submit --master yarn --deploy-mode client` runs
+(`--executor-cores 1 --executor-memory 1g --driver-memory 2g`, 1 warmup + 3
+repetitions, `output_sha256` `0e19ffddd73844a406a72bcc15af6aaffa605484984e210863180df72f430b06`,
+2,640 events):
+
+| Executors | YARN application ID | Startup (s) | Input setup (s) | Warmup (s) | Median (s) |
+|---:|---|---:|---:|---:|---:|
+| 1 | `application_1788279331828_16679` | 6.939 | 15.073 | 91.084 | 87.393 |
+| 2 | `application_1788279331828_16681` | 7.038 | 13.691 | 53.444 | 47.148 |
+| 4 | `application_1788279331828_16683` | 7.139 | 13.609 | 34.019 | 25.232 |
+
 ## Actual GS-08 identity-evidence benchmark adapter
 
 `ghost_ships.benchmark.q3` runs the merged GS-08 Python-reference

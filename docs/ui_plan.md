@@ -27,7 +27,7 @@ Owner: T2 (map/UI lane), with the question owners supplying the views they will 
 | Iteration | Milestone | What ships | Backed by | Acceptance |
 |---|---|---|---|---|
 | **U0** | M0 (done) | `dashboard/u0_review.html` — event table, filters, evidence panel, limits, abstention pills, synthetic banner | hand-written fixture | Opens via `make ui`; banner names the fixture; tests assert the banner, the schema keys and the absence of intent words |
-| **U1** | M1 (done, GS-12) | Pilot map + table: event markers, basemap, time brush, row↔map linking. Delivered U1 is `dashboard/u1_pilot_map.html` built from the GS-06 **one-day NY Bight pilot** (2024-02-05) via `scripts/build_ui_snapshot.py`; PO decision on #13 closed GS-12 on this cut. Multi-day / dev-month views (and the display cap they need) are GS-17 scope. Gap detector only: GS-07 close-pair events are not in U1: GS-07 has one real YARN day (PR #54) but its segments are not wired into the map (GS-17 scope) | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
+| **U1** | M1 (done, GS-12) | Pilot map + table: event markers, basemap, time brush, row↔map linking. Delivered U1 is `dashboard/u1_pilot_map.html` built from the GS-06 **one-day NY Bight pilot** (2024-02-05) via `scripts/build_ui_snapshot.py`; PO decision on #13 closed GS-12 on this cut. Multi-day / dev-month views (and the display cap they need) are GS-17 scope. Gap detector only: GS-07 close-pair events are not in U1; they are on the separate GS-17 close-pair map below | real pilot `gold/` records | Loads from a built snapshot; banner states pilot scope; marker count equals the manifest count |
 | **U2** | M2 | Review workspace: per-detector views, evidence charts (peer-coverage per bin, pair separation over time), two-reviewer labelling with reason codes, side-by-side flagged vs unflagged | dev-month detector output | A reviewer can label 50 events without leaving the UI; labels export with sampling weights for GS-10 |
 | **U3** | M3 | Replay console: live alert feed with provisional → final transitions, the three delay metrics, state/eviction counters, run-manifest page with per-day status | replay + full-year manifests | Alerts appear with correct clock semantics; a censored/evicted alert is visibly marked, not dropped |
 | **U4** | M4 | Demo build: five per-question views matching the presentation slots, bounded full-year extracts, uncertainty read-outs, GFW agreement panel (or its blocker), one-click example tour | full-year gold + evaluation | Demo script runs end to end inside the UI; every number on screen traceable to an artifact |
@@ -54,7 +54,31 @@ A React rewrite is explicitly out of scope unless the rubric rewards it.
 ```bash
 make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
 python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
+python3 scripts/build_close_pair_snapshot.py --display <private display.jsonl>   # then /u2_close_pairs.html
 ```
+
+**GS-17 slice toward U2 (in progress; PO decision on #18, 2026-12-14).**
+`dashboard/u2_close_pairs.html` has two separate layers, picked with the Detector filter and never
+drawn together: the GS-07 close-pair segments of one day (2024-01-02, NY Bight) and, per the PO
+decision on #18, the reviewed GS-06 gap candidates of the U1 pilot day (2024-02-05). Each layer has
+its own banner naming its day and provenance. The close-pair layer is on a map, linked to a table
+and an evidence panel with **pair separation over time** (one dot per observed contact, no line). Each marker is the pair's two observed fixes at their closest approach;
+no route or connecting line is drawn. Every segment is loaded and counted (`candidate`,
+`below_min_span`, `unknown`, `open`). The default view is `candidate`, and at most `ui_max_events`
+markers are drawn per page. The banner says proximity only: candidates for review, not findings
+or confirmed encounters, port context unknown. The detector filter keeps `close_pair` and `gap`
+separate. The gap layer is built by the unchanged U1 builder from the pilot run (same evidence
+contract and `PILOT_ANCHOR` digest check, so it is `PILOT_SAMPLE` only for the reviewed pilot). It
+shows every loaded disposition, including `unknown` gaps with their reason and censored gaps
+listed without a position; its banner reads "Q1 gaps: 2024-02-05 (pilot day; close pairs:
+2024-01-02) — …". 2024-01-02 is not used for gaps: its four-week baseline is in December 2023,
+outside the data, so every gap that day would be `unknown`.
+The snapshot is built from a private display extract (`scripts/gs07_display_extract.py`, run on
+YARN; it refuses unless the re-derived segments match the reviewed GS-07 `events.jsonl` digest)
+checked against its display receipt and the reviewed GS-07 receipt. It is labelled `PILOT_SAMPLE`
+only when both receipts are the committed, digest-pinned files (`close_pair_snapshot.ANCHOR`).
+This is **not** U2 acceptance: two-reviewer labelling, label export with sampling weights (GS-10)
+and dev-month output are still to come.
 
 `dashboard/app.py` stays a fail-fast stub; GS-12 delivered U0/U1 as static pages (U1 reads a
 built real-pilot snapshot). Any served application is GS-17 scope.
