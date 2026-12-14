@@ -1191,6 +1191,36 @@ Seshank (T5) agreed on #11 to the GS-06 grouping proposed there; this is the GS-
   receipts; no frozen calibration/holdout windows, rubric or reviewers (GS-10); nothing
   labelled. The shared key `review_stationary_max_km` (0.1) was approved by the PO on #97.
 
+### GS-06 sub-threshold controls, U2 (T1 slice; PO item 7 and strata declared on #11)
+
+The PO approved 30-60 min silences as a separate T1 slice on #11 (item 7): tests first, no change
+to the 60-min detector default, strata declared before counting. The declaration was posted on
+#11 before any count; this slice implements it as written.
+- `coverage_gaps_review.build_subthreshold_frame` reads a GS-10 inventory of a GS-06 run whose
+  only config change is `dark_gap_min_minutes: 30`. Silences of 30 to under 60 min are
+  candidates; a silence under 30 min means it is not such a run, and nothing is built.
+- Eligibility is the frame's own: `final`, both endpoint positions in the core box. Censored,
+  position-less and outside-core silences are counted at event level and never reviewed.
+- One vessel's eligible sub-threshold silences and all its silences of 60 min or more (censored
+  ones block from their start) are grouped by `review_unit_gap_minutes` (60). Slices come first
+  (`outside_slices`, `straddles_slice`, from the sub-threshold silences' own extent); then a unit
+  holding any silence of 60 min or more is excluded as `touches_60min_gap`, so no vessel-time is
+  reviewed in both frames.
+- Strata (4): `unflagged:subthreshold|{stationary|moving}|{dur_30-45m|dur_45-60m}`, stationary
+  when every member's endpoints are at most `review_stationary_max_km` (0.1 km) apart, band by the
+  longest member. Coverage status is not a stratum and no flagged unit is relabelled.
+- `scripts/gs06_review_frame.py --subthreshold` checks the events against the 30-min run's own
+  record and refuses one whose `config_hash` is not the shared config's with only
+  `dark_gap_min_minutes` at 30 (`103f1a7a9ad134a5`). The shared default stays 60
+  (`00172a02a29e41bf`).
+- Tests (`tests/test_coverage_gaps_review.py`, 11, observed failing first): declared strata,
+  joining regardless of coverage, exclusion by a 60-min or censored silence, event-level
+  accounting, manifest-shaped units with inventory refs, slices first, refusal of a non-30-min
+  run, bad rules, identifier-free summary, unchanged default, and a CLI refusal of the 60-min
+  record. 15 planted bugs, all caught.
+- Not done: no real counts. February needs a 30-min re-run of the month's detector on the
+  cluster (its raw days are there), which waits on its own run release. Calibration slice only.
+
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
 PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
