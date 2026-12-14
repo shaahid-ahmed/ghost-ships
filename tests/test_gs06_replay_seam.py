@@ -1,9 +1,8 @@
 """GS-06 side of the GS-09 seam: real file replay -> adapter, exact parity with coverage_gaps.detect.
 
-Synthetic fixtures only. Until the reviewed T4 change lands, merged replay gives a closed
-``unknown`` alert_id=None; ``t4_stand_in`` fills it with the PO-decided recipe so the GS-06 side
-can be tested now. ``test_until_t4_merged_replay_closed_gaps_are_refused`` pins the dependency:
-it starts failing when T4 lands, and the stand-in should then be removed.
+Synthetic fixtures only. The T4 alert-ID change (closed unknown gets a scope-bound episode_id
+from the gap-start observation rather than None) is now on main; the former stand-in and its
+signal test have been removed.
 """
 from __future__ import annotations
 
@@ -96,22 +95,12 @@ def replay(rows, lateness=0, snapshot=SNAP):
     return list(result.alerts)
 
 
-def t4_stand_in(alerts, rows, s):
-    """Stand-in for the reviewed T4 change: closed unknown gets the PO-decided alert ID."""
-    key = {(r.mmsi, r.t): r.row_key for r in rows}
-    out = []
-    for a in alerts:
-        if a.status == "unknown" and a.alert_id is None:
-            obs = Observation(a.window_start, key[(a.mmsi, int(a.window_start.timestamp()))])
-            a = dataclasses.replace(a, alert_id=episode_id(s, (a.mmsi,), (obs,), kind="alert"))
-        out.append(a)
-    return out
 
 
 def adapt(rows, alerts=None, *, lateness=0, days=ALL_DAYS, snapshot=SNAP, cfg=CFG):
     s = scope(snapshot)
     if alerts is None:
-        alerts = t4_stand_in(replay(rows, lateness, snapshot), rows, s)
+        alerts = list(replay(rows, lateness, snapshot))
     return seam.finalize_replay(s, cfg, rows, alerts, window_start=WIN[0], window_end=WIN[1],
                                 available_days=days, allowed_lateness_seconds=lateness)
 
@@ -193,7 +182,7 @@ class TestIdentity(unittest.TestCase):
     def test_canonical_id_comes_from_finalize_window_and_maps_the_replay_alert(self):
         rows = heard(scenario())
         s = scope()
-        alerts = {(a.mmsi, a.window_start): a for a in t4_stand_in(replay(rows), rows, s)}
+        alerts = {(a.mmsi, a.window_start): a for a in replay(rows)}
         key = {(r.mmsi, r.t): r.row_key for r in rows}
         for e in (x for x in adapt(rows)["events"] if x["status"] == "final"):
             mmsi, t = e["participants"][0], int(datetime.fromisoformat(e["window_start"].replace("Z", "+00:00")).timestamp())
@@ -220,11 +209,6 @@ class TestIdentity(unittest.TestCase):
 
 
 class TestDependencyAndRelease(unittest.TestCase):
-    def test_until_t4_merged_replay_closed_gaps_are_refused(self):
-        rows = heard(scenario())
-        with self.assertRaisesRegex(SeamError, "T4"):
-            adapt(rows, alerts=replay(rows))
-
     def test_lateness_holds_are_accounted_not_lost(self):
         rows = heard(scenario())
         lateness = 3 * 3600
@@ -240,7 +224,7 @@ class TestDependencyAndRelease(unittest.TestCase):
 class TestFailsClosed(unittest.TestCase):
     def setUp(self):
         self.rows = heard(with_quiet(scenario()))
-        self.alerts = t4_stand_in(replay(self.rows), self.rows, scope())
+        self.alerts = list(replay(self.rows))
         self.closed = next(i for i, a in enumerate(self.alerts) if a.status == "unknown" and a.mmsi == FOCAL)
 
     def refused(self, alerts=None, rows=None, msg="", **kw):
@@ -252,7 +236,7 @@ class TestFailsClosed(unittest.TestCase):
         alerts[self.closed] = dataclasses.replace(alerts[self.closed], **changes)
         return alerts
 
-    def test_baseline_accepts_the_stand_in(self):
+    def test_baseline_accepts_live_replay_alerts(self):
         self.assertTrue(adapt(self.rows, self.alerts)["events"])
 
     def test_wrong_alert_id(self):
