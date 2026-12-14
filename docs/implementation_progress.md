@@ -1084,6 +1084,42 @@ limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA
 satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
 a full-window re-run with the fixed client before GS-10; GS-10 matching.
 
+## GS-14 — planned (T1); completion checker ahead of the full-year run
+
+GS-14 stays **planned**: it depends on GS-10 and GS-13, and no full-year run exists. This slice
+adds the check the full-year claim must pass, so it is settled before the runs exist.
+
+`ghost_ships.detectors.gs14_completeness` (CLI `scripts/gs14_completeness.py`) reads committed
+GS-06 month runs, each a `yarn_month` report record plus its `q1_month_spec`, and nothing else:
+no data, no cluster. A run counts only if all of these hold:
+- the record passed with every check true, and its `receipt.spec_sha256` is the SHA-256 of the
+  exact spec file given (the spec is parsed from those bytes);
+- the snapshot recomputed from the spec's per-day hashes equals the spec's and the record's;
+- record and spec agree on month, config hash, detector version and region;
+- the evaluation days are the whole month and the baseline is the 28 days before it;
+- the source days are exactly baseline plus evaluation days, each with a lowercase SHA-256.
+
+Across counted runs there must be one detector version, config hash and region, and one SHA-256
+per source day wherever it appears (and equal to an optional release manifest). The year is
+`complete` only if each of the 366 days of 2024, Feb 29 included, is evaluated by exactly one
+counted run. Otherwise it is `incomplete`, with the missing, duplicated and rejected days
+listed: **a missing day blocks the full-year claim**. The verdict also records the boundary
+context: January's December-2023 baseline days with their hashes, and each month's censored
+events, including year-end censoring from the December run.
+
+Evidence: 17 tests (`tests/test_gs14_completeness.py`) cover a synthetic complete leap year,
+a missing month, a leap day dropped from a run, a month evaluated twice, runs outside 2024,
+failed or edited records, snapshot/config/region/month disagreements, a wrong baseline,
+malformed or extra source hashes, cross-run hash conflicts, the manifest check, CLI exit codes,
+and the real February record. 21 planted bugs, one per rule, were each caught by the tests.
+On the merged February run (`docs/q1_month_run.json` + `docs/q1_month_spec_2024-02.json`) the
+committed verdict `docs/gs14_completeness_2024.json` (aggregate only) is: run accepted,
+**29/366 days evaluated, 337 missing, status `incomplete`**, as it should be.
+
+Not covered here: running the remaining eleven months (GS-13 capacity approval comes first),
+the release-wide source manifest that `--source-manifest` would check against, and the
+detector-output side of reconciliation beyond the per-run event accounting the record carries.
+
 ## Other gates
 
 GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
