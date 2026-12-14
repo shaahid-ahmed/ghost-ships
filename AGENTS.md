@@ -93,16 +93,18 @@ GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
 including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
-GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
-checkpoint, bounded real one-day replay slice and exact eligible-batch parity
-are merged through #71. The T4 alert-ID slice mints/reuses a stable alert ID for a closed
-`unknown` under the verified scope; it does not finalize it. Provisional,
-retracted and unknown transitions are **not** GS-06 final or censored events;
-replay clocks are not sink-acknowledgement latency. `batch_alerts` recomputes
-the expected alert set independently of the state machine and must stay equal
-to `replay_day`. Keep GS-09 short of `completed` until GS-08 is completed and
-the GS-06/T1 coverage/baseline seam, canonical final IDs, finalization metrics
-and a runnable file-replay entrypoint land. GS-17/T2's deployed UI console
+GS-09 is `completed` (#85): the in-memory state, source-bound file driver,
+durable checkpoint, bounded real one-day replay slice, exact eligible-batch
+parity, the T4 alert-ID slice, the GS-06/T1 coverage/finalization seam (#79),
+finalization metrics (#81) and a runnable end-to-end file-replay entrypoint
+(`scripts/gs09_file_replay_seam_day.py`, receipt
+`docs/gs09_file_replay_seam_run.json`) are merged. Provisional, retracted and
+unknown transitions are **not** GS-06 final or censored events; replay clocks
+are not sink-acknowledgement latency. `batch_alerts` recomputes the expected
+alert set independently of the state machine and must stay equal to
+`replay_day`. Completion claims one bounded partial-day subset with
+`coverage_status=unknown`, not a full day, Spark/streaming or deployed replay,
+nor sink-acknowledgement timing. GS-17/T2's deployed UI console
 depends on GS-09; do not make GS-09 completion depend on GS-17 and create
 a dependency cycle. Reject same-time or late unsupported evidence visibly.
 
