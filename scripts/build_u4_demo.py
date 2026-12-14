@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""GS-17 U4 (bounded): build the demo page's data from committed, identifier-free receipts.
+
+    python3 scripts/build_u4_demo.py          # writes dashboard/data/u4_demo.json
+    make ui                                   # then open /u4_demo.html
+
+Every value is read from a named path in a receipt under docs/ and carries that receipt's
+sha256 (see ghost_ships.ui.demo_u4). A missing path, a non-scalar value, an identifier-like
+string or a zero denominator refuses the build; nothing is filled in by hand. Scope is one
+development month and single days, not a full year.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from ghost_ships.ui import demo_u4 as u4  # noqa: E402
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", type=pathlib.Path, default=ROOT / "dashboard" / "data" / "u4_demo.json")
+    args = ap.parse_args(argv)
+    data = u4.build(ROOT)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = args.out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
+    tmp.replace(args.out)
+    n = sum(len(v["metrics"]) + len(v["uncertainty"]) for v in data["views"]) + len(data["gfw"]["metrics"])
+    print(f"wrote {args.out} ({len(data['views'])} views, {n} receipt-backed values, "
+          f"calibration {data['views'][4]['calibration']['status']})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -56,6 +56,7 @@ make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
 python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
 python3 scripts/build_close_pair_snapshot.py --display <private display.jsonl>   # then /u2_close_pairs.html
 python3 scripts/u2_review.py draw|bundle|merge ...   # then /u2_review.html (U2 labelling, below)
+python3 scripts/build_u4_demo.py   # then /u4_demo.html (bounded U4: five question views + GFW panel, receipts only)
 ```
 
 **U2 labelling workspace (GS-17; format and PO decisions on #11, 2026-12-14).**
