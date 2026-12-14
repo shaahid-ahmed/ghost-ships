@@ -1154,6 +1154,33 @@ Seshank (T5) agreed on #11 to the GS-07 grouping proposed there (and Aleena's ma
   calibration/holdout windows, rubric or reviewers (GS-10); nothing labelled. The shared key
   `review_unit_gap_minutes` needs the PO's approval.
 
+### U2 labelling workspace (GS-17; format and PO decisions on #11)
+
+PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
+codes as a list plus a note, joined into `resolve`'s reason; full blinding for flagged and
+unflagged review; a thin T2 merge; holdout gated by `docs/gs10_approved_manifests.json`.
+- `ghost_ships.ui.review_u2`: `calibration_draw` (largest-remainder allocation over the frame's
+  strata, `sampling.draw_sample` with a seed that must differ from `sampling_seed`; refuses
+  holdout units), `load_review_set` (calibration record, or a GS-10 manifest only if
+  `manifest.read` reproduces it, it is `ready_for_owner_review` with a draw, and the PO listed its
+  fingerprint), `build_bundle` (drawn units only; observations per member segment; no stratum,
+  flagged/detector status, evidence label or degree; hash order), `merge` (two reviewers, exact
+  coverage, protocol codes, same bundle hash, adjudicator not a reviewer; GS-10's `resolve`,
+  `agreement_rate`, `weighted`; unresolved disagreements leave `needs_adjudication`).
+- `dashboard/u2_review.html` and `scripts/u2_review.py` (`draw`, `bundle`, `merge`).
+- Real calibration round from the 2024-01-02 development frame with the example protocol: 50
+  units (30 flagged over 10 strata, 20 N1), 466 segments; headless Chrome: one reviewer labelled
+  all 50 by keyboard and exported 50 votes; no blinded field on screen. Proportional allocation
+  left 8 small flagged strata (14 units) undrawn: with 18 flagged strata and 30 draws, GS-10 may
+  prefer fewer strata (asked on #93).
+- Tests: `tests/test_u2_review.py`, 25, observed failing first. 31 mutations: 26 caught; 5
+  equivalent, each caught by a later check (manifest status vs. draw, which `prepare` only sets
+  together; unit-in-draw and label checks behind the coverage check and `resolve`; the
+  same-reviewer check behind `resolve`'s two-reviewer rule; label-button gating behind `edit`'s
+  reviewer check).
+- Not done: real reviewers, GS-10's frozen rubric/codes/reviewers (the protocol file is an
+  example), holdout (no manifest approved). Not U2 acceptance yet.
+
 ## GS-12 — completed (T2)
 
 Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets
