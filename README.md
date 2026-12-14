@@ -70,8 +70,7 @@ Early T3 drafts of report sections live in [`docs/report/`](docs/report/):
 [`q5_gfw_and_validation.md`](docs/report/q5_gfw_and_validation.md) (T3 parts of 5.5 GFW access
 and comparability, and of section 7 threats to validity). They follow the skeleton in
 `docs/course_alignment.md` §5, cite only recorded artifacts, and mark every result not yet run.
-Q3 method, command and figures are **conditional on PR #39** (not merged; not runnable from this revision); GFW figures are rechecked against `docs/gfw_probe.md` and the pinned acceptance summary merged with GS-04 close (#38). The drafts say filtering can move Q3 speed edges in either direction and that a pattern split into single-track episodes yields no multi-track record. GS-15
-(holdout evaluation, demo and report assembly) has **not** started and stays `planned`.
+**PR #39 and PR #46 have merged**, so the Q3 method, code, design record and probe script are present and runnable from this revision; the prefix-probe command in `q3_identities.md` now runs here, though its figures are still the author-reported values from PR #39's review and have not been independently re-run from this checkout (no raw archive access here) — re-verify before citing them as final. The split-pattern description is updated to match merged behavior: a whole-run multi-track pattern split by an episode gap is reported as a `split_patterns` record (`censored_by_episode_gap`), never silently dropped, though a cross-gap speed edge alone can still report nothing if its clock-bounded speed stays under the threshold. GFW figures are rechecked against `docs/gfw_probe.md` and the pinned acceptance summary merged with GS-04 close (#38). GS-15 (holdout evaluation, demo and report assembly) has **not** started and stays `planned`.
 
 The T1 draft [`q1_gaps.md`](docs/report/q1_gaps.md) covers the reference-layers part of section 2
 (GS-03), the Q1 method 4.1, Q1 results 5.1 (pilot day, injected-omission controls, the February
@@ -256,7 +255,7 @@ the README gate to subsequent PRs.
 | Source code/code quality | 20 |
 | **Total** | **435** |
 
-Deadline 2026-11-29, team size 5, stack/signed scope and instructor approval confirmed (GS-00, 2026-11-19); remaining to confirm: project weight in final grade, individual-contribution grading, checkpoint dates (GS-16). Each technology claim needs real execution evidence; each research question needs an analysis artifact and explicit limitations. Report actual contributions and assistance accurately.
+Team size 5, deployed-demo deliverable, and stack confirmed (GS-00, 2026-11-19); GS-16 confirmed 35% final project weight and Spark/HDFS core with MapReduce/Dask optional (2026-12-14; individual grading and checkpoints not specified by instructor, original Nov 29 target passed). Each technology claim needs real execution evidence; each research question needs an analysis artifact and explicit limitations. Report actual contributions and assistance accurately.
 
 ## Documentation and layout
 
