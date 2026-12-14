@@ -581,7 +581,7 @@ retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
-## GS-08 — in progress (T3), reference implementation and prefix probe
+## GS-08 — completed (T3), reference implementation, persisted-silver reader and one YARN day
 
 `ghost_ships.detectors.identity_evidence` consumes GS-05 `silver/positions` rows through a
 strict validator and keeps three paths separate: duplicates (same MMSI/second/point; row keys
