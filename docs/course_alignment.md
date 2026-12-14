@@ -138,3 +138,7 @@ demo an unrun path live.
 - [ ] GFW attribution and third-party data terms respected; no redistributed data in the repo
 - [ ] Accurate per-member contribution/assistance statement; Git author policy distinguished from actual academic contributions
 - [ ] Backup demo recording; slides exported to PDF
+
+## GS-16 confirmation (PO, 2026-12-14)
+
+**Final project weight: 35% of grade.** No strict per-component technology requirements confirmed (no mandatory MapReduce/Spark/Dask per-detector rule). Deliverable: full runnable demo from deployed site. No rubric-conditional components need to be cut on the basis of technology mandates.

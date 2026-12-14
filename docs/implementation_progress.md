@@ -428,7 +428,7 @@ evaluation plus 28 baseline published days; none exists yet), more regions and m
 measurement, injected controls on other days/regions/window lengths, holdout review of the
 thresholds (GS-10) and the full-year run (GS-14).
 
-## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
+## GS-09 — completed (replay state, driver, checkpoint, real-day slice, end-to-end seam run merged)
 
 `replay.state` models one event-time-ordered MMSI with separate replay UTC
 and historical source time. It emits provisional alerts after the strict
@@ -436,12 +436,15 @@ threshold, retracts on short returns, and records unresolved closed candidates
 as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
 same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
-missing source-window rejection. GS-09 is now **`in_progress`** on the merged
-task manifest: the in-memory replay state, the file-source driver, durable
-checkpoint, a real one-day slice and exact eligible-batch parity are merged
-(PRs through #61 and the batch-parity PR). Still missing for completion:
-coverage peer/baseline classification and compatible canonical IDs (GS-06
-integration), separate finalization metrics, and a deployed replay.
+missing source-window rejection. GS-09 is **`completed`** on the merged task
+manifest (#85): the in-memory replay state, the file-source driver, durable
+checkpoint, a real one-day slice, exact eligible-batch parity, the T4 alert-ID
+slice, the GS-06/T1 coverage/finalization seam (#79), finalization metrics
+(#81) and a runnable end-to-end file-replay entrypoint have landed. Completion
+does not claim a full day, Spark/streaming or deployed replay,
+sink-acknowledgement timing, or any `coverage_status` other than `unknown`
+(the single-day run supplied no baseline day). GS-17/T2's deployed UI console
+depends on GS-09 and must not be made a prerequisite of GS-09 itself.
 
 ### GS-09 exact eligible-batch parity (merged)
 
@@ -451,7 +454,8 @@ one verified day of eligible receipts. Working per MMSI over the event-time
 sequence, it marks a closed candidate gap (`unknown`) for each consecutive pair
 whose source silence strictly exceeds `min_gap_seconds`, but only once the
 per-MMSI event-time watermark has advanced `allowed_lateness_seconds` past the
-gap end (so a gap ending at an MMSI's last observed event is never released);
+gap end (with positive allowed lateness, a gap ending at an MMSI's last
+observed event is not released; with zero lateness it releases at the return);
 and a single trailing open `provisional` for an MMSI's last event when the
 **global** timeline extends more than `min_gap_seconds` past it. It never
 produces `retracted` (a file replay has no idle tick before a short return) or
@@ -475,13 +479,32 @@ reproduces (closed `unknown` released per MMSI at `>= allowed_lateness_seconds`
 past the gap end; trailing `provisional` on the global timeline at
 `> min_gap_seconds`; no `retracted` in a file replay) is now stated as a spec in
 `docs/gs09_gs06_integration_contract.md`, so parity is a check against the spec,
-not only against the engine. The contract also records that a file-replay closed
-`unknown` carries `alert_id = None` (mapped to a GS-06 canonical event by window
-identity), and flags as an open GS-09×GS-06 decision — to settle before the
-`finalize_window` integration — whether a closed gap should instead mint its own
-`kind="alert"` id. `scripts/gs09_real_day_replay.py` now also asserts and records
-`batch_parity_matches_independent_recompute` on the real bounded slice, so the
-next real run captures parity beyond the synthetic scenarios.
+not only against the engine. The PO has now settled the mapping choice: a
+closed `unknown` mints the existing `kind="alert"` `episode_id` from the gap's
+start Observation under the verified scope when no provisional preceded it,
+and reuses the provisional ID otherwise. `replay.state` and the independent
+`batch_alerts` oracle now agree on this ID in fixture tests; the window
+identity is a verification key, not an alternative mapping scheme. Replay
+still emits only `pending_gs06` and never a final/censored/canonical event.
+The GS-06/T1 adapter and `finalize_window` integration remain outstanding.
+`scripts/gs09_real_day_replay.py` now asserts and records
+`batch_parity_matches_independent_recompute` and
+`closed_unknown_alert_ids_present` without publishing the private IDs.
+On 2026-12-14 UTC the retained #61 Jan-2 00:00–01:00 `heard_at` slice was
+rerun locally from `heard_at_hour0.parquet` (SHA-256
+`73771011ae110336fed09db4098a02b4017ad54fd73850146c098e055cf48563`),
+not re-fetched from HDFS. The generated identifier-free receipt is
+`docs/gs09_real_day_replay_alert_ids_run.json` (SHA-256
+`c4750552782caef7d6faa36218734b198479bb6bdec92a6ba929298edaa64f7b`,
+pinned in `tests/test_gs09_real_day_replay.py`). It agrees with #61 on its
+source snapshot, observed window, 299,993 rows / 11,420 MMSIs, 53 conflicting
+rows deferred, 299,940 clean rows, and 2,439 transitions (792 provisional,
+1,647 unknown); the independent batch parity and all 1,647 closed-unknown
+alert IDs passed. This is a local rerun of the *retained* bounded slice,
+not a new cluster read, full-day result or GS-06 finalization. GS-09 later
+completed in #85, once the GS-06 seam (#79), the finalization metrics (#81) and
+the runnable file-replay entrypoint landed.
+The GS-17/T2 deployed UI console comes after GS-09, not before it.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
 
@@ -555,7 +578,24 @@ invariance (60 s vs single window: identical ordered alerts and final states),
 and a mid-run checkpoint save→restore that reproduced identical state and
 finished without re-emitting a past alert. Still bounded: one hour of one day,
 no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
-live feed; GS-09 is `in_progress` on the manifest (real one-day slice merged in #61).
+live feed; this slice merged in #61 and GS-09 later completed in #85.
+
+### GS-09 end-to-end bounded file replay → GS-06 seam (completed, #85)
+
+`scripts/gs09_file_replay_seam_day.py` runs the whole pipeline on one verified
+silver `heard_at` slice: PyArrow read plus exact schema validation
+(acquisition), `replay_day` per MMSI (processing), then
+`finalize_replay` from the GS-06 seam (finalization), with the three stopwatch
+times recorded separately. The identifier-free receipt
+`docs/gs09_file_replay_seam_run.json` (SHA-256 `8a0813a9…`, pinned in
+`tests/test_gs09_file_replay_seam.py`, snapshot `99d28685…`) records 18,917
+clean rows, 0 deferred conflict MMSIs, **3,141 replay transitions** (2,998
+`unknown` + 143 `provisional`), 2,998 finalized, 152 held, 143 censored, 0
+refused, with `finalized + held = closed_gaps = 3,150`; independent batch
+parity held and `coverage_status` is `unknown` for every finalized event
+because no baseline day was supplied. Not a full day, Spark run or live feed;
+`Transition.finalization_seconds` stays `None` by design and
+`finalize_window(published=…)` is still not populated from existing records.
 
 ## GS-13 — in progress, not approved
 
@@ -719,13 +759,13 @@ before any full-year run. The PO still needs a defensible full-year row model,
 independently measured current home quota/free/used readings, publish/retention
 and replication decisions, and gold sizing. GS-13 stays `in_progress`.
 
-## GS-06 → GS-09 seam — draft adapter (T1), not integrated yet
+## GS-06 → GS-09 seam — adapter (T1, #79) on the T4 alert IDs (#78)
 
 PO decision (#71, #15): a closed file-replay `unknown` gets
 `alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")`, reusing a
 provisional's ID when one was emitted. `(source_snapshot, MMSI, window_start, window_end)` is a
 verification key, not the mapping key. T4 changes `replay.state`, `batch_alerts` and the
-contract; this GS-06-owned adapter is the other half and stays dependent on that reviewed change.
+contract (#78); this GS-06-owned adapter (#79) is the other half.
 
 `ghost_ships.detectors.gs06_replay_seam.finalize_replay` takes the replay's alerts, the same
 verified receipts (`HeardRow`: silver row key and position), and the verified window and
@@ -756,10 +796,28 @@ Evidence (`tests/test_gs06_replay_seam.py`, 27 tests, real `replay_day` on synth
 - lateness holds are accounted for, not lost;
 - every fail-closed path. 17 planted bugs, one per rule, were all caught.
 
-Open before calling the seam integrated: the T4 change (until then a test asserts that merged
-replay output is refused, and a labelled stand-in supplies the IDs); a run on a real silver day;
-and whether a gap across a missing source day should be finalized at all. Today it follows
-`detect`: final, coverage `unknown`, `ingestion_hole`.
+Since #78 the replay mints the closed-gap alert IDs itself, so the tests use its own output
+with no stand-in: they check that its closed-gap IDs follow the PO recipe and that a closed gap
+without one is still refused. PO answers on #79: keep `detect`'s IDs as `oracle_*`; finalize a
+gap across a missing source day as `detect` does (coverage `unknown`, `ingestion_hole`); refusing
+same-time multi-row endpoints is correct while the replay fails closed on them. Still open: a run
+on a real silver day, and populating `finalize_window(published=…)` from existing records so late
+evidence yields aliases.
+
+Finalization metrics (PO decision on #81: aggregate counts, no timing; GS-09 keeps
+`finalization_seconds = None` for file replays). `finalize_replay` also returns `metrics`:
+- `closed_gaps`: every closed gap in the verified receipts, always equal to `finalized + held`
+  (the adapter raises if it does not balance);
+- `by_coverage`: `finalized` split over `supported` / `coverage_drop` / `unknown`, with every
+  state present even when zero;
+- `censored`: right-censored silences at the verified window end;
+- `refused`: always 0 in a returned result, since any refusal raises `SeamError` for the whole
+  run rather than dropping a gap.
+
+The metrics hold no vessel identifiers. Tests check them against `coverage_gaps.detect` on the
+supported, coverage-drop and sparse fixtures, a missing baseline day, and a lateness hold. 5
+planted bugs (held, closed-gap, censored and coverage counts, and a missing zero state) were
+all caught.
 
 ## Report drafts (T3 sections; GS-15 not started)
 
@@ -1166,7 +1224,7 @@ detector-output side of reconciliation beyond the per-run event accounting the r
 
 ## Other gates
 
-GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
+GS-00 completed with deadline, approved scope and roster recorded; GS-16 completed in #87
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is

@@ -4,11 +4,10 @@ Owned by GS-06/T1. Kept out of ``ghost_ships.replay`` on purpose: the replay nev
 ``final``, ``censored`` or a coverage state; this adapter does, and only from verified source
 evidence (``docs/gs09_gs06_integration_contract.md``).
 
-**Depends on the reviewed T4 change (not merged yet).** PO decision on #71/#15: a closed
-file-replay ``unknown`` carries ``alert_id = episode_id(scope, (mmsi,), (gap_start_observation,),
-kind="alert")``, reusing the provisional's ID when one was emitted. Merged ``replay.state`` still
-gives such a gap ``alert_id = None``; this adapter refuses it (``SeamError``) rather than
-inventing a mapping, so the seam is not integrated until T4 lands.
+PO decision on #71/#15, implemented in ``replay.state`` by #78: a closed file-replay ``unknown``
+carries ``alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")``, reusing
+the provisional's ID when one was emitted. A closed gap without an ``alert_id`` is refused
+(``SeamError``) rather than mapped some other way.
 
 Inputs: the replay's alerts, the same verified receipts (``HeardRow``: one silver ``heard_at``
 row with its row key and position), and the verified source window and available days. For each
@@ -26,6 +25,14 @@ listed as ``held`` because the replay's own release rule withholds it (the MMSI'
 less than ``allowed_lateness_seconds`` past the gap end). A closed gap the replay should have
 released but did not is an error, never silently dropped. Right-censoring uses the verified
 ``window_end`` (``coverage_gaps.censored_event``), not replay-clock time.
+
+Per-run finalization metrics (PO decision on #81): ``metrics`` holds aggregate counts only, no
+timing (GS-09 keeps ``finalization_seconds = None`` for file replays):
+``closed_gaps`` (every closed gap in the verified receipts) = ``finalized`` + ``held``;
+``by_coverage`` splits ``finalized`` over ``supported`` / ``coverage_drop`` / ``unknown``;
+``censored`` counts right-censored silences at the verified window end; ``refused`` is always 0
+in a returned result, because any refusal raises ``SeamError`` for the whole run instead of
+dropping a gap. The counts carry no vessel identifiers.
 
 Event records are ``coverage_gaps`` records (same geometry, evidence, limitations), with:
 ``event_id`` = canonical ``finalize_window`` ID (final), ``alert_id`` = replay alert ID,
@@ -45,8 +52,8 @@ from datetime import datetime, timezone
 from ghost_ships.detectors import coverage_gaps as cg
 from ghost_ships.lake.event_identity import IdentityScope, Observation, episode_id, finalize_window
 
-PENDING_T4 = ("closed file-replay unknown has no alert_id; needs the reviewed T4 replay.state change "
-              "(PO decision on #71/#15) before the seam can finalize it")
+MISSING_ALERT_ID = ("closed file-replay unknown has no alert_id; the replay must mint the PO-decided "
+                    "episode_id (#71/#15, #78) before the seam can finalize it")
 
 
 class SeamError(ValueError):
@@ -112,7 +119,7 @@ def _row_keys(rows, window_start, window_end, days):
 
 def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_start: int,
                     window_end: int, available_days, allowed_lateness_seconds: int) -> dict:
-    """GS-06 events for one verified file replay. Returns {"events": [...], "held": [...]}."""
+    """GS-06 events for one verified file replay. Returns {"events", "held", "metrics"}."""
     p, chash = _check_scope(scope, cfg)
     if allowed_lateness_seconds < 0:
         raise SeamError("allowed_lateness_seconds must be nonnegative")
@@ -154,7 +161,7 @@ def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_sta
         if (a.mmsi, ts) in released:
             raise SeamError("replay closed gap emitted twice")
         if a.alert_id is None:
-            raise SeamError(PENDING_T4)
+            raise SeamError(MISSING_ALERT_ID)
         if a.alert_id != alert_for(a.mmsi, ts):
             raise SeamError("closed-gap alert_id is not the PO-decided episode_id of the gap start")
         released.add((a.mmsi, ts))
@@ -186,4 +193,12 @@ def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_sta
             rec.update(oracle_alert_id=rec["alert_id"], alert_id=alert_for(mmsi, point[0]))
             events.append(rec)
     events.sort(key=cg.event_sort_key)
-    return {"events": events, "held": held}
+    finals = [e for e in events if e["status"] == "final"]
+    by_coverage = {state: 0 for state in cg.COVERAGE_STATES}
+    for e in finals:
+        by_coverage[e["coverage_status"]] += 1
+    metrics = {"closed_gaps": len(gaps), "finalized": len(finals), "held": len(held), "refused": 0,
+               "censored": sum(e["status"] == "censored" for e in events), "by_coverage": by_coverage}
+    if metrics["finalized"] + metrics["held"] != metrics["closed_gaps"]:
+        raise SeamError("closed-gap accounting does not balance")
+    return {"events": events, "held": held, "metrics": metrics}

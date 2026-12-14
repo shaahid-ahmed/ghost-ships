@@ -127,7 +127,9 @@ def step(state: ReplayState, arrivals: tuple[tuple[Observation, datetime], ...] 
         watermark = state.max_event_at - timedelta(seconds=state.allowed_lateness_seconds)
         ready = tuple(p for p in state.pending if p.end.at <= watermark)
         for p in ready:
-            out.append(Transition("unknown", p.alert_id, None, at,
+            alert_id = p.alert_id or episode_id(
+                state.scope, (state.participant,), (p.start,), kind="alert")
+            out.append(Transition("unknown", alert_id, None, at,
                                   (p.end.at - p.start.at).total_seconds(),
                                   (at - trigger_acquired).total_seconds(),
                                   window_start=p.start.at, window_end=p.end.at))
