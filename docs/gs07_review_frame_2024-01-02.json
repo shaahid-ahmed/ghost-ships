@@ -1,0 +1,54 @@
+{
+  "by_slice_and_stratum": {
+    "development flagged:all_candidate|span_2-4h|degree_1": 1,
+    "development flagged:all_candidate|span_2-4h|degree_2-3": 11,
+    "development flagged:all_candidate|span_2-4h|degree_4+": 81,
+    "development flagged:all_candidate|span_4-8h|degree_1": 1,
+    "development flagged:all_candidate|span_4-8h|degree_2-3": 3,
+    "development flagged:all_candidate|span_4-8h|degree_4+": 79,
+    "development flagged:all_candidate|span_8-24h|degree_1": 2,
+    "development flagged:all_candidate|span_8-24h|degree_2-3": 4,
+    "development flagged:all_candidate|span_8-24h|degree_4+": 29,
+    "development flagged:mixed|span_2-4h|degree_1": 5,
+    "development flagged:mixed|span_2-4h|degree_2-3": 13,
+    "development flagged:mixed|span_2-4h|degree_4+": 100,
+    "development flagged:mixed|span_4-8h|degree_1": 1,
+    "development flagged:mixed|span_4-8h|degree_2-3": 11,
+    "development flagged:mixed|span_4-8h|degree_4+": 52,
+    "development flagged:mixed|span_8-24h|degree_1": 1,
+    "development flagged:mixed|span_8-24h|degree_2-3": 1,
+    "development flagged:mixed|span_8-24h|degree_4+": 15,
+    "development unflagged:n1_fragmented": 385
+  },
+  "config_hash": "466568343ac0add1",
+  "counts": {
+    "excluded_segments": 10873,
+    "segments": 19168,
+    "units": 4556
+  },
+  "excluded": {
+    "abstention_only": 38,
+    "censored_open": 55,
+    "contains_abstention": 195,
+    "short_proximity": 3473
+  },
+  "flagged": 410,
+  "frame_units": 795,
+  "kind": "gs07_review_frame_summary",
+  "member_segments": 8295,
+  "receipt": "gs07_silver_day_parity_yarn_run.json",
+  "receipt_sha256": "4f661a149eb17a047929219296a14de5ad18078d312afe34ea0b47c51a0a6f96",
+  "rules": {
+    "min_span_hours": 2.0,
+    "review_unit_gap_minutes": 60
+  },
+  "slices": {
+    "development": {
+      "end": "2024-01-03T00:00:00Z",
+      "region": "ny_bight@gs07-receipt",
+      "start": "2024-01-02T00:00:00Z"
+    }
+  },
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "unflagged": 385
+}
