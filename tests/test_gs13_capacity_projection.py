@@ -101,6 +101,16 @@ class CapacityProjectionTests(unittest.TestCase):
         self.assertEqual(by["ak12486_nyu_edu"].used_bytes, mod.AK12486_USED_BYTES)
         self.assertGreater(by["ak12486_nyu_edu"].used_bytes, 0)  # not a used=0 placeholder
 
+    def test_vsr6010_measured_gate1_quota_shard4_consent(self):
+        os = mod.owners(measured_only=False)
+        by = {o.owner: o for o in os}
+        self.assertIn("vsr6010_nyu_edu", by)
+        self.assertEqual(by["vsr6010_nyu_edu"].used_bytes, mod.VSR6010_USED_BYTES)
+        self.assertGreater(by["vsr6010_nyu_edu"].used_bytes, 0)  # not a used=0 placeholder
+        self.assertEqual(by["vsr6010_nyu_edu"].quota_bytes, mod.HOME_QUOTA_BYTES)
+        self.assertEqual(by["vsr6010_nyu_edu"].free_bytes,
+                         mod.HOME_QUOTA_BYTES - mod.VSR6010_USED_BYTES)
+
 
 if __name__ == "__main__":
     unittest.main()

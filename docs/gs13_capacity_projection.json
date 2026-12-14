@@ -3,7 +3,7 @@
   "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
   "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
   "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
-  "sn4272 directly measured 2026-12-14; ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vsr6010/vv2466/sm13107 placeholders at used=0 (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan \u2014 GS-14 stop gate).",
+  "sn4272 and vsr6010 directly measured (2026-12-14); ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vv2466/sm13107 remain used=0 placeholders (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan \u2014 GS-14 stop gate; vsr6010 gave Gate 1 quota + Shard 4 consent on #15, 2026-12-14).",
   "Measured cluster replication is 1; R=3 shown only as sensitivity.",
   "Cluster free: 4.0 T / 2.6 T used / 1.3 T available (63% used); re-measured 2026-12-14 from hdfs dfs -df /; re-measure at run time."
  ],
@@ -66,9 +66,9 @@
     "days_assigned": 366,
     "owner_totals_gib": {
      "ak12486_nyu_edu": 459.7,
-     "sm13107_nyu_edu": 10.3,
+     "sm13107_nyu_edu": 0.0,
      "sn4272_nyu_edu": 469.9,
-     "vsr6010_nyu_edu": 0.0,
+     "vsr6010_nyu_edu": 10.3,
      "vv2466_nyu_edu": 0.0
     },
     "status": "capacity_fit_only_not_approval",

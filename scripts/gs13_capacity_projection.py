@@ -14,6 +14,7 @@ nyu-dataproc-m, 2026-12-13):
   - quarantine                               0 B (measured: 0 structural rows over 4 real days)
   - cluster HDFS free                        1,419,047,407,616 B (~1.29 TiB; total 3.9 TiB, 63% used)
   - sn4272 home: 500 GiB quota, ~4.7 GiB used
+  - vsr6010 home: 500 GiB quota, ~0.43 GiB used (hdfs -count -q, 2026-12-14; Gate 1/Shard 4 on #15)
 Measured per-day row counts (four seasonally-spread real days):
   2024-01-02 7,292,731 | 2024-04-15 8,498,228 | 2024-07-15 9,842,280 | 2024-10-15 8,290,061
 
@@ -56,6 +57,7 @@ HEADROOM_FRACTION = 0.30                       # 30% reserved; from capacity_wor
 HOME_QUOTA_BYTES = 500 * 2**30
 SN4272_USED_BYTES = 4_998_187_013             # ~4.65 GiB; hdfs -count -q /user/sn4272_nyu_edu, 2026-12-14
 AK12486_USED_BYTES = round(13.9 * 2**30)      # approximate: 13.9 G author-reported (q1_coverage_gaps.md)
+VSR6010_USED_BYTES = 462_450_198              # ~0.431 GiB; hdfs -count -q /user/vsr6010_nyu_edu, 2026-12-14
 MEASURED_AT = "2026-12-14"
 GIB = 2**30
 
@@ -179,8 +181,13 @@ def owners(measured_only: bool) -> list:
         OwnerCapacity("ak12486_nyu_edu", HOME_QUOTA_BYTES,
                       HOME_QUOTA_BYTES - AK12486_USED_BYTES, reserve,
                       measured_at="2026-12-11", used_bytes=AK12486_USED_BYTES),
+        # vsr6010 (Lane T3): directly measured, hdfs -count -q /user/vsr6010_nyu_edu, 2026-12-14.
+        # Gate 1 quota + Shard 4 consent given on #15.
+        OwnerCapacity("vsr6010_nyu_edu", HOME_QUOTA_BYTES,
+                      HOME_QUOTA_BYTES - VSR6010_USED_BYTES, reserve,
+                      measured_at=MEASURED_AT, used_bytes=VSR6010_USED_BYTES),
     ]
-    for name in ("vv2466_nyu_edu", "vsr6010_nyu_edu", "sm13107_nyu_edu"):
+    for name in ("vv2466_nyu_edu", "sm13107_nyu_edu"):
         out.append(OwnerCapacity(name, HOME_QUOTA_BYTES, HOME_QUOTA_BYTES, reserve,
                                  measured_at=MEASURED_AT, used_bytes=0))
     return out
@@ -227,7 +234,7 @@ def main(argv=None) -> int:
             "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
             "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
             "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
-            "sn4272 directly measured 2026-12-14; ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vsr6010/vv2466/sm13107 placeholders at used=0 (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan — GS-14 stop gate).",
+            "sn4272 and vsr6010 directly measured (2026-12-14); ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vv2466/sm13107 remain used=0 placeholders (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan — GS-14 stop gate; vsr6010 gave Gate 1 quota + Shard 4 consent on #15, 2026-12-14).",
             "Measured cluster replication is 1; R=3 shown only as sensitivity.",
             "Cluster free: 4.0 T / 2.6 T used / 1.3 T available (63% used); re-measured 2026-12-14 from hdfs dfs -df /; re-measure at run time.",
         ],
