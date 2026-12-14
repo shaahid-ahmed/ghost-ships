@@ -79,6 +79,8 @@ def check_run(record: dict, spec: dict, spec_bytes: bytes, *, baseline_days: int
 
     ``spec`` must be ``json.loads(spec_bytes)``; ``check_year`` parses it so the two cannot differ."""
     bad = []
+    if record.get("record_kind") == "threshold_rerun" or record.get("gs14_month") is False:
+        bad.append("record is a threshold re-run, not a GS-14 month (PO release on #11)")
     if record.get("status") != "passed" or record.get("ok") is not True:
         bad.append("record status is not passed")
     if record.get("mode") != "yarn_month":
