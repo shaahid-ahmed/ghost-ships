@@ -16,21 +16,6 @@ SPEC = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mod)
 
-from pyspark.sql import SparkSession
-from pyspark.sql.types import (StructType, StructField, StringType, DoubleType,
-                                BooleanType, LongType, ArrayType, TimestampType)
-
-SCHEMA = StructType([
-    StructField("date", StringType()), StructField("source_date", StringType()),
-    StructField("source_file", StringType()), StructField("source_sha256", StringType()),
-    StructField("source_row_key", StringType()), StructField("source_snapshot", StringType()),
-    StructField("schema_version", StringType()), StructField("mmsi", StringType()),
-    StructField("event_time_utc", TimestampType()), StructField("longitude", DoubleType()),
-    StructField("latitude", DoubleType()), StructField("sog_knots", DoubleType()),
-    StructField("qc_flags", ArrayType(StringType())), StructField("same_time_conflict", BooleanType()),
-    StructField("duplicate_multiplicity", LongType()),
-])
-
 POSITION_FIELDS = ("date", "source_date", "source_file", "source_sha256", "source_row_key",
                     "source_snapshot", "schema_version", "mmsi", "event_time_utc", "longitude",
                     "latitude", "sog_knots", "qc_flags", "same_time_conflict",
@@ -44,8 +29,28 @@ def _row(hour, minute, mmsi="367000001"):
 
 
 class Gs11DevWindowPacketTests(unittest.TestCase):
+    """Skipped (not failed) when pyspark or Java is absent, so the stdlib CI job runs
+    anywhere; `make test-spark` installs requirements-dev.lock and runs these for real."""
+
     @classmethod
     def setUpClass(cls):
+        try:
+            from pyspark.sql import SparkSession
+            from pyspark.sql.types import (StructType, StructField, StringType, DoubleType,
+                                            BooleanType, LongType, ArrayType, TimestampType)
+        except ImportError:
+            raise unittest.SkipTest("pinned optional pyspark unavailable")
+        cls.SCHEMA = StructType([
+            StructField("date", StringType()), StructField("source_date", StringType()),
+            StructField("source_file", StringType()), StructField("source_sha256", StringType()),
+            StructField("source_row_key", StringType()), StructField("source_snapshot", StringType()),
+            StructField("schema_version", StringType()), StructField("mmsi", StringType()),
+            StructField("event_time_utc", TimestampType()), StructField("longitude", DoubleType()),
+            StructField("latitude", DoubleType()), StructField("sog_knots", DoubleType()),
+            StructField("qc_flags", ArrayType(StringType())),
+            StructField("same_time_conflict", BooleanType()),
+            StructField("duplicate_multiplicity", LongType()),
+        ])
         cls.spark = (SparkSession.builder.master("local[1]").appName("gs11-packet-test")
                      .config("spark.sql.session.timeZone", "UTC").getOrCreate())
 
@@ -56,7 +61,7 @@ class Gs11DevWindowPacketTests(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
         rows = [_row(0, 5), _row(0, 30), _row(2, 0)]  # last is outside 00:00-01:00
-        df = self.spark.createDataFrame(rows, schema=SCHEMA)
+        df = self.spark.createDataFrame(rows, schema=self.SCHEMA)
         df.write.parquet(str(self.tmp / "positions"))
 
     def test_filters_to_window_and_emits_exact_field_set(self):
