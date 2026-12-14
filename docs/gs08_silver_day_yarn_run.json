@@ -1,0 +1,78 @@
+{
+  "application_id": "application_1788279331828_16639",
+  "code_sha": "5d66e8151b1a6fc59407e36dd90bbd0b81368857",
+  "config_hash": "3679e07baafc8c21",
+  "counts": {
+    "conflict_groups": 18,
+    "duplicate_groups": 185,
+    "duplicate_groups_in_conflict": 0,
+    "edges_clock_sensitive": 34,
+    "edges_exceeding_review_threshold": 1374,
+    "episodes": 104344,
+    "episodes_left_censored": 0,
+    "episodes_right_censored": 0,
+    "isolated_jumps": 28,
+    "mmsis": 15123,
+    "multi_track_records": 132,
+    "persistent_candidates": 22,
+    "positive_dt_pairs_evaluated": 7277440,
+    "rows": 7292731,
+    "split_patterns": 10
+  },
+  "detector": "gs08_identity_evidence",
+  "detector_version": "gs08-reference-0.1",
+  "events": {
+    "contains_vessel_identifiers": true,
+    "count": 1781,
+    "sha256": "bdd0add014a1b2649b5743dc3108a39c448f056500fb0c0cc77d00f5a7d1709e"
+  },
+  "input_positions": "hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions",
+  "limitations": [
+    "Candidates are position/identity inconsistencies for human review, not proof of spoofing, of a second transmitter, of a cloned hull or of any intent.",
+    "A single implied-speed outlier is consistent with a bad fix; only persistence across several fixes is reported as a multi-track candidate.",
+    "Same-time separated reports are conflict evidence and never receive a travel speed; which report is true is unknown.",
+    "The review speed threshold is not a physical impossibility; fast craft, aircraft and shared or misconfigured MMSIs are plausible explanations.",
+    "The clock tolerance covers timestamp error only up to the configured bound; larger receiver clock offsets can still produce apparent speed outliers.",
+    "Static identity fields are provider-modified (NOAA/BOEM corrections using AVID) and are not used by these checks; see static_identity_report.",
+    "Track assignment is a deterministic greedy heuristic; persistence resets at gaps longer than the episode gap and at window boundaries (no cross-window state). A multi-track pattern whose whole-run tracks genuinely need fixes from more than one episode to reach clone_min_track_fixes is reported as a split_patterns record (censored_by_episode_gap, bound to the run's source_snapshot), never as a candidate; load-bearing is judged per pair of tracks, so a pattern already fully observable inside a single episode gets no split record and does not suppress a split of other tracks, and its tracks are not re-paired across gaps. Separately, a cross-gap pair may be reported on the positive-dt speed path as exceeds_review_threshold (its clock-bounded lower bound exceeds the review threshold) or as clock_sensitive (only its nominal speed does, which a gap just past the clock-tolerance margin can still produce); a slow cross-gap pair leaves no reported edge either, so a split can be entirely silent (no multi-track record, no split_patterns record, no speed edge). Across a window boundary no cross-window edge exists at all, since no state crosses a window. When the caller declares the window, records whose episodes lie within the episode gap of an edge are flagged left_censored/right_censored and edge episodes are counted; without a declared window, censoring is not evaluated (flags are null).",
+    "Input checks cover shape and consistency only (real source day, one snapshot, one digest per day); they do not authenticate archives or rows until GS-05 binds rows to a verified lake."
+  ],
+  "master": "yarn",
+  "max_records_per_mmsi": 200000,
+  "max_rows": 8000000,
+  "note": "One bounded day, MMSI-partitioned, parity-tested against the pure-Python reference. Candidates for review only; no cross-window/cross-day state (GS-09), no class-sensitive or calibrated thresholds.",
+  "num_partitions": null,
+  "params": {
+    "clock_tolerance_s": 1.0,
+    "clone_min_alternations": 2,
+    "clone_min_sep_m": 50000.0,
+    "clone_min_track_fixes": 3,
+    "clone_window_s": 600.0,
+    "episode_max_gap_s": 600.0,
+    "review_max_knots": 50.0
+  },
+  "seconds": {
+    "read_select": 20.4,
+    "run": 90.5,
+    "total": 111.0
+  },
+  "selection": {
+    "input_rows": 7292731,
+    "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+  },
+  "source_date": "2024-01-02",
+  "source_snapshots": [
+    "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70"
+  ],
+  "spark_version": "3.5.3",
+  "status": "gs08_silver_day_ok_pair_with_yarn_status",
+  "thresholds": {
+    "clone_min_alternations": 2,
+    "clone_min_separation_meters": 50000,
+    "clone_min_track_fixes": 3,
+    "clone_window_minutes": 10,
+    "identity_clock_tolerance_seconds": 1,
+    "identity_episode_max_gap_minutes": 10,
+    "teleport_max_knots": 50.0
+  }
+}
