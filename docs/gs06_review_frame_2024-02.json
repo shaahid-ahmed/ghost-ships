@@ -1,0 +1,56 @@
+{
+  "by_slice_and_stratum": {
+    "development flagged:all_supported|moving|dur_1-3h": 62,
+    "development flagged:all_supported|moving|dur_12-24h": 166,
+    "development flagged:all_supported|moving|dur_3-12h": 165,
+    "development flagged:all_supported|stationary|dur_1-3h": 366,
+    "development flagged:all_supported|stationary|dur_12-24h": 693,
+    "development flagged:all_supported|stationary|dur_3-12h": 1075,
+    "development flagged:mixed|moving|dur_1-3h": 4,
+    "development flagged:mixed|moving|dur_12-24h": 15,
+    "development flagged:mixed|moving|dur_3-12h": 12,
+    "development flagged:mixed|stationary|dur_1-3h": 28,
+    "development flagged:mixed|stationary|dur_12-24h": 73,
+    "development flagged:mixed|stationary|dur_3-12h": 32,
+    "development unflagged:coverage_drop": 17
+  },
+  "config_hash": "00172a02a29e41bf",
+  "counts": {
+    "eligible_gaps": 10278,
+    "events": 15808,
+    "excluded_unit_gaps": 6631,
+    "gaps_by_slice": {
+      "development": 4454
+    },
+    "units": 7805
+  },
+  "excluded": {
+    "abstention_only": 632,
+    "contains_abstention": 10,
+    "outside_slices": 4455
+  },
+  "excluded_events": {
+    "censored": 911,
+    "endpoint_outside_core": 4618,
+    "no_endpoint_position": 1
+  },
+  "flagged": 2691,
+  "frame_units": 2708,
+  "kind": "gs06_review_frame_summary",
+  "member_gaps": 3647,
+  "receipt_sha256": "9ef2ba5532f70bd30554ce915af94cb595c8116ec6ddcec4ad7de5f5822b8927",
+  "record": "q1_month_run.json",
+  "rules": {
+    "review_stationary_max_km": 0.1,
+    "review_unit_gap_minutes": 60
+  },
+  "slices": {
+    "development": {
+      "end": "2024-03-01T00:00:00Z",
+      "region": "ny_bight@q1-month-record",
+      "start": "2024-02-01T00:00:00Z"
+    }
+  },
+  "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877",
+  "unflagged": 17
+}
