@@ -1218,6 +1218,53 @@ unflagged review; a thin T2 merge; holdout gated by `docs/gs10_approved_manifest
 - Not done: real reviewers, GS-10's frozen rubric/codes/reviewers (the protocol file is an
   example), holdout (no manifest approved). Not U2 acceptance yet.
 
+### Replay console: partial U3 slice (GS-17; PO decisions on #18)
+
+PO on #18 (2026-12-14): the per-alert export is T4's (`--transitions-out` from
+`scripts/gs09_file_replay_seam_day.py`, paired to its receipt), metrics are per-run phase
+runtimes, no eviction is invented, and the per-day panel may start now with separate sources.
+T1 (Aleena): read `docs/gs14_completeness_2024.json` as is, keep GS-14 and GS-05 apart, use the
+checker's headline and rule, and fail closed on an unrecognised file.
+- `ghost_ships.ui.replay_u3`: validates a `gs09-transitions-v1` export against its receipt
+  (digest, count, passed status and checks, replay parity, no refused/failed seam, seam balance,
+  counts by status, disposition and coverage, final-to-replay links by alert ID and window, no
+  duplicate outcome, record shape); builds the feed, phase runtimes and `day_panel`.
+- `dashboard/u3_replay.html`, `scripts/build_u3_snapshot.py` (`--synthetic` or `--receipt`
+  with `--export`).
+- Real inputs today: the per-day panel from the committed GS-14 file (29 of 366 evaluated, 337
+  without an accepted run) and the GS-05 publication receipt (2024-01-02). The feed runs on a
+  labelled synthetic fixture until T4's reviewed export exists.
+- Review on #100 (Shaahid, Aleena) found accepted counterexamples; fixed test-first, one test
+  each: an export **envelope** (source, config hash, rows) must equal the receipt and bound every
+  record's times (a digest alone did not bind the run); linked seam outcomes must be the same
+  vessel; the full coverage set and `by_record` must reconcile; disposition-specific event IDs;
+  calendar-valid UTC times; the snapshot is created owner-only and exclusively; the day panel
+  faults on missing keys, non-366 years, duplicate/invalid/overlapping dates, the identity
+  once + missing + duplicated = 366, or a `status` that contradicts the file, shows duplicated
+  days, problems and rejected runs, and says "no publication in supplied receipts".
+- Second review round (Shaahid): a day relabelled on both receipt and envelope, an event at the
+  exclusive window end, and a reversed gap interval were accepted. Now the window must be
+  non-empty and inside one UTC day whose date is `day`, event times lie in the half-open
+  `[window_start, window_end)`, each record's interval is ordered, and a replay transition is
+  announced no earlier than its silence began or the report that ended it. Envelope equality
+  still cannot authenticate a jointly relabelled pair; only T4's reviewed producer can.
+- Third round (Shaahid): round two had checked `at` against the 2024 source window, but GS-09
+  defines `at` as **replay UTC** (`replay/state.py`; the runner uses a 2026 `base_clock`), so a
+  real T4 export could never pass. Now the envelope and receipt carry `replay_clock`
+  (`base_clock`, `first_event`, `last_event`); `at` must lie in `[base_clock, base_clock +
+  (last_event - first_event)]` (arrival to flush, as `driver._plan` defines it), and ordering
+  against the gap uses the driver's arrival mapping inverted, never a direct source-vs-replay
+  comparison. A real `replay_day` run (2026 replay clock, 2024 source data) is accepted by test,
+  and the synthetic fixture now uses a replay clock so it cannot hide this mismatch again.
+- Tests: `tests/test_u3_replay.py`, 38, observed failing first (each fail-closed case asserts
+  its own message); 53 mutations: 49 caught, 4 equivalent (the build-level coverage-set check
+  behind the per-record coverage check; the 366 and once+missing+duplicated checks behind the
+  final evaluated-days reconciliation; the non-empty-window check behind the one-UTC-day check
+  and the half-open bound).
+- Not done: T4's export and its review (then pin `ANCHOR`); eviction (stays open in U3's
+  acceptance unless a scope change is approved). Not U3 acceptance; the PR stays a draft until
+  T4's exporter and contract are reviewed.
+
 ## GS-12 — completed (T2)
 
 Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets

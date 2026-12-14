@@ -56,7 +56,23 @@ make ui     # serves dashboard/ at http://localhost:8000/u0_review.html
 python3 scripts/build_ui_snapshot.py   # after a GS-06 pilot run; then /u1_pilot_map.html
 python3 scripts/build_close_pair_snapshot.py --display <private display.jsonl>   # then /u2_close_pairs.html
 python3 scripts/u2_review.py draw|bundle|merge ...   # then /u2_review.html (U2 labelling, below)
+python3 scripts/build_u3_snapshot.py --synthetic   # then /u3_replay.html (partial U3 slice, below)
 ```
+
+**Partial U3 slice: replay console (GS-17; PO decisions on #18, 2026-12-14).**
+`dashboard/u3_replay.html` shows one bounded GS-09 file replay: replay transitions
+(`provisional`/`unknown`/`retracted`) and GS-06 seam outcomes (`final`/`censored`/`held`) as
+separate records, linked only by equal alert IDs; the three metrics as **per-run phase
+runtimes** (not event-to-alert delays or sink acknowledgement); "eviction not modeled in this
+bounded file replay"; and a per-day panel that reads `docs/gs14_completeness_2024.json` (headline
+"INCOMPLETE: 29 of 366 days evaluated", with its rule; faults on anything it does not recognise)
+and supplied GS-05 publication receipts as separate sources ("no publication in supplied
+receipts" otherwise). The export must open with an envelope equal to its receipt's source,
+config and rows, over a one-UTC-day half-open window whose date is its `day`, plus the replay clock
+(`at` is replay UTC, checked against `base_clock`..flush, never against source times). The per-alert export is T4's (`--transitions-out`, proposed format `gs09-transitions-v1`
+in `ghost_ships.ui.replay_u3`); until a reviewed paired export exists the page runs on a labelled
+`SYNTHETIC_FIXTURE`. **Not U3 acceptance:** eviction is not modelled, and no real paired export
+has been reviewed.
 
 **U2 labelling workspace (GS-17; format and PO decisions on #11, 2026-12-14).**
 `dashboard/u2_review.html` lets two reviewers independently label the units of one review set
