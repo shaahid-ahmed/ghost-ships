@@ -80,7 +80,7 @@ local check on 2026-12-13, there was no `data/raw/` or `data/gold/` directory an
 no real event-level JSONL/Parquet file. The committed dashboard example is synthetic.
 
 `validation.development.inventory` consumes actual detector-shaped JSONL in a
-bounded development handoff. Tests run GS-06 and GS-07 code on synthetic inputs
+bounded development handoff. Tests run GS-06, GS-07, and GS-08 code on synthetic inputs
 and feed their outputs into this adapter. It retains unknowns, coverage drops,
 censored/open records and complete evidence, with no labels or automatic sample.
 Fragment grouping remains explicitly unset for review by the detector owner.
@@ -88,6 +88,13 @@ Fragment grouping remains explicitly unset for review by the detector owner.
 ```bash
 PYTHONPATH=src python3 -m ghost_ships.validation.development PRIVATE_EVENTS.jsonl \
   --detector gs06 --digest-mode gs06-canonical \
+  --source-snapshot REVIEWED_SNAPSHOT --config-hash REVIEWED_CONFIG_HASH \
+  --expected-sha256 REVIEWED_EVENTS_DIGEST --max-records APPROVED_CAP \
+  --max-bytes APPROVED_BYTE_CAP --out NEW_PRIVATE_INVENTORY.json
+# Or for GS-08 (requires evidence_kind in duplicates/conflicts/speed_edges/isolated_jumps/multi_track/split_patterns,
+# 9-digit mmsi, event_id, and known status; statusless duplicates/conflicts are bucketed by evidence_kind):
+PYTHONPATH=src python3 -m ghost_ships.validation.development PRIVATE_GS08_EVENTS.jsonl \
+  --detector gs08 --digest-mode bytes \
   --source-snapshot REVIEWED_SNAPSHOT --config-hash REVIEWED_CONFIG_HASH \
   --expected-sha256 REVIEWED_EVENTS_DIGEST --max-records APPROVED_CAP \
   --max-bytes APPROVED_BYTE_CAP --out NEW_PRIVATE_INVENTORY.json
@@ -104,6 +111,8 @@ Output files are created once with owner-only permissions.
 GS-06's canonical final IDs are retained; censored alert IDs are kept distinct.
 GS-07 segments lack canonical event IDs, so only scoped private `gs07-artifact:`
 content references are generated. They are not published IDs or fragment groups.
+GS-08 `gs08:<id>` references use the GS-08-local `event_id`, not the versioned
+GS-05 schema.
 Below-minimum-span and unknown outputs are not automatically eligible unflagged
 controls. Detector outputs alone cannot supply the unflagged sampling population.
 

@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 
 from ghost_ships.validation.development import inventory
-from ghost_ships.detectors import coverage_gaps as q1, close_pairs as q2, close_pairs_day as day
+from ghost_ships.detectors import coverage_gaps as q1, close_pairs as q2, close_pairs_day as day, identity_evidence as q3
 from ghost_ships.detectors.q1_pilot import load_thresholds
 
 CFG = load_thresholds(Path(__file__).resolve().parents[1] / "configs/config.yaml")
@@ -106,3 +106,32 @@ class DevelopmentInventory(unittest.TestCase):
                            expected_sha256=digest, digest_mode="gs06-canonical", max_records=20)
         self.assertEqual(result["receipt_sha256"], digest)
         self.assertEqual(result["artifact_sha256"], hashlib.sha256(blob).hexdigest())
+
+    def test_q3_identity_evidence_uses_real_detector_output_and_rejects_duplicates(self):
+        dig = "d" * 64
+        base = dict(source_snapshot=SNAP, source_file="ais-2024-01-02.csv.zst", source_sha256=dig,
+                    date="2024-01-02", source_date="2024-01-02", schema_version="1",
+                    sog_knots=5.0, qc_flags=[], same_time_conflict=False, duplicate_multiplicity=1)
+        pos = [
+            dict(base, mmsi="367000001", event_time_utc="2024-01-02T00:00:00Z", latitude=40.5, longitude=-74.0, source_row_key="1"*64),
+            dict(base, mmsi="367000001", event_time_utc="2024-01-02T00:00:00Z", latitude=40.5, longitude=-74.0, source_row_key="2"*64),
+            dict(base, mmsi="367000001", event_time_utc="2024-01-02T00:01:00Z", latitude=41.5, longitude=-74.0, source_row_key="3"*64),
+        ]
+        out = q3.check_identity_evidence(pos, q3.params_from_config(CFG), max_records=10,
+                                         window=("2024-01-02T00:00:00Z", "2024-01-03T00:00:00Z"))
+        rows = [dict(rec, evidence_kind=kind)
+                for kind in ("duplicates", "conflicts", "speed_edges", "isolated_jumps", "multi_track", "split_patterns")
+                for rec in out[kind]]
+        self.assertGreater(len(rows), 0)
+        result = self.check(rows, "gs08")
+        self.assertEqual(result["count"], len(rows))
+        self.assertEqual(result["by_coverage"], {})
+        self.assertEqual([u["review_ref"] for u in result["units"]], [f"gs08:{r['event_id']}" for r in rows])
+        self.assertEqual([u["canonical_event_id"] for u in result["units"]], [r["event_id"] for r in rows])
+        with self.assertRaises(ValueError):
+            self.check(rows + rows[:1], "gs08")
+        with self.assertRaises(ValueError):
+            self.check([dict(rows[0], evidence_kind="duplicate")], "gs08")
+        speed_row = next(r for r in rows if r["evidence_kind"] == "speed_edges")
+        with self.assertRaises(ValueError):
+            self.check([dict(speed_row, status="bogus_status")], "gs08")

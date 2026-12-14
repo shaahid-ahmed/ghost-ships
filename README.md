@@ -275,8 +275,9 @@ tunables; `dashboard/` U0 and future UI; `notebooks/` analysis notes; `data/` th
 
 ## GS-10 development controls
 
-`ghost_ships.validation.development` inventories bounded GS-06 event and GS-07
-segment JSONL from an approved development run. It verifies the reviewed receipt
+`ghost_ships.validation.development` inventories bounded GS-06 event, GS-07
+segment, and GS-08 identity-evidence (`--detector gs08`) JSONL from an approved
+development run. It verifies the reviewed receipt
 digest, preserves all statuses and unknowns, and refuses duplicate references.
 Use `--digest-mode gs06-canonical` for the Q1 month/YARN receipt convention;
 GS-07 receipts use the default byte digest. GS-07 inventory references are not
