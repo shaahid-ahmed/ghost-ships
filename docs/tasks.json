@@ -200,7 +200,7 @@
       "GS-09",
       "GS-12"
     ],
-    "status": "planned",
+    "status": "in_progress",
     "acceptance": "U2: two reviewers complete the GS-10 labelling inside the UI; labels export with sampling weights and reason codes. U3: replay feed shows provisional->final transitions, the three delay metrics, censored/evicted alerts and per-day manifest status. U4: five per-question demo views, bounded full-year extracts, uncertainty read-outs, GFW panel or its recorded blocker; every on-screen number traceable to an artifact."
   }
 ]

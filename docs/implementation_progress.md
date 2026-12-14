@@ -1041,9 +1041,45 @@ Carried forward, outside GS-07's acceptance:
 - No sensitivity sweep.
 - No dev-month run. `docs/course_alignment.md` plans close-pair candidates over the dev month
   for Q2. That needs more published GS-05 days and is not a GS-07 gate.
-- Not yet on the UI map; that belongs to GS-17.
+- Not on the U1 map. The GS-17 close-pair map slice shows it (in progress; see the GS-17 section).
 
 Nothing here measures detector accuracy, and a candidate segment is proximity only.
+
+## GS-17 — in progress (T2): close-pair map slice toward U2
+
+Started on the PO decision on #18 (2026-12-14): GS-17 is `in_progress` for this slice only, and
+GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 included).
+- `ghost_ships.ui.close_pair_display` re-derives, for each GS-07 segment, the two **observed**
+  fixes of its closest contact and one `[seconds, metres]` separation point per contact. Each
+  record repeats the segment's events fields and a `segment_key` (SHA-256 of its exact
+  `events.jsonl` line), and the module fails closed when a contact row is missing, the contact
+  count differs from `n_contacts`, or the recomputed closest separation differs from
+  `min_dist_m`.
+- `scripts/gs07_display_extract.py` (Spark) re-reads a silver day with the GS-07 reader and
+  re-runs the day. It writes nothing unless the re-derived segments serialize to the reviewed
+  `events.jsonl` digest, so the GS-07 evidence is unchanged; it writes no events file. Outputs:
+  a private display file (MMSIs, mode 600) and an identifier-free display receipt.
+- `ghost_ships.ui.close_pair_snapshot` / `scripts/build_close_pair_snapshot.py` check the display
+  file against its receipt and the reviewed GS-07 receipt (digests, events count, snapshot,
+  config hash, code, region, per-status counts, whole-day contact total, record shape, unique
+  keys). `PILOT_SAMPLE` needs both receipts to be the committed files with the reviewed digests
+  pinned in `ANCHOR`; otherwise the snapshot is `UNVERIFIED_RUN` under a red banner.
+- `dashboard/u2_close_pairs.html`: map, table and evidence panel; candidate view by default, all
+  four statuses selectable and counted, at most `ui_max_events` markers per page with paging;
+  separation chart; detector filter with `close_pair` and `gap` kept apart; every value escaped.
+- Tests: `tests/test_ui_close_pairs.py` (display records, snapshot reconciliation and tamper
+  cases, CLI, page copy, headless-browser default view/paging/escaping) and three Spark tests in
+  `tests/test_close_pairs_silver.py`. Each of 19 deliberate mutations made them fail; one more
+  (unbounded "next page") is equivalent because the button is disabled on the last page.
+
+Not done yet:
+- **The YARN display run of 2024-01-02 has not been run.** Until its receipt is committed and its
+  digest pinned in `ANCHOR`, every snapshot builds as `UNVERIFIED_RUN`.
+- No gap layer. GS-06 compares each day with the same weekday in the previous four weeks; for
+  2024-01-02 those weeks are in December 2023, outside the data, so every gap would be `unknown`
+  (`insufficient_baseline`). Which gap view to show awaits the T1/PO answer on #18.
+- Not U2 acceptance: no two-reviewer labelling or label export with sampling weights (GS-10), no
+  dev-month output, one day and region only.
 
 ## GS-12 — completed (T2)
 
@@ -1111,8 +1147,8 @@ second-round fixes and 6 of the digest pinning made the suite fail (two further 
 Limits of the delivered U1 (carried to GS-17 where they are scope):
 - One evaluation day and one region. Multi-day / dev-month views, and how to display the
   February run's 4,593 in-study gaps against the 500-event cap, are GS-17 scope.
-- Gap detector only. No GS-07 close-pair events in U1: GS-07 ran one day on YARN (PR #54),
-  but its segments are not wired into the map.
+- Gap detector only. GS-07 close-pair events are not in U1; the GS-17 close-pair map slice
+  shows them on a separate page (in progress).
 - The browser tests run only where Chrome/Chromium is installed; elsewhere they are skipped.
 - The dashboard stub `dashboard/app.py` still fails fast; U1 is a static page.
 - The pinned digests cover exactly this pilot. A new pilot run (other day, region, detector

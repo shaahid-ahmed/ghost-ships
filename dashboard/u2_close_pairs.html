@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Ships — close-pair map (U2 slice)</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
+    --candidate:#3fb950; --unknown:#d29922; --short:#8b949e; --open:#58a6ff; --warn:#f85149;
+    --sea:#0b1a2a; --land-line:#6e7681; --core:#8b949e; --b:#bc8cff;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
+           --candidate:#1a7f37; --unknown:#9a6700; --short:#6e7781; --open:#0969da; --warn:#cf222e;
+           --sea:#eef4fb; --land-line:#57606a; --core:#656d76; --b:#8250df; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .banner{background:#9a6700;color:#fff;padding:10px 16px;font-weight:600;letter-spacing:.01em}
+  .banner.error{background:var(--warn)}
+  header{padding:16px 16px 8px}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--dim);font-size:13px}
+  .manifest{display:flex;flex-wrap:wrap;gap:4px 16px;padding:0 16px 12px;font-size:12px;color:var(--dim)}
+  .manifest b{color:var(--fg);font-weight:600}
+  .bad{color:var(--warn);font-weight:600}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 16px 24px}
+  @media (max-width:900px){ .wrap{grid-template-columns:minmax(0,1fr)} }
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+  select,input,button{background:var(--bg);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:6px 8px;font:inherit}
+  input[type=range]{padding:0;width:140px}
+  button{cursor:pointer} button:disabled{opacity:.5;cursor:default}
+  :focus-visible{outline:2px solid var(--open);outline-offset:2px}
+  .map{display:block;width:100%;height:auto;background:var(--sea)}
+  .coast{fill:none;stroke:var(--land-line);stroke-width:1.2;vector-effect:non-scaling-stroke}
+  .core{fill:none;stroke:var(--core);stroke-dasharray:6 4;stroke-width:1;vector-effect:non-scaling-stroke}
+  .grat{stroke:var(--line);stroke-width:.5;vector-effect:non-scaling-stroke}
+  .glabel{fill:var(--dim);font-size:11px}
+  .marker{cursor:pointer}
+  .marker .pt{stroke:var(--bg);stroke-width:1.5}
+  .marker .pt.b{fill:var(--b)}
+  .marker.candidate .pt.a{fill:var(--candidate)} .marker.unknown .pt.a{fill:var(--unknown)}
+  .marker.below_min_span .pt.a{fill:var(--short)} .marker.open .pt.a{fill:var(--open)}
+  .marker .ring{fill:none;stroke:none}
+  .marker[aria-pressed="true"] .ring{stroke:var(--fg);stroke-width:2}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--dim);
+    border-top:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}
+  tbody tr{cursor:pointer}
+  tbody tr[aria-selected="true"]{outline:2px solid var(--open);outline-offset:-2px}
+  .tablewrap{max-height:420px;overflow:auto}
+  .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid}
+  .pill.candidate{color:var(--candidate);border-color:var(--candidate)}
+  .pill.unknown{color:var(--unknown);border-color:var(--unknown)}
+  .pill.below_min_span{color:var(--short);border-color:var(--short)}
+  .pill.open{color:var(--open);border-color:var(--open)}
+  .panel-body{padding:12px}
+  dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0 0 12px}
+  dt{color:var(--dim)}
+  dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
+    border-radius:0 6px 6px 0;margin-bottom:12px}
+  code{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+  .count{color:var(--dim);padding:10px 12px;font-size:13px}
+  footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
+  .empty{padding:24px;color:var(--dim);text-align:center}
+  .stack{display:grid;gap:16px}
+  .disclaimer{margin:0 0 8px;font-weight:600}
+  .chart{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+  .chart .dot{fill:var(--open)} .chart .axis{stroke:var(--line)} .chart text{fill:var(--dim);font-size:10px}
+</style>
+</head>
+<body>
+<div class="banner error" id="provenance-banner">NO SNAPSHOT LOADED — build one with
+scripts/build_close_pair_snapshot.py and serve this directory with make ui. Nothing below is data.</div>
+
+<header>
+  <h1>Ghost Ships — close-pair map</h1>
+  <div class="sub">GS-17 slice toward UI iteration <strong>U2</strong>: GS-07 close-pair segments for one
+  day on a map, linked to the table and an evidence panel with separation over time.
+  Proximity only — each row is a candidate for review, never a statement about what two vessels did.</div>
+</header>
+<div class="manifest" id="manifest" aria-label="Snapshot manifest"></div>
+
+<div class="wrap">
+  <div class="stack">
+    <section class="card" aria-label="Map of closest-approach fixes">
+      <div class="toolbar">
+        <label>Detector <select id="f-detector">
+          <option value="close_pair">close_pair (GS-07)</option>
+          <option value="gap" disabled>gap (GS-06) — not loaded</option>
+        </select></label>
+        <label>Status <select id="f-status">
+          <option value="candidate">candidate</option>
+          <option value="below_min_span">below_min_span</option>
+          <option value="unknown">unknown</option>
+          <option value="open">open</option>
+          <option value="">all statuses</option>
+        </select></label>
+        <label>Evidence <select id="f-evidence">
+          <option value="">all</option><option value="confident">confident</option>
+          <option value="unknown">unknown</option>
+        </select></label>
+        <button id="reset" type="button">Reset</button>
+      </div>
+      <div class="toolbar" aria-label="Time brush">
+        <span>Segment start (UTC)</span>
+        <label>from <input type="range" id="t-from" min="0" max="1440" step="15" value="0"></label>
+        <label>to <input type="range" id="t-to" min="0" max="1440" step="15" value="1440"></label>
+        <output id="t-label" for="t-from t-to">00:00–24:00</output>
+      </div>
+      <svg class="map" id="map" role="group" aria-label="Study region map" viewBox="0 0 1000 600"></svg>
+      <div class="legend">
+        <span>● first participant's fix · ● second participant's fix (purple), both at the pair's
+          closest observed approach; no line or route is drawn (only observed reports are shown)</span>
+        <span>status: <span class="pill candidate">candidate</span> <span class="pill below_min_span">below_min_span</span>
+          <span class="pill unknown">unknown</span> <span class="pill open">open</span>
+          (each marker's tooltip and the table state it in words)</span>
+        <span>dashed box: study core region</span>
+        <span id="markers-check" role="status"></span>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Close-pair segments">
+      <div class="toolbar" aria-label="Paging">
+        <button id="page-prev" type="button">‹ Previous</button>
+        <span id="page-label" role="status"></span>
+        <button id="page-next" type="button">Next ›</button>
+      </div>
+      <div class="count" id="count" role="status"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th scope="col">Participants</th><th scope="col">Window (UTC)</th>
+            <th scope="col">Status</th><th scope="col">Evidence</th>
+            <th scope="col">Supported h</th><th scope="col">Closest m</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="empty" hidden>No segments match these filters.</div>
+    </section>
+  </div>
+
+  <aside class="card" aria-label="Evidence">
+    <div class="toolbar"><strong>Evidence</strong></div>
+    <div class="panel-body" id="detail">
+      <div class="sub">Select a row or a map marker to inspect its separation over time, limits and closest fixes.</div>
+    </div>
+  </aside>
+</div>
+
+<footer id="footer">
+  No Global Fishing Watch data is used in this view.
+  <span id="gap-note"></span>
+</footer>
+
+<script>
+const SNAPSHOT_URL = 'data/u2_close_pairs.json';
+const SVGNS = 'http://www.w3.org/2000/svg';
+const W = 1000;
+const STATUSES = ['candidate', 'below_min_span', 'unknown', 'open'];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+let doc = null, all = [], markers = new Map(), proj = null, H = 600, page = 0, selected = null;
+
+function projection(v){
+  const k = Math.cos((v.north + v.south) / 2 * Math.PI / 180);
+  const s = W / ((v.east - v.west) * k);
+  H = Math.round((v.north - v.south) * s);
+  return ([lon, lat]) => [(lon - v.west) * k * s, (v.north - lat) * s];
+}
+function el(tag, attrs, parent){
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function drawBase(){
+  const svg = $('map'), v = doc.view;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const step = 0.25;
+  for (let lon = Math.ceil(v.west / step) * step; lon <= v.east; lon += step) {
+    const [x] = proj([lon, v.north]);
+    el('line', {class:'grat', x1:x, x2:x, y1:0, y2:H}, svg);
+    el('text', {class:'glabel', x:x + 3, y:H - 4}, svg).textContent = `${lon.toFixed(2)}°`;
+  }
+  for (let lat = Math.ceil(v.south / step) * step; lat <= v.north; lat += step) {
+    const [, y] = proj([v.west, lat]);
+    el('line', {class:'grat', x1:0, x2:W, y1:y, y2:y}, svg);
+    el('text', {class:'glabel', x:4, y:y - 3}, svg).textContent = `${lat.toFixed(2)}°`;
+  }
+  for (const line of doc.basemap.lines)  // display context only, clipped to the view
+    el('polyline', {class:'coast', points: line.map(p => proj(p).join(',')).join(' ')}, svg);
+  const r = doc.scope.region.core, [x0, y0] = proj([r.west, r.north]), [x1, y1] = proj([r.east, r.south]);
+  el('rect', {class:'core', x:x0, y:y0, width:x1 - x0, height:y1 - y0}, svg);
+}
+function drawMarkers(){
+  // One marker per segment on the current page: the two observed fixes at the closest approach.
+  const layer = $('markers-layer') || el('g', {id:'markers-layer'}, $('map'));
+  layer.replaceChildren(); markers.clear();
+  for (const e of pageItems()) {
+    const c = e.closest;
+    const g = el('g', {class:`marker ${e.status}`, tabindex:0, role:'button', 'aria-pressed':'false',
+                       'aria-label':`close pair ${e.participants.join(' and ')}, ${e.status}, closest ${c.dist_m} m at ${c.t}`}, layer);
+    el('title', {}, g).textContent =
+      `${e.participants.join(' · ')} — ${e.status} / ${e.evidence}\nclosest ${c.dist_m} m at ${c.t}\nproximity only; port context: unknown`;
+    const [ax, ay] = proj([c.a.lon, c.a.lat]), [bx, by] = proj([c.b.lon, c.b.lat]);
+    el('circle', {class:'ring', cx:ax, cy:ay, r:11}, g);
+    el('circle', {class:'pt a', cx:ax, cy:ay, r:5}, g);  // observed fixes only
+    el('circle', {class:'pt b', cx:bx, cy:by, r:3.5}, g);
+    const pick = () => select(e, true);
+    g.addEventListener('click', pick);
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
+    markers.set(e.segment_key, g);
+  }
+  checkMarkers();
+}
+function checkMarkers(){
+  const drawn = $('map').querySelectorAll('g.marker').length, expected = pageItems().length;
+  const ok = drawn === expected && drawn <= doc.manifest.page_size;
+  $('markers-check').innerHTML = ok
+    ? `markers drawn: ${esc(drawn)} = segments on this page ${esc(expected)} (cap ${esc(doc.manifest.page_size)})`
+    : `<span class="bad">markers drawn: ${esc(drawn)} ≠ ${esc(expected)} — do not trust this view</span>`;
+  if (!ok) { $('provenance-banner').classList.add('error');
+             $('provenance-banner').textContent += ' MARKER COUNT MISMATCH.'; }
+}
+function hhmm(m){ return `${String(Math.floor(m / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`; }
+function minuteOfDay(ts){ return Number(ts.slice(11,13)) * 60 + Number(ts.slice(14,16)); }
+let filtered = [];
+function applyFilters(){
+  const d = $('f-detector').value, s = $('f-status').value, v = $('f-evidence').value;
+  let a = +$('t-from').value, b = +$('t-to').value;
+  if (a > b) [a, b] = [b, a];
+  $('t-label').textContent = `${hhmm(a)}–${hhmm(b)}`;
+  // Detectors are never blended: only close-pair segments are loaded in this slice.
+  filtered = all.filter(e => (d === '' || e.detector === d) && e.detector === 'close_pair' &&
+                             (!s || e.status === s) && (!v || e.evidence === v) &&
+                             minuteOfDay(e.window_start) >= a && minuteOfDay(e.window_start) <= b);
+  page = 0;
+}
+function pages(){ return Math.max(1, Math.ceil(filtered.length / doc.manifest.page_size)); }
+function pageItems(){ const n = doc.manifest.page_size; return filtered.slice(page * n, page * n + n); }
+function render(){
+  const rowsEl = $('rows'), list = pageItems();
+  rowsEl.innerHTML = '';
+  for (const e of list) {
+    const tr = document.createElement('tr');
+    tr.tabIndex = 0; tr.dataset.key = e.segment_key;
+    tr.setAttribute('aria-selected', String(selected === e.segment_key));
+    tr.innerHTML = `<td><code>${esc(e.participants.join(' · '))}</code></td>
+      <td>${esc(e.window_start)}<br><span class="sub">${esc(e.status === 'open' ? e.window_end + ' (open / right-censored)' : e.window_end)}</span></td>
+      <td><span class="pill ${esc(e.status)}">${esc(e.status)}</span></td>
+      <td>${esc(e.evidence)}</td><td>${esc(e.supported_hours)}</td><td>${esc(e.min_dist_m)}</td>`;
+    const pick = () => select(e, false);
+    tr.addEventListener('click', pick);
+    tr.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); }});
+    rowsEl.appendChild(tr);
+  }
+  drawMarkers();
+  const n = doc.manifest.page_size, first = filtered.length ? page * n + 1 : 0;
+  $('page-label').textContent = `page ${page + 1} of ${pages()} · rows ${first}–${page * n + list.length} of ${filtered.length}`;
+  $('page-prev').disabled = page === 0; $('page-next').disabled = page >= pages() - 1;
+  const counts = STATUSES.map(s => `${doc.manifest.segments_by_status[s]} ${s}`).join(', ');
+  $('count').textContent = `${filtered.length} of ${all.length} segment(s) match · day total: ${counts}`;
+  $('empty').hidden = filtered.length !== 0;
+}
+function select(e, fromMap){
+  selected = e.segment_key;
+  for (const r of $('rows').children) r.setAttribute('aria-selected', String(r.dataset.key === selected));
+  for (const [k, g] of markers) g.setAttribute('aria-pressed', String(k === selected));
+  if (fromMap) { const row = [...$('rows').children].find(r => r.dataset.key === selected);
+                 if (row) row.scrollIntoView({block:'nearest'}); }
+  detail(e);
+}
+function chart(e){
+  // Separation at each observed contact: dots only, no line between contacts.
+  const w = 360, h = 150, pad = 28, sep = e.separation;
+  const tMax = Math.max(1, sep[sep.length - 1][0]), dMax = Math.max(1, ...sep.map(p => p[1]));
+  const x = t => pad + (w - pad - 8) * t / tMax, y = d => h - pad + 4 - (h - pad - 8) * d / dMax;
+  const dots = sep.map(([t, d]) => `<circle class="dot" cx="${x(t).toFixed(1)}" cy="${y(d).toFixed(1)}" r="1.8"></circle>`).join('');
+  return `<svg class="chart" id="separation-chart" viewBox="0 0 ${w} ${h}" role="img"
+      aria-label="Separation in metres at each of ${sep.length} contacts over ${(tMax / 3600).toFixed(2)} hours">
+    <line class="axis" x1="${pad}" y1="${h - pad + 4}" x2="${w - 8}" y2="${h - pad + 4}"></line>
+    <line class="axis" x1="${pad}" y1="4" x2="${pad}" y2="${h - pad + 4}"></line>
+    <text x="2" y="12">${esc(dMax.toFixed(0))} m</text><text x="2" y="${h - pad + 4}">0</text>
+    <text x="${pad}" y="${h - 6}">${esc(e.window_start.slice(11, 16))}</text>
+    <text x="${w - 60}" y="${h - 6}">+${esc((tMax / 3600).toFixed(2))} h</text>${dots}</svg>`;
+}
+function detail(e){
+  const c = e.closest;
+  const fix = (f, label) => `${label} <code>${esc(f.mmsi)}</code> at ${esc(f.t)}: ${esc(f.lat)}, ${esc(f.lon)} (lat, lon)`;
+  $('detail').innerHTML = `
+    <dl><dt>segment key</dt><dd><code>${esc(e.segment_key)}</code></dd>
+        <dt>detector</dt><dd>close_pair <span class="sub">GS-07 ${esc(doc.manifest.code_sha)}</span></dd>
+        <dt>participants</dt><dd><code>${esc(e.participants.join(' · '))}</code></dd>
+        <dt>status</dt><dd><span class="pill ${esc(e.status)}">${esc(e.status)}</span> · evidence ${esc(e.evidence)}${
+          e.unknown_reasons.length ? ' (' + esc(e.unknown_reasons.join(', ')) + ')' : ''}</dd>
+        <dt>window</dt><dd>${esc(e.window_start)} → ${esc(e.window_end)}${e.status === 'open' ? ' (open / right-censored at day end)' : ''}</dd>
+        <dt>supported</dt><dd>${esc(e.supported_start)} → ${esc(e.supported_end)} (${esc(e.supported_hours)} h)</dd>
+        <dt>contacts</dt><dd>${esc(e.n_contacts)} · max gap ${esc(e.max_gap_s)} s</dd>
+        <dt>separation</dt><dd>${esc(e.min_dist_m)}–${esc(e.max_dist_m)} m</dd>
+        <dt>closest fixes</dt><dd>${fix(c.a, 'A')}<br>${fix(c.b, 'B')}<br>${esc(c.dist_m)} m apart</dd>
+        <dt>context</dt><dd>port context: unknown</dd>
+        <dt>triage score</dt><dd>unknown (not scored)</dd></dl>
+    <p class="disclaimer">Proximity only — a candidate for review, not a finding or a confirmed encounter.</p>
+    <div class="limits"><strong>Limits:</strong> ${esc(doc.limits)}</div>
+    <div class="sub">Separation at each contact (metres)</div>
+    ${chart(e)}`;
+}
+function showManifest(){
+  const m = doc.manifest;
+  $('manifest').innerHTML = [
+    ['source snapshot', m.source_snapshot.slice(0, 12) + '…'], ['GS-07 code', m.code_sha],
+    ['config', m.config_hash], ['events', m.events_sha256.slice(0, 12) + '…'],
+    ['segments', `${m.segments_in_snapshot} loaded (${m.contacts} contacts)`],
+    ['display cap', `${m.page_size} markers per page`],
+    ['provenance', m.provenance.verified ? 'receipts verified'
+      : 'UNVERIFIED: ' + Object.entries(m.provenance.checks).filter(([, v]) => v !== 'pass').map(([k]) => k).join(', ')],
+  ].map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+  const attr = doc.basemap.attribution ? `Basemap: ${doc.basemap.attribution}` : doc.basemap.note;
+  $('footer').insertAdjacentHTML('afterbegin', `${esc(attr)}<br>`);
+  $('gap-note').textContent = `Gap layer: ${doc.detectors['gap'].note}`;
+}
+fetch(SNAPSHOT_URL)
+  .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+  .then(d => {
+    if (!['PILOT_SAMPLE', 'UNVERIFIED_RUN'].includes(d.data_provenance))
+      throw new Error(`unexpected provenance ${d.data_provenance}`);
+    doc = d; all = d.segments;
+    const banner = $('provenance-banner');
+    banner.textContent = d.banner;
+    banner.classList.toggle('error', !(d.data_provenance === 'PILOT_SAMPLE' && d.manifest.provenance.verified === true));
+    proj = projection(d.view);
+    $('f-status').value = doc.manifest.default_status;
+    showManifest(); drawBase(); applyFilters(); render();
+  })
+  .catch(err => { $('count').textContent = `Could not load ${SNAPSHOT_URL}: ${err}`; });
+for (const id of ['f-detector','f-status','f-evidence','t-from','t-to'])
+  $(id).addEventListener('input', () => { if (doc) { applyFilters(); render(); } });
+$('page-prev').addEventListener('click', () => { if (page > 0) { page--; render(); } });
+$('page-next').addEventListener('click', () => { if (page < pages() - 1) { page++; render(); } });
+$('reset').addEventListener('click', () => {
+  if (!doc) return;
+  $('f-detector').value = 'close_pair'; $('f-status').value = doc.manifest.default_status;
+  $('f-evidence').value = ''; $('t-from').value = 0; $('t-to').value = 1440;
+  applyFilters(); render();
+});
+</script>
+</body>
+</html>
