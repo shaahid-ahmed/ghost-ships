@@ -1,0 +1,61 @@
+{
+  "application_id": "application_1788279331828_16667",
+  "code_sha": "54cfde2",
+  "config_hash": "466568343ac0add1",
+  "display": {
+    "contains_vessel_identifiers": true,
+    "count": 19168,
+    "separation_points": 364099,
+    "sha256": "bbe589eedc355133102714ddbecf386a106576cc33f2dc43cfc93b70f50ec086"
+  },
+  "display_version": "gs07-display-v1",
+  "events": {
+    "count": 19168,
+    "sha256": "4f661a149eb17a047929219296a14de5ad18078d312afe34ea0b47c51a0a6f96"
+  },
+  "input_positions": "hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions",
+  "kind": "gs07_display_extract",
+  "master": "yarn",
+  "note": "Private display extract for the GS-17 close-pair map: closest-approach fixes and separation over time per GS-07 segment. Proximity only; port context unknown.",
+  "region": {
+    "core": {
+      "east": -73.3,
+      "north": 40.9,
+      "south": 40.2,
+      "west": -74.3
+    },
+    "name": "ny_bight",
+    "selection_box": {
+      "east": -73.2940505482395,
+      "north": 40.90449660802959,
+      "south": 40.19550339197041,
+      "west": -74.3059494517605
+    }
+  },
+  "seconds": {
+    "total": 52.9
+  },
+  "segments_by_status": {
+    "below_min_span": 18211,
+    "candidate": 494,
+    "open": 233,
+    "unknown": 230
+  },
+  "selected_fixes": 174026,
+  "source_date": "2024-01-02",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "spark_version": "3.5.3",
+  "status": "gs07_display_ok_pair_with_yarn_status",
+  "thresholds": {
+    "encounter_candidate_bin_minutes": 5,
+    "encounter_max_contact_gap_minutes": 5,
+    "encounter_max_knots": 1.0,
+    "encounter_max_meters": 500,
+    "encounter_min_hours": 2.0,
+    "encounter_parity_max_fixes": 20000,
+    "encounter_silver_max_rows": 1000000,
+    "encounter_time_tolerance_seconds": 60,
+    "encounter_unknown_port_policy": "retain_with_unknown_context"
+  },
+  "window_minutes": 60
+}
