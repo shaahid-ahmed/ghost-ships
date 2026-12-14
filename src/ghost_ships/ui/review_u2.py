@@ -188,7 +188,7 @@ def build_bundle(rs: dict, frame: dict, inventory: dict, display: list | None = 
     if detector == "gs06":
         return _bundle(rs, frame, "gs06", GAP_LIMITS, [
             {"unit": uid, "participants": frame_vessels(frame)[uid],
-             "gaps": sorted((_gap_view(rows[ref]) for ref in _members(frame, uid)),
+             "gaps": sorted((_gap_view(rows[ref]) for ref in _members(frame, uid, rows)),
                             key=lambda g: (g["window_start"], g["window_end"]))}
             for uid in _drawn(rs)])
     by_key = {d["segment_key"]: d for d in display}
@@ -196,7 +196,7 @@ def build_bundle(rs: dict, frame: dict, inventory: dict, display: list | None = 
     units = []
     for uid in _drawn(rs):
         segs = []
-        for ref in _members(frame, uid):
+        for ref in _members(frame, uid, rows):
             key = hashlib.sha256(json.dumps(rows[ref], sort_keys=True).encode()).hexdigest()[:32]
             if key not in by_key:
                 raise ValueError("display record missing for a member segment")
@@ -211,10 +211,22 @@ def frame_vessels(frame: dict) -> dict:
     return {u["id"]: u["vessels"] for u in frame["units"]}
 
 
-def _members(frame: dict, uid: str) -> list:
+def _members(frame: dict, uid: str, rows: dict) -> list:
+    """A drawn unit's member refs, each bound to the inventory and to the unit's own vessels.
+
+    The review set's ``frame_hash`` covers ``frame["units"]`` only, so a member list moved to
+    another unit would otherwise be shown under the wrong vessels.
+    """
     if uid not in frame["members"]:
         raise ValueError(f"drawn unit {uid!r} is not in the frame")
-    return frame["members"][uid]
+    vessels = sorted(frame_vessels(frame)[uid])
+    refs = frame["members"][uid]
+    for ref in refs:
+        if ref not in rows:
+            raise ValueError(f"member {ref!r} of drawn unit {uid!r} is not in the inventory")
+        if sorted(rows[ref]["participants"]) != vessels:
+            raise ValueError(f"member {ref!r} participants differ from drawn unit {uid!r}'s vessels")
+    return refs
 
 
 def _bundle(rs: dict, frame: dict, detector: str, limits: str, units: list) -> dict:

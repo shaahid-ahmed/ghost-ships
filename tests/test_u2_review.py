@@ -305,6 +305,44 @@ class TestBundle(unittest.TestCase):
             u2.build_bundle(self.rs, self.w["frame"], self.w["inventory"], self.w["display"][1:])
 
 
+class TestMemberBinding(unittest.TestCase):
+    """The frame fingerprint covers units, not members: each member must belong to its unit (#102 review)."""
+
+    def _cases(self):
+        w7 = world()
+        w6 = world06()
+        rec6 = u2.calibration_draw(w6["frame"], PROTOCOL06, flagged=2, unflagged=1, seed=7, config_seed=2024)
+        return [("gs07", u2.review_set_from_calibration(draw(w7)), w7, w7["display"]),
+                ("gs06", u2.review_set_from_calibration(rec6), w6, None)]
+
+    def _two_drawn_units_of_different_vessels(self, rs, frame):
+        vessels = u2.frame_vessels(frame)
+        ids = [i for s in sorted(rs["draw"]) for i in rs["draw"][s]["ids"]]
+        for a in ids:
+            for b in ids:
+                if sorted(vessels[a]) != sorted(vessels[b]):
+                    return a, b
+        self.fail("fixture needs two drawn units with different vessels")
+
+    def test_swapped_member_lists_are_refused(self):
+        for det, rs, w, display in self._cases():
+            with self.subTest(det):
+                f = copy.deepcopy(w["frame"])
+                a, b = self._two_drawn_units_of_different_vessels(rs, f)
+                f["members"][a], f["members"][b] = f["members"][b], f["members"][a]
+                with self.assertRaisesRegex(ValueError, "participants"):
+                    u2.build_bundle(rs, f, w["inventory"], display)
+
+    def test_unknown_member_refs_are_refused_with_a_value_error(self):
+        for det, rs, w, display in self._cases():
+            with self.subTest(det):
+                f = copy.deepcopy(w["frame"])
+                a, _ = self._two_drawn_units_of_different_vessels(rs, f)
+                f["members"][a] = f["members"][a] + [det + ":not-in-the-inventory"]
+                with self.assertRaisesRegex(ValueError, "not in the inventory"):
+                    u2.build_bundle(rs, f, w["inventory"], display)
+
+
 class TestMerge(unittest.TestCase):
     def setUp(self):
         self.w = world()
