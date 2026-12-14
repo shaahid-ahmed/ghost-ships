@@ -5,7 +5,7 @@
 The product owner supplied the grading breakdown and five learning objectives on November
 18, 2026. They total 435 points; weights are recorded in course_alignment.md. These do NOT
 specify a minimum technology count or require Kafka, MongoDB, ChromaDB or an ML model.
-Stack as decided and instructor-approved per GS-00 (2026-11-19): Spark/HDFS required, MapReduce and Dask parity are course-recommended demos, Kafka/Mongo/vector search optional unless a project-specific mandate is recorded — no re-decision without approval.
+Stack as decided and instructor-approved per GS-00 (2026-11-19), with GS-16 PO confirmation (2026-12-14): **Spark/HDFS is the required core**; **MapReduce and Dask parity demonstrators are kept optional** (not strictly mandated per detector; MapReduce is already demonstrated on YARN for the GS-06 coverage grid, and Dask remains an optional bounded comparator for GS-11); Kafka/Mongo/vector search are optional and disabled in config.
 
 **Implemented now:** Python stdlib downloader/profiling, zstd CLI validation, SHA-256 manifests,
 helper tests, GitHub Actions and synthetic U0 UI. A real Spark 3.5.3-on-YARN/HDFS roundtrip
