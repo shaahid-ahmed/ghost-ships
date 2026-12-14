@@ -46,10 +46,9 @@ Checked against upstream main `fb2d84b` on 2026-12-13:
   the documented baseline/evaluation silver window is not available yet.
 - GS-07 has a merged one-day bounded driver implementation. Spark loading does
   not make its Python contact search distributed. PRs #66/#68 and the GS-07 completion PR #70 have merged.
-- GS-08 is completed (#72/#73/#77) with one real YARN day; its engine
-  implementations and output contract are reviewed. Identity workloads remain
-  limited to bounded development inputs, and its cross-window/class-sensitive
-  items remain open.
+- GS-08 remains open; reference/full-day/split-censoring code has merged, with
+  the Spark follow-up in #72. Its engine implementations/output contract must be
+  reviewed before including identity workloads in a comparative study.
 
 ## Before issue completion
 
