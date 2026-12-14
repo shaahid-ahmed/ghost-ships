@@ -34,6 +34,47 @@ def check_board_matches_tasks(tasks, markdown):
     return len(rows)
 
 
+def board_status_sets(markdown):
+    """Task ids per status from the board's prose line, e.g.
+    'Status (from `tasks.json`): **GS-00 and GS-12 completed; GS-09 in progress; remaining tasks planned**.'"""
+    line = next((l for l in markdown.splitlines() if l.startswith("Status (from `tasks.json`):")), None)
+    if line is None:
+        raise ValueError("board has no 'Status (from `tasks.json`):' line")
+    body = re.search(r"\*\*(.+)\*\*", line)
+    if body is None:
+        raise ValueError("board status line is not in the expected bold form")
+    found = {}
+    for clause in body.group(1).split(";"):
+        clause = clause.strip()
+        for status, word in (("completed", "completed"), ("in_progress", "in progress"),
+                             ("planned", "planned"), ("blocked", "blocked")):
+            if clause.endswith(word):
+                found[status] = set(re.findall(r"GS-\d{2}", clause))
+                if clause.startswith("remaining tasks"):
+                    found[status] = None  # "remaining tasks planned": everything not listed
+    return found
+
+
+def check_board_status_line(tasks, markdown):
+    """The prose status line must say exactly what tasks.json says (#89 review)."""
+    found = board_status_sets(markdown)
+    by_status = {}
+    for t in tasks:
+        by_status.setdefault(t["status"], set()).add(t["id"])
+    listed = set().union(*(v for v in found.values() if v))
+    for status, ids in by_status.items():
+        got = found.get(status)
+        if got is None and status in found:  # "remaining tasks <status>"
+            got = {t["id"] for t in tasks} - listed
+        if got != ids:
+            raise ValueError(f"board status line says {status}={sorted(got or [])}, "
+                             f"tasks.json says {sorted(ids)}")
+    extra = set(found) - set(by_status)
+    if any(found[s] for s in extra):
+        raise ValueError(f"board status line lists statuses tasks.json does not use: {sorted(extra)}")
+    return True
+
+
 class TestDocSync(unittest.TestCase):
     def setUp(self):
         self.tasks = json.loads((ROOT / "docs/tasks.json").read_text())
@@ -42,6 +83,15 @@ class TestDocSync(unittest.TestCase):
 
     def test_board_is_a_faithful_render_of_tasks(self):
         self.assertEqual(check_board_matches_tasks(self.tasks, self.board), len(self.tasks))
+
+    def test_board_status_line_says_what_tasks_json_says(self):
+        self.assertTrue(check_board_status_line(self.tasks, self.board))
+
+    def test_status_line_checker_catches_a_stale_status(self):
+        done = next(t["id"] for t in self.tasks if t["status"] == "completed")
+        stale = [dict(t, status="in_progress") if t["id"] == done else t for t in self.tasks]
+        with self.assertRaisesRegex(ValueError, "board status line says"):
+            check_board_status_line(stale, self.board)
 
     def test_checker_catches_a_missing_board_row(self):
         mutated = "\n".join(l for l in self.board.splitlines() if not l.startswith("| GS-07 |"))
