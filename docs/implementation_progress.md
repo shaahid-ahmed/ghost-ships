@@ -428,7 +428,7 @@ evaluation plus 28 baseline published days; none exists yet), more regions and m
 measurement, injected controls on other days/regions/window lengths, holdout review of the
 thresholds (GS-10) and the full-year run (GS-14).
 
-## GS-09 — in progress (replay state, driver, checkpoint, real-day slice merged)
+## GS-09 — completed (replay state, driver, checkpoint, real-day slice, end-to-end seam run merged)
 
 `replay.state` models one event-time-ordered MMSI with separate replay UTC
 and historical source time. It emits provisional alerts after the strict
@@ -436,14 +436,15 @@ threshold, retracts on short returns, and records unresolved closed candidates
 as `unknown`, **not** as GS-06 finals. A late earlier or contradictory
 same-time receipt raises rather than silently discarding evidence. Fixture
 checks cover future-only provisional invariance, duplicate handling and
-missing source-window rejection. GS-09 is now **`in_progress`** on the merged
-task manifest: the in-memory replay state, the file-source driver, durable
-checkpoint, a real one-day slice and exact eligible-batch parity are merged
-(PRs through #61 and the batch-parity PR). Still missing for completion:
-coverage peer/baseline classification and compatible canonical IDs (GS-06
-integration), separate finalization metrics, and a runnable file-replay
-entrypoint. GS-17/T2's deployed UI console depends on GS-09 and must not be
-made a prerequisite of GS-09 itself.
+missing source-window rejection. GS-09 is **`completed`** on the merged task
+manifest (#85): the in-memory replay state, the file-source driver, durable
+checkpoint, a real one-day slice, exact eligible-batch parity, the T4 alert-ID
+slice, the GS-06/T1 coverage/finalization seam (#79), finalization metrics
+(#81) and a runnable end-to-end file-replay entrypoint have landed. Completion
+does not claim a full day, Spark/streaming or deployed replay,
+sink-acknowledgement timing, or any `coverage_status` other than `unknown`
+(the single-day run supplied no baseline day). GS-17/T2's deployed UI console
+depends on GS-09 and must not be made a prerequisite of GS-09 itself.
 
 ### GS-09 exact eligible-batch parity (merged)
 
@@ -500,9 +501,9 @@ source snapshot, observed window, 299,993 rows / 11,420 MMSIs, 53 conflicting
 rows deferred, 299,940 clean rows, and 2,439 transitions (792 provisional,
 1,647 unknown); the independent batch parity and all 1,647 closed-unknown
 alert IDs passed. This is a local rerun of the *retained* bounded slice,
-not a new cluster read, full-day result or GS-06 finalization. GS-09 stays
-`in_progress`: GS-08 is not completed, finalization metrics and a runnable
-file-replay entrypoint have not landed, and the GS-06 seam is still T1-owned.
+not a new cluster read, full-day result or GS-06 finalization. GS-09 later
+completed in #85, once the GS-06 seam (#79), the finalization metrics (#81) and
+the runnable file-replay entrypoint landed.
 The GS-17/T2 deployed UI console comes after GS-09, not before it.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
@@ -577,7 +578,24 @@ invariance (60 s vs single window: identical ordered alerts and final states),
 and a mid-run checkpoint save→restore that reproduced identical state and
 finished without re-emitting a past alert. Still bounded: one hour of one day,
 no GS-06 classification/canonical id, no same-time-conflict policy, no Spark, no
-live feed; GS-09 is `in_progress` on the manifest (real one-day slice merged in #61).
+live feed; this slice merged in #61 and GS-09 later completed in #85.
+
+### GS-09 end-to-end bounded file replay → GS-06 seam (completed, #85)
+
+`scripts/gs09_file_replay_seam_day.py` runs the whole pipeline on one verified
+silver `heard_at` slice: PyArrow read plus exact schema validation
+(acquisition), `replay_day` per MMSI (processing), then
+`finalize_replay` from the GS-06 seam (finalization), with the three stopwatch
+times recorded separately. The identifier-free receipt
+`docs/gs09_file_replay_seam_run.json` (SHA-256 `8a0813a9…`, pinned in
+`tests/test_gs09_file_replay_seam.py`, snapshot `99d28685…`) records 18,917
+clean rows, 0 deferred conflict MMSIs, **3,141 replay transitions** (2,998
+`unknown` + 143 `provisional`), 2,998 finalized, 152 held, 143 censored, 0
+refused, with `finalized + held = closed_gaps = 3,150`; independent batch
+parity held and `coverage_status` is `unknown` for every finalized event
+because no baseline day was supplied. Not a full day, Spark run or live feed;
+`Transition.finalization_seconds` stays `None` by design and
+`finalize_window(published=…)` is still not populated from existing records.
 
 ## GS-13 — in progress, not approved
 
@@ -1271,7 +1289,7 @@ detector-output side of reconciliation beyond the per-run event accounting the r
 
 ## Other gates
 
-GS-00 completed with deadline, approved scope and roster recorded; GS-16 remains in progress
+GS-00 completed with deadline, approved scope and roster recorded; GS-16 completed in #87
 for the actual section-specific contribution/checkpoint/submission rules. GS-01 completed
 with locked runtime verification; GS-02 completed with frozen pilot verification and
 an explicit carry-over: authoritative sentinel null-mapping remains unconfirmed and is
