@@ -1,0 +1,27 @@
+{
+  "note": "GS-10 calibration settings from @seshxnk14 on #11 (2026-12-14), committed verbatim. Calibration only: never holdout, never an evaluation result. 'confidence' was not set on #11; 0.95 is assumed by T2 pending GS-10 confirmation.",
+  "id": "u2-calibration-gs07-2024-01-02",
+  "rubric": "Look only at the observed reports. Do the two vessels appear side by side at low speed for the co-observed period shown, judged from times, separations and the closest fixes? Do not judge intent or activity.",
+  "reason_codes": [
+    "side_by_side_slow",
+    "passing_or_crossing",
+    "berth_or_anchorage_context",
+    "separation_varies",
+    "sparse_or_gappy_reports",
+    "speed_unknown",
+    "other"
+  ],
+  "reviewers": [
+    "seshxnk14",
+    "vidnyu"
+  ],
+  "adjudicator": "shaahid-ahmed",
+  "confidence": 0.95,
+  "calibration": {
+    "frame": "GS-07 development frame, 2024-01-02 (docs/gs07_review_frame_2024-01-02.json)",
+    "flagged": 30,
+    "unflagged": 20,
+    "seed": 7,
+    "allocation": "floor1"
+  }
+}

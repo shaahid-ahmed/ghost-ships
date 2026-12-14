@@ -108,6 +108,88 @@ class TestCalibrationDraw(unittest.TestCase):
                                     seed=7, config_seed=2024)
 
 
+def many_strata_frame():
+    """18 flagged strata of uneven size (one large, many singletons) plus one unflagged stratum."""
+    units, n = [], 0
+    sizes = [40] + [1] * 8 + [3] * 9
+    for k, size in enumerate(sizes):
+        for _ in range(size):
+            units.append({"id": f"u{n:04d}", "group": f"u{n:04d}", "vessels": [f"36720{n:04d}"],
+                          "slice": "development", "stratum": f"flagged:s{k:02d}"})
+            n += 1
+    for _ in range(25):
+        units.append({"id": f"u{n:04d}", "group": f"u{n:04d}", "vessels": [f"36720{n:04d}"],
+                      "slice": "development", "stratum": "unflagged:n1_fragmented"})
+        n += 1
+    return {"units": sorted(units, key=lambda u: u["id"]), "receipt_sha256": "r" * 64,
+            "source_snapshot": SNAP, "config_hash": CFG, "rules": {}}
+
+
+class TestFloorOneAllocation(unittest.TestCase):
+    """Seshank on #11: floor-1 largest remainder, at least one unit per non-empty stratum."""
+
+    def test_every_non_empty_stratum_gets_at_least_one_and_totals_hold(self):
+        f = many_strata_frame()
+        rec = u2.calibration_draw(f, PROTOCOL, flagged=30, unflagged=20, seed=7, config_seed=2024,
+                                  allocation="floor1")
+        flagged = {s: q for s, q in rec["quotas"].items() if s.startswith("flagged:")}
+        self.assertEqual(len(flagged), 18)
+        self.assertTrue(all(q >= 1 for q in flagged.values()))
+        self.assertEqual(sum(flagged.values()), 30)
+        self.assertEqual(rec["quotas"]["unflagged:n1_fragmented"], 20)
+        self.assertEqual(rec["not_drawn"], {})
+        self.assertEqual(rec["allocation"], "floor1")
+        # the 12 units beyond the floor follow the strata's remaining size: the big one gets most
+        self.assertGreater(flagged["flagged:s00"], 5)
+        self.assertTrue(all(q <= p for s, q in flagged.items()
+                            for p in [sum(u["stratum"] == s for u in f["units"])]))
+
+    def test_floor_one_never_allocates_more_than_a_stratum_holds(self):
+        self.assertEqual(u2._allocate_floor1({"a": 1, "b": 1}, 4), {"a": 1, "b": 1})
+        self.assertEqual(u2._allocate_floor1({"a": 1, "b": 3, "c": 0}, 4), {"a": 1, "b": 3, "c": 0})
+
+    def test_proportional_allocation_leaves_small_strata_undrawn(self):
+        rec = u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=30, unflagged=20, seed=7,
+                                  config_seed=2024)
+        self.assertEqual(rec["allocation"], "proportional")
+        self.assertTrue(rec["not_drawn"])
+
+    def test_floor_one_needs_room_for_every_stratum_and_a_known_method(self):
+        with self.assertRaisesRegex(ValueError, "floor-1"):
+            u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=10, unflagged=20, seed=7,
+                                config_seed=2024, allocation="floor1")
+        with self.assertRaisesRegex(ValueError, "allocation"):
+            u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=30, unflagged=20, seed=7,
+                                config_seed=2024, allocation="other")
+
+    def test_census_takes_every_unit_of_a_small_unflagged_stratum(self):
+        f = many_strata_frame()
+        rec = u2.calibration_draw(f, PROTOCOL, flagged=30, unflagged=25, seed=7, config_seed=2024,
+                                  allocation="floor1")
+        self.assertEqual(len(rec["draw"]["unflagged:n1_fragmented"]["ids"]), 25)
+        self.assertEqual(rec["draw"]["unflagged:n1_fragmented"]["weight"], 1.0)
+
+
+class TestCommittedCalibrationProtocols(unittest.TestCase):
+    """Seshank's GS-10 settings for the calibration round (#11), committed verbatim."""
+
+    def test_protocols_carry_the_agreed_codes_reviewers_and_sizes(self):
+        g7 = json.loads((ROOT / "docs/u2_calibration_protocol_gs07.json").read_text())
+        g6 = json.loads((ROOT / "docs/u2_calibration_protocol_gs06.json").read_text())
+        self.assertEqual(g7["reason_codes"], ["side_by_side_slow", "passing_or_crossing", "berth_or_anchorage_context",
+                                              "separation_varies", "sparse_or_gappy_reports", "speed_unknown", "other"])
+        self.assertEqual(g6["reason_codes"], ["unexplained_silence", "reception_or_coverage_drop", "harbour_or_anchorage",
+                                              "normal_transit_across_gap", "sparse_baseline", "other"])
+        for g in (g6, g7):
+            self.assertEqual(g["reviewers"], ["seshxnk14", "vidnyu"])
+            self.assertEqual(g["adjudicator"], "shaahid-ahmed")
+            self.assertEqual((g["calibration"]["seed"], g["calibration"]["allocation"]), (7, "floor1"))
+            u2._protocol(g)  # loads as a protocol
+        self.assertEqual((g7["calibration"]["flagged"], g7["calibration"]["unflagged"]), (30, 20))
+        self.assertEqual((g6["calibration"]["flagged"], g6["calibration"]["unflagged"]), (30, 17))
+        self.assertIn("Never judge intent", g6["rubric"])
+
+
 class TestReviewSetGate(unittest.TestCase):
     def setUp(self):
         self.w = world()

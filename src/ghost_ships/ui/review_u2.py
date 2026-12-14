@@ -90,9 +90,27 @@ def _allocate(pops: dict, total: int) -> dict:
     return out
 
 
+def _allocate_floor1(pops: dict, total: int) -> dict:
+    """Floor-1 largest remainder (#11): one unit per non-empty stratum, the rest proportional to
+    each stratum's remaining size, never above its population."""
+    nonempty = {s: p for s, p in pops.items() if p > 0}
+    if not nonempty:
+        return {s: 0 for s in pops}
+    if total < len(nonempty):
+        raise ValueError(f"floor-1 allocation needs at least {len(nonempty)} units, one per non-empty "
+                         f"stratum; {total} requested")
+    extra = _allocate({s: p - 1 for s, p in nonempty.items()}, total - len(nonempty))
+    return {s: (1 + extra.get(s, 0)) if pops[s] > 0 else 0 for s in pops}
+
+
+ALLOCATIONS = {"proportional": _allocate, "floor1": _allocate_floor1}
+
+
 def calibration_draw(frame: dict, protocol: dict, *, flagged: int, unflagged: int, seed: int,
-                     config_seed: int) -> dict:
+                     config_seed: int, allocation: str = "proportional") -> dict:
     proto = _protocol(protocol)
+    if allocation not in ALLOCATIONS:
+        raise ValueError(f"unknown allocation {allocation!r}; use one of {sorted(ALLOCATIONS)}")
     if type(seed) is not int or seed == config_seed:
         raise ValueError("calibration needs its own integer seed, a distinct seed from the holdout sampling_seed")
     if any(u["slice"] == "holdout" for u in frame["units"]):
@@ -104,12 +122,12 @@ def calibration_draw(frame: dict, protocol: dict, *, flagged: int, unflagged: in
     for kind, total in (("flagged", flagged), ("unflagged", unflagged)):
         if type(total) is not int or total < 0:
             raise ValueError("sample sizes must be non-negative integers")
-        quotas.update(_allocate({s: len(v) for s, v in groups.items() if s.startswith(kind + ":")}, total))
+        quotas.update(ALLOCATIONS[allocation]({s: len(v) for s, v in groups.items() if s.startswith(kind + ":")}, total))
     drawn = {s: q for s, q in quotas.items() if q > 0}
     rec = {"schema": CAL_SCHEMA, "mode": "calibration", "protocol": proto,
            "frame_hash": gs10.fingerprint(frame["units"]),
            "frame_source": {k: frame[k] for k in ("receipt_sha256", "source_snapshot", "config_hash", "rules")},
-           "seed": seed, "quotas": dict(sorted(quotas.items())),
+           "seed": seed, "allocation": allocation, "quotas": dict(sorted(quotas.items())),
            "not_drawn": {s: len(groups[s]) for s in sorted(groups) if s not in drawn},
            "draw": draw_sample({s: groups[s] for s in drawn}, drawn, seed=seed)}
     rec["fingerprint"] = gs10.fingerprint(rec)

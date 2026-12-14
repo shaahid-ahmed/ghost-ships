@@ -51,6 +51,8 @@ def main(argv=None) -> int:
     d.add_argument("--flagged", type=int, required=True)
     d.add_argument("--unflagged", type=int, required=True)
     d.add_argument("--seed", type=int, required=True, help="must differ from validation.sampling_seed")
+    d.add_argument("--allocation", choices=sorted(u2.ALLOCATIONS), default="proportional",
+                   help="floor1 = at least one unit per non-empty stratum (GS-10 on #11)")
     d.add_argument("--config", default=str(ROOT / "configs/config.yaml"))
     d.add_argument("--out", required=True)
     b = sub.add_parser("bundle")
@@ -77,7 +79,8 @@ def main(argv=None) -> int:
             import yaml
             seed = yaml.safe_load(Path(args.config).read_text())["validation"]["sampling_seed"]
             rec = u2.calibration_draw(_read(args.frame), _read(args.protocol), flagged=args.flagged,
-                                      unflagged=args.unflagged, seed=args.seed, config_seed=seed)
+                                      unflagged=args.unflagged, seed=args.seed, config_seed=seed,
+                                      allocation=args.allocation)
             _write_once(args.out, rec)
             print(json.dumps({"mode": rec["mode"], "fingerprint": rec["fingerprint"],
                               "drawn": {s: len(v["ids"]) for s, v in rec["draw"].items()},
