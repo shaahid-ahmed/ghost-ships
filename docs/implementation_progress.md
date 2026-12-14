@@ -501,7 +501,7 @@ rows deferred, 299,940 clean rows, and 2,439 transitions (792 provisional,
 1,647 unknown); the independent batch parity and all 1,647 closed-unknown
 alert IDs passed. This is a local rerun of the *retained* bounded slice,
 not a new cluster read, full-day result or GS-06 finalization. GS-09 stays
-`in_progress`: GS-08 is not completed, finalization metrics and a runnable
+`in_progress`: GS-08 is completed; the seam adapter has merged, but finalization metrics and a runnable
 file-replay entrypoint have not landed, and the GS-06 seam is still T1-owned.
 The GS-17/T2 deployed UI console comes after GS-09, not before it.
 

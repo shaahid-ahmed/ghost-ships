@@ -68,8 +68,10 @@ Checked against upstream main `fb2d84b` on 2026-12-13:
   does not yet exist.
 - GS-07 is completed (#70); whole-day parity and acceptance wording merged in
   #66/#68. Its proximity output is development evidence, not proof of transfers.
-- GS-08 remains open. Reference/full-day/split-censoring paths have merged;
-  the Spark follow-up is #72. Do not claim the entire task is completed.
+- GS-08 is completed (#72/#73/#77): reference, full-day, split-censoring and
+  persisted-silver paths merged, with one real YARN day (2024-01-02). Its
+  out-of-acceptance items (multi-day, cross-window state, class-sensitive
+  thresholds, versioned GS-05 event schema) remain open.
 
 ## Actual output inventory and missing private files
 
