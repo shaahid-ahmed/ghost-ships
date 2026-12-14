@@ -10,8 +10,9 @@ The snapshot loads **every** segment (all four statuses), so nothing is hidden; 
 day's segment count is bounded by the GS-07 run itself (``encounter_silver_max_rows`` fixes).
 
 It fails closed unless the three inputs agree: the display file's bytes match the display
-receipt; the display receipt's events digest, count, snapshot, config hash, code and region
-match the GS-07 receipt; per-status counts and total contacts reconcile with the GS-07 summary
+receipt; the display receipt's events digest, count, snapshot, config hash and region
+match the GS-07 receipt (the extract's code may be newer: the events digest binds it to the
+reviewed run, and both code versions are recorded); per-status counts and total contacts reconcile with the GS-07 summary
 and whole-day parity; and every record is shaped as ``close_pair_display`` writes it.
 
 A second, separate layer can carry GS-06 gap candidates: a U1 pilot snapshot (its own day,
@@ -45,7 +46,7 @@ ANCHOR = {
     "gs07_receipt": DOCS / "gs07_silver_day_parity_yarn_run.json",
     "gs07_receipt_sha256": "fb737b7e863a8ab252d9009d3eb86ef63868be67f510a7d6540c454943e28bda",
     "display_receipt": DOCS / "gs07_display_extract_yarn_run.json",
-    "display_receipt_sha256": None,
+    "display_receipt_sha256": "9fe9e4545635214baa485547cc1e4b7f0e21c26c1b0b8267d5327df9e58add9b",
 }
 OK_STATUS = "gs07_silver_day_ok_pair_with_yarn_status"
 DEFAULT_STATUS = "candidate"
@@ -171,8 +172,7 @@ def build_snapshot(display_path, *, gs07_receipt=None, display_receipt=None, anc
         raise ValueError("display receipt's events digest/count differ from the GS-07 receipt")
     snapshot_id = r["selection"]["source_snapshot"]
     for k, want in (("source_date", r["source_date"]), ("source_snapshot", snapshot_id),
-                    ("config_hash", r["config_hash"]), ("code_sha", r["code_sha"]),
-                    ("region", r["region"])):
+                    ("config_hash", r["config_hash"]), ("region", r["region"])):
         if d.get(k) != want:
             raise ValueError(f"display receipt {k} differs from the GS-07 receipt")
 
@@ -251,6 +251,7 @@ def build_snapshot(display_path, *, gs07_receipt=None, display_receipt=None, anc
             "source_snapshot": snapshot_id,
             "config_hash": r["config_hash"],
             "code_sha": r["code_sha"],
+            "display_code_sha": d.get("code_sha"),
             "segments_in_snapshot": len(records),
             "segments_by_status": by_status,
             "contacts": contacts,

@@ -324,6 +324,14 @@ class TestSnapshot(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     w.build()
 
+    def test_extract_code_may_differ_from_the_gs07_run_and_both_are_recorded(self):
+        # The extract necessarily runs newer code; the events digest is what binds it to the run.
+        self.w.dreceipt["code_sha"] = "54cfde2"
+        self.w.save()
+        doc = self.w.build()
+        self.assertEqual(doc["manifest"]["code_sha"], "f52bdd9")
+        self.assertEqual(doc["manifest"]["display_code_sha"], "54cfde2")
+
     def test_malformed_records_fail_closed(self):
         def rewrite(w, fn):
             recs = [json.loads(l) for l in w.display.read_text().splitlines()]
@@ -362,6 +370,48 @@ class TestSnapshot(unittest.TestCase):
             snap.write_snapshot(doc, out)
         snap.write_snapshot(doc, out, overwrite=True)
         self.assertEqual(json.loads(out.read_text())["manifest"], doc["manifest"])
+
+
+class TestCommittedDisplayRun(unittest.TestCase):
+    """The reviewed YARN display run of 2024-01-02, committed verbatim with its saved status."""
+    RECEIPT = ROOT / "docs/gs07_display_extract_yarn_run.json"
+    STATUS = ROOT / "docs/gs07_display_extract_yarn_status.txt"
+    GS07 = ROOT / "docs/gs07_silver_day_parity_yarn_run.json"
+
+    def setUp(self):
+        self.r = json.loads(self.RECEIPT.read_text())
+        self.g = json.loads(self.GS07.read_text())
+
+    def test_anchor_pins_the_committed_display_receipt(self):
+        self.assertEqual(snap.ANCHOR["display_receipt"], self.RECEIPT)
+        self.assertEqual(sha(self.RECEIPT), snap.ANCHOR["display_receipt_sha256"])
+
+    def test_receipt_describes_exactly_the_reviewed_gs07_day(self):
+        r, g = self.r, self.g
+        self.assertEqual(r["status"], "gs07_display_ok_pair_with_yarn_status")
+        self.assertEqual((r["master"], r["spark_version"], r["code_sha"]), ("yarn", "3.5.3", "54cfde2"))
+        self.assertEqual(r["events"], {"count": g["events"]["count"], "sha256": g["events"]["sha256"]})
+        self.assertEqual(r["segments_by_status"], g["summary"]["segments_by_status"])
+        self.assertEqual(r["display"]["count"], g["events"]["count"])
+        self.assertEqual(r["display"]["separation_points"], g["day_parity"]["segment_contacts"])
+        self.assertEqual(r["selected_fixes"], g["selection"]["selected"])
+        self.assertEqual(r["source_snapshot"], g["selection"]["source_snapshot"])
+        for k in ("source_date", "config_hash", "region", "thresholds", "window_minutes", "input_positions"):
+            self.assertEqual(r[k], g[k], k)
+        self.assertTrue(r["display"]["contains_vessel_identifiers"])
+
+    def test_receipt_is_identifier_free(self):
+        text = self.RECEIPT.read_text()
+        self.assertIsNone(re.search(r"\b\d{9}\b", text))  # no MMSI-like numbers
+        for key in ('"participants"', '"closest"', '"lat"', '"lon"', '"mmsi"', '"separation"'):
+            self.assertNotIn(key, text)
+
+    def test_saved_status_is_the_receipts_application_and_succeeded(self):
+        status = self.STATUS.read_text()
+        self.assertIn(f"Application-Id : {self.r['application_id']}", status)
+        self.assertIn("Application-Name : gs07-display-extract", status)
+        self.assertIn("Final-State : SUCCEEDED", status)
+        self.assertIn("State : FINISHED", status)
 
 
 class TestBuildCli(unittest.TestCase):

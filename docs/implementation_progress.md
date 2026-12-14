@@ -1061,7 +1061,7 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   a private display file (MMSIs, mode 600) and an identifier-free display receipt.
 - `ghost_ships.ui.close_pair_snapshot` / `scripts/build_close_pair_snapshot.py` check the display
   file against its receipt and the reviewed GS-07 receipt (digests, events count, snapshot,
-  config hash, code, region, per-status counts, whole-day contact total, record shape, unique
+  config hash, region (the extract's newer code is recorded, not required to match; the events digest binds it), per-status counts, whole-day contact total, record shape, unique
   keys). `PILOT_SAMPLE` needs both receipts to be the committed files with the reviewed digests
   pinned in `ANCHOR`; otherwise the snapshot is `UNVERIFIED_RUN` under a red banner.
 - Gap layer (PO decision on #18, option (b), with T1's two conditions): the reviewed U1 pilot day
@@ -1083,9 +1083,26 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   a page-side close-pair detector filter that the builder already guarantees, and a wording change
   in the not-loaded note.
 
+**YARN display run, 2024-01-02 (2026-12-14).** Run by T2 from code `54cfde2` as
+`application_1788279331828_16667` (`master=yarn`, Spark 3.5.3; saved status FINISHED/SUCCEEDED;
+52.9 s) on the same restricted copy of the GS-05 positions day as the GS-07 runs.
+- The re-derived segments serialized to the reviewed GS-07 events digest `4f661a14…`, so the
+  extract describes exactly the reviewed segments; no events file was written.
+- 19,168 display records: 494 `candidate`, 18,211 `below_min_span`, 230 `unknown`, 233 `open`
+  (equal to the GS-07 summary); 364,099 separation points (equal to the whole-day parity
+  contact total); 174,026 selected fixes; snapshot `99d28685…`; config hash `466568343ac0add1`.
+- The private display file (MMSIs, sha256 `bbe589ee…`, 19.6 MB) stays on the cluster and in a
+  git-ignored local path. Evidence: `docs/gs07_display_extract_yarn_run.json` and
+  `docs/gs07_display_extract_yarn_status.txt` (verbatim), pinned in `close_pair_snapshot.ANCHOR`
+  and by `TestCommittedDisplayRun`.
+- Built locally with the reviewed U1 pilot run as the gap layer, both layers are `PILOT_SAMPLE`.
+  In headless Chrome the default view drew 494 candidate markers (cap 500); "all statuses" pages
+  as 39 pages of at most 500; the gap layer drew 217 rows and 119 markers, as in U1.
+- The real run exposed one builder mistake, fixed test-first: the builder required the extract's
+  code sha to equal the GS-07 run's, but the extract necessarily runs newer code. The events
+  digest is what binds the two; both code versions are now recorded.
+
 Not done yet:
-- **The YARN display run of 2024-01-02 has not been run.** Until its receipt is committed and its
-  digest pinned in `ANCHOR`, every snapshot builds as `UNVERIFIED_RUN`.
 - The two layers are different days (close pairs 2024-01-02, gaps 2024-02-05). A same-day gap
   layer for 2024-01-02 would need December 2023 data for its baseline; that is not planned for
   this slice (T1: the 2023 file format is unchecked).
