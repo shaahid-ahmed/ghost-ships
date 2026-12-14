@@ -55,6 +55,15 @@ US AIS broadcast, and raw identity churn is not recoverable from corrected field
 The 2024 listing contains 366 daily `.csv.zst` files, not the assumed ZIP naming convention.
 The checked listing is saved in `docs/noaa_listing_snapshot.json`; listing presence is not
 proof of successful downloads or complete radio coverage.[2]
+January's 28-day coverage baseline reaches **2023-12-04…2023-12-31**. These are
+baseline inputs only, not added evaluation days. GS-02 accepts just that bounded
+2023 window (plus 2024) and constructs its URL from the validated year; GS-05
+checks the identical URL in each source manifest. The 2023 listing/HEAD snapshot
+(`docs/noaa_listing_snapshot_2023_12.json`) and two limited prefix scans
+(`docs/gs14_dec2023_prefix_probe.json`) do **not** establish 28 complete files,
+year-wide sentinel conventions, or GS-14 run authorization. T1's January month
+template and pre-I/O URL checks are a separate change; full-month runs still
+require the GS-13 capacity, per-owner quota/consent, ACL and retention gates.
 
 **Required outcomes:** all listed days accounted for; three detector families evaluated even
 when the conclusion is "not identifiable"; coverage uncertainty visible; replay latency with

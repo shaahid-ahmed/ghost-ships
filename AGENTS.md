@@ -91,6 +91,11 @@ GS-13 capacity approval. Multi-host lock contention, stale-lock reclamation,
 and streamed-byte immutability remain unproven operational obligations.
 GS-07 consumes valid-only `silver/positions`; GS-06 uses `heard_at` receipts
 including bad-coordinate positions. T2 derives the spatial cover (H3 or an equivalent; GS-07 uses an equivalent grid).
+GS-14 January source prep: T4's `file_url(date)` and GS-05 manifest equality accept
+only Dec 4–31 2023 as baseline context beyond 2024; `year_dates()` remains 2024-only.
+The pinned 2023 listing and two bounded prefixes are not whole-file validation or
+permission to download the 28-day baseline. T1 owns `q1_month.py`'s January template;
+GS-14 capacity, owner consent, ACL and retention stop gates still apply.
 See docs/implementation_progress.md for measured evidence, unfinished work and ownership.
 Do not bypass a missing gate by making a stub print success.
 GS-09 is `completed` (#85): the in-memory state, source-bound file driver,

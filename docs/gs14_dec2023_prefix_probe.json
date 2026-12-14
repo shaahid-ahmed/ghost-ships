@@ -1,0 +1,74 @@
+{
+  "files": {
+    "ais-2023-12-04.csv.zst": {
+      "caveat": "Partial zstd frame (decoder exits nonzero by design); only complete prefix CSV records counted. Not a full-file validation or absent-sentinel claim.",
+      "complete_rows_scanned": 34881,
+      "compressed_prefix_bytes": 1048576,
+      "compressed_prefix_sha256": "1bc3c27018bc29ce5ec634bec57cc2dd6c579c014bbc51b35ca0c52c3622e5d3",
+      "decompressed_prefix_bytes": 3538944,
+      "etag": "0x8DE89A7E1BE90BB",
+      "field_counts": {
+        "cog": {
+          "missing": 4964,
+          "sentinel": 0
+        },
+        "heading": {
+          "missing": 17242,
+          "sentinel": 0
+        },
+        "latitude": {
+          "missing": 0,
+          "sentinel": 0
+        },
+        "longitude": {
+          "missing": 0,
+          "sentinel": 0
+        },
+        "sog": {
+          "missing": 76,
+          "sentinel": 0
+        }
+      },
+      "normalized_header_sha256": "9c3c7bcbb2f8993cfec21159e0c9155e5e4ba9bd46c8eb7e7efee38fb514785d",
+      "http_status": 206,
+      "range": "bytes=0-1048575"
+    },
+    "ais-2023-12-31.csv.zst": {
+      "caveat": "Partial zstd frame (decoder exits nonzero by design); only complete prefix CSV records counted. Not a full-file validation or absent-sentinel claim.",
+      "complete_rows_scanned": 36414,
+      "compressed_prefix_bytes": 1048576,
+      "compressed_prefix_sha256": "292ccf762e5912612eda900cb7f7032f15c27812913b7258492a5add0308295e",
+      "decompressed_prefix_bytes": 3670016,
+      "etag": "0x8DE89A7D757239B",
+      "field_counts": {
+        "cog": {
+          "missing": 5686,
+          "sentinel": 0
+        },
+        "heading": {
+          "missing": 18748,
+          "sentinel": 0
+        },
+        "latitude": {
+          "missing": 0,
+          "sentinel": 0
+        },
+        "longitude": {
+          "missing": 0,
+          "sentinel": 0
+        },
+        "sog": {
+          "missing": 83,
+          "sentinel": 0
+        }
+      },
+      "normalized_header_sha256": "9c3c7bcbb2f8993cfec21159e0c9155e5e4ba9bd46c8eb7e7efee38fb514785d",
+      "http_status": 206,
+      "range": "bytes=0-1048575"
+    }
+  },
+  "kind": "noaa_2023_december_bounded_prefix_probe",
+  "retrieved_at_utc": "2026-12-14T07:12:50.643272+00:00",
+  "scope": "Two one-MiB compressed prefixes only; no full archive download. Identifier-free aggregate.",
+  "source_root": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2023/"
+}
