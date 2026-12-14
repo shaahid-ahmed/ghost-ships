@@ -1,0 +1,28 @@
+{
+ "agreement_rate": 0.98,
+ "evidence_bundle_sha256": "e12e4fceb63a6cc6e3583b359c0b99a2ad0b4cff3d8cc5820a72873a4103a0d4",
+ "kind": "gs17_u2_calibration_summary",
+ "labels_by_stratum_kind": {
+  "flagged": {
+   "pattern_supported": 30
+  },
+  "unflagged": {
+   "insufficient_evidence": 2,
+   "pattern_supported": 17,
+   "unresolved": 1
+  }
+ },
+ "merged_sha256": "cea8ff798df474f700ce0bbcb9f3f0e45789120f3ddf4b58bb427fd0c4f83a00",
+ "mode": "calibration",
+ "protocol_id": "u2-calibration-gs07-2024-01-02",
+ "review_fingerprint": "5adb5ec528ab5c68983eae6e17e743f0edebc651a60a58e398907eeddda95cb9",
+ "reviewers": [
+  "seshxnk14",
+  "vidnyu"
+ ],
+ "status": "needs_adjudication",
+ "units": 50,
+ "unresolved": 1,
+ "weighted": null,
+ "weighted_note": "not computed: GS-10 weights only fully resolved sets; 1 unit(s) await adjudication"
+}

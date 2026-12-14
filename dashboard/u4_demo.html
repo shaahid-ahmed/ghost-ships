@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost Ships — bounded demo (U4)</title>
+<style>
+  :root{ --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
+         --accent:#58a6ff; --warn:#f85149; --cal:#9a6700; --ok:#3fb950;
+         --sup:#58a6ff; --drop:#d29922; --unk:#8b949e; }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#ffffff; --panel:#f6f8fa; --line:#d0d7de; --fg:#1f2328; --dim:#656d76;
+           --accent:#0969da; --warn:#cf222e; --cal:#9a6700; --ok:#1a7f37;
+           --sup:#0969da; --drop:#9a6700; --unk:#8c959f; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .banner{background:var(--cal);color:#fff;padding:10px 16px;font-weight:600}
+  .banner.error{background:var(--warn)}
+  header{padding:16px 16px 8px} h1{font-size:20px;margin:0 0 4px} h2{font-size:18px;margin:0 0 4px}
+  h3{font-size:14px;margin:16px 0 6px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+  .sub{color:var(--dim);font-size:13px}
+  nav{display:flex;gap:8px;flex-wrap:wrap;padding:8px 16px 12px;align-items:center}
+  button{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+         padding:6px 12px;font:inherit;cursor:pointer}
+  button[aria-selected="true"]{border-color:var(--accent);outline:2px solid var(--accent)}
+  #tour{margin-left:auto;border-color:var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  main{padding:0 16px 24px;max-width:1100px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+  .vb{display:inline-block;background:var(--cal);color:#fff;border-radius:4px;padding:2px 8px;
+      font-size:12px;font-weight:600;margin:4px 0 8px}
+  .limits{border-left:3px solid var(--warn);padding:8px 10px;background:rgba(248,81,73,.08);
+          border-radius:0 6px 6px 0;margin:8px 0 4px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .m{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--bg)}
+  .m .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .m .l{font-size:13px}
+  .src{font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);overflow-wrap:anywhere}
+  .chart{display:block;width:100%;height:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+  .chart .sup{fill:var(--sup)} .chart .drop{fill:var(--drop)} .chart .unk{fill:var(--unk)}
+  .chart text{fill:var(--dim);font-size:9px}
+  .key span{display:inline-block;margin-right:14px;font-size:13px}
+  .key i{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
+  a{color:var(--accent)}
+  footer{color:var(--dim);font-size:12px;padding:0 16px 24px;max-width:1100px}
+  @media (max-width:600px){ #tour{margin-left:0} }
+</style>
+</head>
+<body>
+<div class="banner error" id="scope-banner">NO DEMO DATA LOADED: run scripts/build_u4_demo.py and serve
+this directory with make ui. Nothing below is data.</div>
+<header>
+  <h1>Ghost Ships — bounded demo</h1>
+  <div class="sub">UI iteration <strong>U4</strong> (GS-17), <strong>local-only</strong> bounded build, served from a
+  team member's checkout and not published: one view per research
+  question, built from what has actually run. This is <strong>not a full year</strong>. Every number
+  is read from a committed receipt; hover or read the line under it for the receipt file and path.
+  Results are candidates for human review; unknown and censored outcomes are shown, never hidden.</div>
+</header>
+<nav id="tabs" role="tablist" aria-label="Demo views"></nav>
+<main><section class="card" id="view" role="tabpanel" aria-live="polite"></section></main>
+<footer>Sources: NOAA MarineCadastre AIS (published US AIS). Global Fishing Watch data appear
+only in the GFW panel and are credited there. Gap ≠ transponder switched off; proximity ≠ transfer;
+duplicate identity ≠ cloned hull.</footer>
+<script>
+"use strict";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = m => {
+  const v = m.value;
+  if (m.kind === "ratio" || m.kind === "fraction") return v.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1});
+  if (v === true) return "yes";
+  if (v === false) return "no";
+  if (v === null) return "unknown (not recorded)";
+  if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString("en-US") : String(v);
+  return String(v);
+};
+const srcOf = m => m.kind === "ratio"
+  ? `${m.receipt} : (${m.numerator.join(" + ")}) / (${m.denominator.join(" + ")})`
+  : `${m.receipt} : ${m.path}`;
+const card = m => `<div class="m" title="${esc(srcOf(m) + "  sha256 " + m.receipt_sha256)}">
+  <div class="v">${esc(fmt(m))}</div><div class="l">${esc(m.label)}</div>
+  <div class="src">${esc(srcOf(m))}</div></div>`;
+
+function chart(s) {
+  const W = 22, H = 90, pad = 14, max = Math.max(...s.rows.map(r => r[1] + r[2] + r[3]));
+  const cls = ["sup", "drop", "unk"];
+  let bars = "";
+  s.rows.forEach((r, i) => {
+    let y = H;
+    [1, 2, 3].forEach(k => {
+      const h = r[k] / max * (H - pad);
+      y -= h;
+      bars += `<rect class="${cls[k - 1]}" x="${i * W + 2}" y="${y.toFixed(1)}" width="${W - 4}" height="${h.toFixed(1)}"><title>${esc(r[0])}: ${s.keys[k - 1]} ${r[k]}</title></rect>`;
+    });
+    if (i % 7 === 0 && i < s.rows.length - 3) bars += `<text x="${i * W + 2}" y="${H + 11}">${esc(r[0].slice(5))}</text>`;
+  });
+  return `<h3>${esc(s.label)}</h3>
+    <div class="key">${s.keys.map((k, i) => `<span><i class="${cls[i]}" style="background:var(--${cls[i]})"></i>${esc(k)}</span>`).join("")}</div>
+    <svg class="chart" viewBox="0 0 ${s.rows.length * W} ${H + pad}" role="img" aria-label="${esc(s.label)}">${bars}</svg>
+    <div class="src">${esc(s.receipt)} : ${esc(s.path)}  sha256 ${esc(s.receipt_sha256)}</div>`;
+}
+
+function calibration(c) {
+  if (c.status !== "merged") return `<h3>Two-reviewer calibration (GS-07)</h3><p>${esc(c.text)}</p>`;
+  const s = c.summary, src = `${c.receipt}  sha256 ${c.receipt_sha256}`;
+  const tile = (v, l) => `<div class="m" title="${esc(src)}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="src">${esc(c.receipt)}</div></div>`;
+  const kinds = Object.entries(s.labels_by_stratum_kind).map(([k, labs]) =>
+    tile(Object.entries(labs).map(([l, n]) => `${n} ${l}`).join(" · "), `${k} units: labels after merge`)).join("");
+  return `<h3>Two-reviewer calibration (${esc(s.protocol_id)}) — CALIBRATION, not holdout</h3>
+    <div class="grid">
+      ${tile(s.units, "units labelled by both reviewers (" + s.reviewers.join(", ") + ")")}
+      ${tile(s.agreement_rate.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1}), "label agreement between the two reviewers")}
+      ${tile(s.unresolved, "unresolved: awaiting a non-reviewer adjudicator")}
+      ${tile(s.status, "merge status")}
+      ${kinds}
+    </div>
+    <p class="sub">Weighted estimate: ${esc(s.weighted === null ? s.weighted_note : JSON.stringify(s.weighted))}.
+    Calibration labels check the rubric and the reviewers on the development frame; they are not a detector accuracy result.</p>
+    <div class="src">${esc(src)}</div>`;
+}
+
+function renderView(v) {
+  const pages = v.pages.length ? `<h3>Open the detailed view</h3><p>${v.pages.map(([href, label]) =>
+    `<a href="${esc(href)}">${esc(label)}</a>`).join(" · ")}</p>` : "";
+  return `<h2>${esc(v.question)}</h2><div class="sub">${esc(v.task)}</div>
+    <div class="vb">${esc(v.banner)}</div>
+    <div class="limits"><strong>Limits.</strong> ${esc(v.limits)}</div>
+    <h3>Measured</h3><div class="grid">${v.metrics.map(card).join("")}</div>
+    <h3>Uncertainty and abstention</h3><div class="grid">${v.uncertainty.map(card).join("")}</div>
+    ${v.series ? chart(v.series) : ""}${v.calibration ? calibration(v.calibration) : ""}${pages}`;
+}
+
+function renderGfw(g) {
+  return `<h2>Global Fishing Watch comparison</h2><div class="sub">GS-04 probe (T3); matching is GS-10</div>
+    <div class="vb">BLOCKER RECORDED: agreement not measured</div>
+    <div class="limits"><strong>Status.</strong> ${esc(g.blocker)}</div>
+    <h3>What the probe recorded</h3><div class="grid">${g.metrics.map(card).join("")}</div>
+    <p class="sub">${esc(g.credit)}</p>`;
+}
+
+let DATA = null, tabs = [], cur = 0;
+function show(i) {
+  cur = i;
+  history.replaceState(null, "", "#" + (i < DATA.views.length ? DATA.views[i].id : "gfw"));
+  tabs.forEach((t, j) => t.setAttribute("aria-selected", j === i ? "true" : "false"));
+  const view = document.getElementById("view");
+  view.innerHTML = i < DATA.views.length ? renderView(DATA.views[i]) : renderGfw(DATA.gfw);
+}
+
+fetch("data/u4_demo.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  if (d.schema !== "gs17-u4-demo-v1") throw new Error("unexpected schema");
+  DATA = d;
+  const banner = document.getElementById("scope-banner");
+  banner.className = "banner";
+  banner.textContent = "LOCAL-ONLY BOUNDED DEMO — " + d.scope + ". Not part of the public presentation build. Every number links to its receipt.";
+  const nav = document.getElementById("tabs");
+  const names = d.views.map(v => v.question.split(" ")[0]).concat(["GFW"]);
+  names.forEach((n, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("role", "tab");
+    b.textContent = i < d.views.length ? d.views[i].question : "GFW panel";
+    b.addEventListener("click", () => show(i));
+    nav.appendChild(b); tabs.push(b);
+  });
+  const tour = document.createElement("button");
+  tour.id = "tour"; tour.textContent = "Tour: next view →";
+  tour.addEventListener("click", () => { show((cur + 1) % tabs.length); tabs[cur].focus(); });
+  nav.appendChild(tour);
+  const ids = d.views.map(v => v.id).concat(["gfw"]);
+  const start = ids.indexOf(location.hash.slice(1));
+  show(start < 0 ? 0 : start);
+}).catch(e => {
+  document.getElementById("view").textContent = "Could not load data/u4_demo.json (" + e.message + "). No receipt values are shown.";
+});
+</script>
+</body>
+</html>
