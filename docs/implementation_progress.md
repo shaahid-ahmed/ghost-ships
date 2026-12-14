@@ -1189,7 +1189,7 @@ Seshank (T5) agreed on #11 to the GS-06 grouping proposed there; this is the GS-
   `outside_slices` with that unit: February units hold 4,454 of the 4,593 counted gaps.
 - Not done: U2 (30-60 min sub-threshold silences) needs a re-run of gap extraction on the
   receipts; no frozen calibration/holdout windows, rubric or reviewers (GS-10); nothing
-  labelled. The shared key `review_stationary_max_km` needs the PO's approval.
+  labelled. The shared key `review_stationary_max_km` (0.1) was approved by the PO on #97.
 
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
