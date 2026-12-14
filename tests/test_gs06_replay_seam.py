@@ -7,6 +7,7 @@ signal test have been removed.
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -292,6 +293,49 @@ class TestFailsClosed(unittest.TestCase):
         alerts = list(self.alerts)
         alerts[i] = dataclasses.replace(alerts[i], alert_id="d" * 64)
         self.refused(alerts, msg="provisional")
+
+
+class TestMetrics(unittest.TestCase):
+    def expected(self, rows, days=ALL_DAYS):
+        events = detect(rows, days)
+        finals = [e for e in events if e["status"] == "final"]
+        by = {s: sum(e["coverage_status"] == s for e in finals) for s in cg.COVERAGE_STATES}
+        return finals, by, sum(e["status"] == "censored" for e in events)
+
+    def test_counts_match_detect_and_balance(self):
+        for rows in (heard(scenario()), heard(scenario(now=1)), heard(with_quiet(scenario(now=4, base=4)))):
+            finals, by, censored = self.expected(rows)
+            m = adapt(rows)["metrics"]
+            self.assertEqual(m, {"closed_gaps": len(finals), "finalized": len(finals), "held": 0,
+                                 "refused": 0, "censored": censored, "by_coverage": by})
+            self.assertEqual(sum(m["by_coverage"].values()), m["finalized"])
+
+    def test_every_coverage_state_is_reported_even_when_zero(self):
+        m = adapt(heard(scenario()))["metrics"]
+        self.assertEqual(set(m["by_coverage"]), set(cg.COVERAGE_STATES))
+        self.assertEqual(m["by_coverage"]["coverage_drop"], 0)
+
+    def test_lateness_holds_are_counted(self):
+        rows = heard(scenario())
+        got = adapt(rows, lateness=3 * 3600)
+        m = got["metrics"]
+        finals, _, _ = self.expected(rows)
+        self.assertGreater(m["held"], 0)
+        self.assertEqual((m["closed_gaps"], m["finalized"] + m["held"], m["held"]),
+                         (len(finals), len(finals), len(got["held"])))
+        self.assertEqual(sum(m["by_coverage"].values()), m["finalized"])
+
+    def test_missing_day_finals_count_as_unknown(self):
+        missing = cg._day(T0 - WEEK)
+        rows = [r for r in heard(scenario()) if cg._day(r.t) != missing]
+        m = adapt(rows, days=ALL_DAYS - {missing})["metrics"]
+        _, by, _ = self.expected(rows, ALL_DAYS - {missing})
+        self.assertEqual(m["by_coverage"], by)
+        self.assertGreater(by["unknown"], 0)
+
+    def test_metrics_hold_no_vessel_identifiers(self):
+        text = json.dumps(adapt(heard(scenario()))["metrics"])
+        self.assertIsNone(re.search(r"[0-9]{9}", text))
 
 
 class TestSeparation(unittest.TestCase):
