@@ -126,6 +126,9 @@ class TestBuildCli(unittest.TestCase):
         ui = make[make.index("\nui:"):].split("\n\n")[0]
         self.assertIn("http.server", ui)
         self.assertRegex(ui, r"--bind 127\.0\.0\.1\b")
+        # A relative .venv/bin/python breaks after `cd dashboard`; serve the folder without changing into it.
+        self.assertNotIn("cd dashboard", ui)
+        self.assertIn("--directory dashboard", ui)
 
     def test_default_output_is_git_ignored(self):
         r = subprocess.run(["git", "check-ignore", "-q", "dashboard/data/u1_snapshot.json"], cwd=ROOT)
