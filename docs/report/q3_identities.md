@@ -4,12 +4,14 @@
 [course_alignment.md §5](../course_alignment.md). Every number here must come from a committed
 artifact or a recorded run; anything not yet run says so.
 
-> **Conditional on PR #39 (not merged).** The GS-08 method, code, design record
-> (`docs/q3_identity_evidence.md`), probe script (`scripts/identity_evidence_probe.py`) and
-> every Q3 figure below exist only on PR #39's branch (`t3/gs-08-identity-checks`), not in this
-> revision. Nothing here is runnable or checkable from this checkout until #39 merges. When it
-> does, re-run the command, recheck every count against #39's recorded values, and remove
-> this note. Update again when full-day and dev-month runs exist.
+> **PR #39 merged.** The GS-08 method, code, design record (`docs/q3_identity_evidence.md`)
+> and probe script (`scripts/identity_evidence_probe.py`) are present in this revision; PR #46
+> (split-censoring/event_id) has since merged too, so boundary-censored multi-track output
+> (`split_patterns`, `censored_by_episode_gap`, `left_censored`/`right_censored`) is also
+> implemented, not just proposed. The prefix-probe figures below are still the author-reported
+> values from PR #39's review; they have not been independently re-run from this revision
+> (no raw archive access from this checkout) and should be re-verified against a real run
+> before citing them as final. Update again when full-day and dev-month runs exist.
 
 **Question (Q3).** How many vessel identifiers (MMSIs) show position reports that jump
 implausibly fast, appear in two places at once, or keep changing static identity?
@@ -110,14 +112,17 @@ run only on calibration slices, and values are frozen before the GS-10 holdout i
 
 - Same-time conflicts never receive a speed or a chosen position.
 - A nominal-only speed excess is `clock_sensitive`, not an outlier.
-- Persistence is never carried across an episode gap or a window boundary. If a split leaves
-  each episode with a single track, **no multi-track record is emitted at all**: the pattern is
-  neither reported as transient nor flagged as censored, and it **may leave no trace**. Within
-  one input window, the speed path may report an `exceeds_review_threshold` edge for the step
-  across a gap, but only if that step's clock-bounded speed exceeds the threshold; a gap long
-  enough to split an episode often makes that speed low, so no edge is reported. Across
-  separate windows there is no pair to compare and no edge at all. Boundary-censored
-  multi-track output is not implemented in #39 (a separate pending PR proposes it).
+- Persistence is never carried across an episode gap or a window boundary. A whole-run
+  multi-track pattern whose tracks genuinely need fixes from more than one episode to reach
+  `clone_min_track_fixes` is now reported as a `split_patterns` record (`censored_by_episode_gap`,
+  bound to the run's `source_snapshot`) rather than as a candidate or silently dropped — this
+  landed with PR #46. A pattern already fully observable inside a single episode gets no split
+  record. Separately, a cross-gap pair may still report nothing on the speed path if its
+  clock-bounded speed stays under the review threshold (a gap long enough to split an episode
+  often makes that speed low), so a split can still be silent on that one path even though the
+  split_patterns record now covers the multi-track side. Across a window boundary there is still
+  no cross-window state; when the caller declares the window, records near its edges are flagged
+  `left_censored`/`right_censored` and edge episodes are counted.
 - A GS-05 conflict flag that disagrees with the recomputed one stops the run.
 - Static-identity churn is not evaluated from provider-corrected fields.
 
@@ -130,12 +135,12 @@ has been produced, and none of the counts below has been reviewed.
 
 ### Prefix probe (2024-01-01, first 200,000 rows)
 
-Command (**runs only once PR #39 is merged**; the script is not in this revision):
+Command (now present in this revision):
 `python3 scripts/identity_evidence_probe.py --date 2024-01-01 --max-rows 200000`.
 Input: the first 200,000 data rows of `ais-2024-01-01.csv.zst` (00:00:00–00:47:13 UTC), whose
 SHA-256 matches the latest validated GS-02 manifest entry. The snapshot is the archive digest,
 not a verified input set. Author-reported figures recorded in PR #39 after its second
-review fix; they cannot be reproduced from this revision.
+review fix; the command above is runnable from this revision but has not been re-run here to reverify them (no raw archive on this checkout).
 
 | Measure | Value |
 |---|---|
