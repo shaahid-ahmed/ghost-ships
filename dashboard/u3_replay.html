@@ -73,7 +73,7 @@ scripts/build_u3_snapshot.py and serve this directory with make ui. Nothing belo
     <div class="tablewrap">
       <table>
         <thead><tr><th scope="col">Vessel</th><th scope="col">Replay transitions</th>
-          <th scope="col">Seam outcome</th><th scope="col">Window (UTC)</th><th scope="col">Alert ID</th></tr></thead>
+          <th scope="col">Seam outcome</th><th scope="col">Gap window (source UTC)</th><th scope="col">Alert ID</th></tr></thead>
         <tbody id="feed"></tbody>
       </table>
     </div>
@@ -120,7 +120,7 @@ function render(){
         <td>${esc(h.window_start)}<br><span class="sub">${esc(h.window_end)}</span></td><td class="sub">—</td>`;
     } else {
       const a = r.a, s = a.seam;
-      const tr_ = a.replay.map(t => `${pill(t.status)}<span class="sub">at ${esc(t.at)}</span>`).join('<br>')
+      const tr_ = a.replay.map(t => `${pill(t.status)}<span class="sub">replay clock ${esc(t.at)}</span>`).join('<br>')
         || '<span class="sub">none in this export</span>';
       const seam = s ? `${pill(s.disposition)}${s.coverage_status ? `<div class="sub">coverage ${esc(s.coverage_status)}</div>` : ''}`
         : '<span class="sub">no seam outcome</span>';

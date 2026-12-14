@@ -21,9 +21,12 @@ line is ``{"record": "envelope", "schema", "source_snapshot", "source_generation
 "window_start", "window_end", "config_hash", "rows": {"total", "clean"}}`` and must equal the
 receipt's ``source``, ``config_hash`` and ``rows``. The window must be non-empty and inside one
 UTC day, whose date is ``day``; every record's times fall in the half-open ``[window_start,
-window_end)``; each record's interval is ordered (start before end); and a replay transition is
-announced no earlier than its silence began, and no earlier than the report that closed or
-retracted it. Then ``{"record": "replay", "status", "mmsi", "alert_id", "window_start", "window_end", "at"}`` and
+window_end)``; each record's interval is ordered (start before end). The envelope (and receipt)
+also carry ``"replay_clock": {"base_clock", "first_event", "last_event"}``: ``at`` is **replay
+UTC** (``replay/state.py``), so it must lie in ``[base_clock, base_clock + (last_event -
+first_event)]`` (arrival to flush, as ``driver._plan`` defines it), and, mapped back through the
+driver's own arrival formula, a transition is announced no earlier than its silence began or the
+report that closed or retracted it. Source and replay timestamps are never compared directly. Then ``{"record": "replay", "status", "mmsi", "alert_id", "window_start", "window_end", "at"}`` and
 ``{"record": "seam", "disposition", "mmsi", "alert_id", "event_id", "window_start",
 "window_end", "coverage_status"}`` (``event_id`` only on ``final``; coverage a GS-06 state on
 ``final``, ``unknown`` on ``censored``, null on ``held``). The receipt gains ``config_hash`` and
@@ -96,11 +99,12 @@ def _parse(blob: bytes, receipt: dict) -> list:
     env = lines[0] if lines else {}
     if env.get("record") != "envelope" or by_record.get("envelope") != 1:
         raise ValueError("export must start with exactly one envelope record")
-    if set(env) != {"record", "schema", *ENVELOPE_SOURCE, "config_hash", "rows"}:
+    if set(env) != {"record", "schema", *ENVELOPE_SOURCE, "config_hash", "rows", "replay_clock"}:
         raise ValueError("envelope fields differ from gs09-transitions-v1")
     src = receipt.get("source") or {}
     want = {**{k: src.get(k) for k in ENVELOPE_SOURCE}, "config_hash": receipt.get("config_hash"),
-            "rows": {k: (receipt.get("rows") or {}).get(k) for k in ("total", "clean")}, "schema": EXPORT_SCHEMA}
+            "rows": {k: (receipt.get("rows") or {}).get(k) for k in ("total", "clean")}, "schema": EXPORT_SCHEMA,
+            "replay_clock": receipt.get("replay_clock")}
     got = {k: env[k] for k in want}
     if got != want:
         raise ValueError(f"export envelope differs from the receipt in {sorted(k for k in want if got[k] != want[k])}")
@@ -112,6 +116,16 @@ def _parse(blob: bytes, receipt: dict) -> list:
         raise ValueError("envelope window spans more than one UTC day")
     if env["day"] != first_day.isoformat():
         raise ValueError("envelope day is not the UTC date of its window")
+    # Replay clock (replay/state.py, driver._plan): ``at`` is replay UTC, never source UTC.
+    # arrival = base_clock + (event_time - first_event); flush_at = base_clock + (last_event - first_event).
+    rc = env["replay_clock"]
+    if not (isinstance(rc, dict) and set(rc) == {"base_clock", "first_event", "last_event"}):
+        raise ValueError("envelope replay_clock needs base_clock, first_event and last_event")
+    base = _ts(rc["base_clock"], "replay_clock base_clock")
+    first_e, last_e = _ts(rc["first_event"], "replay_clock first_event"), _ts(rc["last_event"], "replay_clock last_event")
+    if not (lo <= first_e <= last_e < hi):
+        raise ValueError("replay_clock first/last events are not ordered inside the source window")
+    flush = base + (last_e - first_e)
     lines = lines[1:]
     def inside(v, what, allow_none=False):
         """Half-open [window_start, window_end): the producer's slice excludes its end."""
@@ -136,11 +150,14 @@ def _parse(blob: bytes, receipt: dict) -> list:
                 raise ValueError("replay record needs an alert_id")
             inside(x["window_start"], "window_start", True)
             inside(x["window_end"], "window_end", True)
-            at = inside(x["at"], "at")
+            at = _ts(x["at"], "at")
+            if not base <= at <= flush:
+                raise ValueError(f"at {x['at']} is outside the replay clock range [base_clock, flush]")
             ws, we = ordered(x)
-            if we is not None and at < we:
+            at_source = first_e + (at - base)  # the driver's arrival mapping, inverted
+            if we is not None and at_source < we:
                 raise ValueError("a closed or retracted gap is announced before the report that ended it")
-            if ws is not None and at < ws:
+            if ws is not None and at_source < ws:
                 raise ValueError("a replay alert is announced before its silence began")
         elif x.get("record") == "seam":
             if set(x) != {"record", "disposition", "mmsi", "alert_id", "event_id", "window_start",
@@ -341,31 +358,35 @@ def build_snapshot(receipt: dict, export: bytes, *, synthetic: bool, receipt_sha
 
 def synthetic_fixture() -> tuple[dict, str]:
     """A small, internally consistent receipt + export in gs09-transitions-v1. Synthetic only."""
-    def t(h, m=0):
+    def t(h, m=0):  # source-event UTC
         return f"2024-01-02T{h:02d}:{m:02d}:00+00:00"
+    def rt(h, m=0):  # replay UTC: base_clock + (source - first_event), as the driver emits it
+        return f"2026-12-14T{h:02d}:{m:02d}:00+00:00"
     aid = lambda s: hashlib.sha256(f"fixture-{s}".encode()).hexdigest()[:32]
     lines = []
     finals = [("367990001", 1, 3, "unknown"), ("367990002", 2, 5, "unknown"), ("367990003", 4, 6, "unknown")]
     for n, (mmsi, a, b, cov) in enumerate(finals):
         i = aid(f"gap{n}")
         lines.append({"record": "replay", "status": "unknown", "mmsi": mmsi, "alert_id": i,
-                      "window_start": t(a), "window_end": t(b), "at": t(b, 5)})
+                      "window_start": t(a), "window_end": t(b), "at": rt(b, 5)})
         lines.append({"record": "seam", "disposition": "final", "mmsi": mmsi, "alert_id": i,
                       "event_id": aid(f"event{n}"), "window_start": t(a), "window_end": t(b), "coverage_status": cov})
     for n, (mmsi, a) in enumerate([("367990004", 20), ("367990005", 21)]):
         i = aid(f"open{n}")
         lines.append({"record": "replay", "status": "provisional", "mmsi": mmsi, "alert_id": i,
-                      "window_start": t(a), "window_end": None, "at": t(a + 1)})
+                      "window_start": t(a), "window_end": None, "at": rt(a + 1)})
         lines.append({"record": "seam", "disposition": "censored", "mmsi": mmsi, "alert_id": i,
                       "event_id": None, "window_start": t(a), "window_end": None, "coverage_status": "unknown"})
     lines.append({"record": "replay", "status": "retracted", "mmsi": "367990006", "alert_id": aid("retract"),
-                  "window_start": t(7), "window_end": t(7, 20), "at": t(7, 21)})
+                  "window_start": t(7), "window_end": t(7, 20), "at": rt(7, 21)})
     lines.append({"record": "seam", "disposition": "held", "mmsi": "367990007", "alert_id": None,
                   "event_id": None, "window_start": t(22), "window_end": t(23, 58), "coverage_status": None})
     source = {"day": "2024-01-02", "source_generation": "synthetic", "source_snapshot": "0" * 64,
               "window_start": "2024-01-02T00:00:00+00:00", "window_end": "2024-01-03T00:00:00+00:00"}
     rows = {"total": 40, "clean": 40}
-    envelope = {"record": "envelope", "schema": EXPORT_SCHEMA, **source, "config_hash": "f" * 16, "rows": rows}
+    clock = {"base_clock": rt(0), "first_event": t(0), "last_event": t(23, 59)}
+    envelope = {"record": "envelope", "schema": EXPORT_SCHEMA, **source, "config_hash": "f" * 16, "rows": rows,
+                "replay_clock": clock}
     lines = [envelope] + lines
     text = "".join(json.dumps(x, sort_keys=True) + "\n" for x in lines)
     receipt = {
@@ -379,7 +400,7 @@ def synthetic_fixture() -> tuple[dict, str]:
         "metrics": {"acquisition_seconds": 0.5, "processing_seconds": 0.5, "finalization_seconds": 3.0},
         "replay": {"batch_parity_matches_independent_recompute": True,
                    "by_status": {"unknown": 3, "provisional": 2, "retracted": 1}, "transitions_total": 6},
-        "source": source, "rows": rows, "config_hash": "f" * 16,
+        "source": source, "rows": rows, "config_hash": "f" * 16, "replay_clock": clock,
         "transitions_export": {"schema": EXPORT_SCHEMA, "sha256": hashlib.sha256(text.encode()).hexdigest(),
                                "count": len(lines), "by_record": {"envelope": 1, "replay": 6, "seam": 6}},
     }

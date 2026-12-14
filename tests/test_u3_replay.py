@@ -142,8 +142,8 @@ class TestReviewFixes(unittest.TestCase):
         self.refuse(rewrite(self.receipt, self.blob, lambda ls: ls.insert(1, dict(ls[0]))), "envelope")
 
     def test_every_record_falls_inside_the_bound_window(self):
-        def outside(ls):
-            first(ls, status="retracted")["at"] = "2024-01-03T00:30:00+00:00"
+        def outside(ls):  # a source-event time past the slice (window_end is source UTC)
+            first(ls, disposition="held")["window_end"] = "2024-01-03T00:30:00+00:00"
         self.refuse(rewrite(self.receipt, self.blob, outside), "outside the export window")
 
     def test_day_must_be_the_utc_date_of_a_one_day_half_open_window(self):
@@ -165,8 +165,28 @@ class TestReviewFixes(unittest.TestCase):
 
     def test_event_times_respect_the_exclusive_window_end(self):
         self.refuse(rewrite(self.receipt, self.blob,
-                            lambda ls: first(ls, status="retracted").__setitem__("at", "2024-01-03T00:00:00+00:00")),
+                            lambda ls: first(ls, disposition="held").__setitem__("window_end", "2024-01-03T00:00:00+00:00")),
                     "outside the export window")
+
+    def test_replay_at_is_on_the_replay_clock_not_the_source_clock(self):
+        # 'at' is replay UTC (state.py); a source-clock 'at' is outside the replay range.
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="retracted").__setitem__("at", "2024-01-02T07:21:00+00:00")),
+                    "replay clock")
+        # after the flush time base_clock + (last_event - first_event)
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="retracted").__setitem__("at", "2026-12-15T00:00:00+00:00")),
+                    "replay clock")
+
+    def test_replay_clock_must_match_the_receipt_and_lie_in_the_window(self):
+        r = copy.deepcopy(self.receipt)
+        r["replay_clock"]["base_clock"] = "2026-12-15T00:00:00+00:00"
+        self.refuse((r, self.blob), "envelope")
+        def outside(ls):
+            ls[0]["replay_clock"]["first_event"] = "2024-01-01T23:00:00+00:00"
+        def patch(r):
+            r["replay_clock"]["first_event"] = "2024-01-01T23:00:00+00:00"
+        self.refuse(rewrite(self.receipt, self.blob, outside, patch), "replay_clock")
 
     def test_reversed_gap_intervals_are_refused(self):
         self.refuse(rewrite(self.receipt, self.blob,
@@ -177,13 +197,14 @@ class TestReviewFixes(unittest.TestCase):
                     "interval")
 
     def test_replay_time_follows_its_gap(self):
-        # a closed gap cannot be announced before the report that closed it
+        # Through the driver's own mapping (source = first_event + (at - base_clock)):
+        # a closed gap is not announced before the report that closed it (gap 01:00-03:00) ...
         self.refuse(rewrite(self.receipt, self.blob,
-                            lambda ls: first(ls, status="unknown").__setitem__("at", "2024-01-02T02:00:00+00:00")),
+                            lambda ls: first(ls, status="unknown").__setitem__("at", "2026-12-14T02:00:00+00:00")),
                     "before")
-        # a provisional alert cannot precede the silence it reports
+        # ... and a provisional alert does not precede the silence it reports (starts 20:00).
         self.refuse(rewrite(self.receipt, self.blob,
-                            lambda ls: first(ls, status="provisional").__setitem__("at", "2024-01-02T19:00:00+00:00")),
+                            lambda ls: first(ls, status="provisional").__setitem__("at", "2026-12-14T19:00:00+00:00")),
                     "before")
 
     def test_a_linked_seam_outcome_must_be_the_same_vessel(self):
@@ -208,9 +229,63 @@ class TestReviewFixes(unittest.TestCase):
         self.refuse(rewrite(self.receipt, self.blob,
                             lambda ls: first(ls, disposition="censored").__setitem__("event_id", "e" * 32)), "event_id")
 
+    def test_a_real_replay_day_run_with_distinct_clocks_is_accepted(self):
+        # Shaahid's #100 counterexample: the actual driver emits 'at' on a 2026 replay clock
+        # for 2024 source windows. Its alerts must pass as they are.
+        from test_replay_driver import BASE, CLOCK, SCENARIO, _receipts, _verified
+        from ghost_ships.replay import driver as drv
+        receipts = _receipts(SCENARIO)
+        result = drv.replay_day(_verified(), receipts, min_gap_seconds=3600, allowed_lateness_seconds=900,
+                                base_clock=CLOCK, window_seconds=3600)
+        iso = lambda t: None if t is None else t.isoformat()
+        alerts = result.alerts
+        self.assertTrue(alerts)
+        self.assertTrue(all(a.at.year == 2026 and a.window_start.year == 2024 for a in alerts))
+        first_e = min(r.event_time_utc for r in receipts)
+        last_e = max(r.event_time_utc for r in receipts)
+        day = BASE.date().isoformat()
+        source = {"day": day, "source_generation": "driver-test", "source_snapshot": "a" * 64,
+                  "window_start": BASE.isoformat(), "window_end": (BASE + __import__("datetime").timedelta(days=1)).isoformat()}
+        clock = {"base_clock": CLOCK.isoformat(), "first_event": first_e.isoformat(), "last_event": last_e.isoformat()}
+        rows = {"total": len(receipts), "clean": len(receipts)}
+        lines = [{"record": "envelope", "schema": u3.EXPORT_SCHEMA, **source, "config_hash": "b" * 16,
+                  "rows": rows, "replay_clock": clock}]
+        lines += [{"record": "replay", "status": a.status, "mmsi": a.mmsi, "alert_id": a.alert_id,
+                   "window_start": iso(a.window_start), "window_end": iso(a.window_end), "at": iso(a.at)}
+                  for a in alerts]
+        # A synthetic seam layer on top of the real replay alerts (the seam is not under test here).
+        seam = []
+        for a in alerts:
+            if a.status == "unknown":
+                seam.append({"record": "seam", "disposition": "final", "mmsi": a.mmsi, "alert_id": a.alert_id,
+                             "event_id": "e" + a.alert_id[1:], "window_start": iso(a.window_start),
+                             "window_end": iso(a.window_end), "coverage_status": "unknown"})
+            elif a.status == "provisional":
+                seam.append({"record": "seam", "disposition": "censored", "mmsi": a.mmsi, "alert_id": a.alert_id,
+                             "event_id": None, "window_start": iso(a.window_start), "window_end": None,
+                             "coverage_status": "unknown"})
+        lines += seam
+        blob = "".join(json.dumps(x, sort_keys=True) + "\n" for x in lines).encode()
+        by_status = dict(Counter_(a.status for a in alerts))
+        finals = sum(x["disposition"] == "final" for x in seam)
+        receipt = {"status": "passed", "checks": {"batch_parity_matches_independent_recompute": True},
+                   "finalization": {"by_coverage": {"supported": 0, "coverage_drop": 0, "unknown": finals},
+                                    "censored": sum(x["disposition"] == "censored" for x in seam),
+                                    "closed_gaps": finals, "finalized": finals, "held": 0, "refused": 0},
+                   "finalization_error": None,
+                   "metrics": {"acquisition_seconds": 0.1, "processing_seconds": 0.1, "finalization_seconds": 0.1},
+                   "replay": {"batch_parity_matches_independent_recompute": True, "by_status": by_status,
+                              "transitions_total": len(alerts)},
+                   "source": source, "rows": rows, "config_hash": "b" * 16, "replay_clock": clock,
+                   "transitions_export": {"schema": u3.EXPORT_SCHEMA, "sha256": hashlib.sha256(blob).hexdigest(),
+                                          "count": len(lines), "by_record": dict(Counter_(x["record"] for x in lines))}}
+        doc = u3.build_snapshot(receipt, blob, synthetic=False)
+        self.assertEqual(doc["data_provenance"], "UNVERIFIED_RUN")
+        self.assertEqual(sum(len(a["replay"]) for a in doc["feed"]), len(alerts))
+
     def test_timestamps_must_be_real_utc_calendar_times(self):
         self.refuse(rewrite(self.receipt, self.blob,
-                            lambda ls: first(ls, status="retracted").__setitem__("at", "2024-02-30T00:00:00+00:00")),
+                            lambda ls: first(ls, status="retracted").__setitem__("at", "2026-02-30T00:00:00+00:00")),
                     "UTC timestamp")
 
 

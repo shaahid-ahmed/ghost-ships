@@ -1248,8 +1248,16 @@ checker's headline and rule, and fail closed on an unrecognised file.
   `[window_start, window_end)`, each record's interval is ordered, and a replay transition is
   announced no earlier than its silence began or the report that ended it. Envelope equality
   still cannot authenticate a jointly relabelled pair; only T4's reviewed producer can.
-- Tests: `tests/test_u3_replay.py`, 35, observed failing first (each fail-closed case asserts
-  its own message); 48 mutations: 44 caught, 4 equivalent (the build-level coverage-set check
+- Third round (Shaahid): round two had checked `at` against the 2024 source window, but GS-09
+  defines `at` as **replay UTC** (`replay/state.py`; the runner uses a 2026 `base_clock`), so a
+  real T4 export could never pass. Now the envelope and receipt carry `replay_clock`
+  (`base_clock`, `first_event`, `last_event`); `at` must lie in `[base_clock, base_clock +
+  (last_event - first_event)]` (arrival to flush, as `driver._plan` defines it), and ordering
+  against the gap uses the driver's arrival mapping inverted, never a direct source-vs-replay
+  comparison. A real `replay_day` run (2026 replay clock, 2024 source data) is accepted by test,
+  and the synthetic fixture now uses a replay clock so it cannot hide this mismatch again.
+- Tests: `tests/test_u3_replay.py`, 38, observed failing first (each fail-closed case asserts
+  its own message); 53 mutations: 49 caught, 4 equivalent (the build-level coverage-set check
   behind the per-record coverage check; the 366 and once+missing+duplicated checks behind the
   final evaluated-days reconciliation; the non-empty-window check behind the one-UTC-day check
   and the half-open bound).

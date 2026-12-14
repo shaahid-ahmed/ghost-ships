@@ -68,7 +68,8 @@ bounded file replay"; and a per-day panel that reads `docs/gs14_completeness_202
 "INCOMPLETE: 29 of 366 days evaluated", with its rule; faults on anything it does not recognise)
 and supplied GS-05 publication receipts as separate sources ("no publication in supplied
 receipts" otherwise). The export must open with an envelope equal to its receipt's source,
-config and rows, over a one-UTC-day half-open window whose date is its `day`. The per-alert export is T4's (`--transitions-out`, proposed format `gs09-transitions-v1`
+config and rows, over a one-UTC-day half-open window whose date is its `day`, plus the replay clock
+(`at` is replay UTC, checked against `base_clock`..flush, never against source times). The per-alert export is T4's (`--transitions-out`, proposed format `gs09-transitions-v1`
 in `ghost_ships.ui.replay_u3`); until a reviewed paired export exists the page runs on a labelled
 `SYNTHETIC_FIXTURE`. **Not U3 acceptance:** eviction is not modelled, and no real paired export
 has been reviewed.
