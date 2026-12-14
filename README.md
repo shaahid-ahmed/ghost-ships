@@ -339,3 +339,85 @@ true only after checking dated mappings for every participant. The matcher
 maximizes one-to-one matches and reports both eligible denominators. Its fixture
 tests establish algorithm behavior only. Real comparison awaits the full-window
 handoff, eligibility audit and detector outputs.
+
+
+## GS-11 bounded benchmark checks
+
+The actual GS-06 detector can now run through `ghost_ships.benchmark.q1` using
+its Python reference or a capped local Spark session. Every repetition checks
+complete materialized events, including unknown/censored evidence, against the
+reference. Input/scope/config/output hashes and separate startup/setup/oracle
+costs are recorded. This is bounded warm computation, not a DuckDB detector
+comparison or a real-data scaling result.
+
+The GS-07 close-pairs detector (`close_pairs.extract_window`) can also run
+through `ghost_ships.benchmark.q2` (Python-only, `cores=1`), checking
+self-consistency across repetitions (`self_consistency_parity`, with
+`independent_oracle=false` since no distributed Spark contact-search
+implementation exists). See [usage and handoff limits](docs/gs11_handoff.md).
+
+
+Pass a callable returning fresh event IDs and an independent reference iterable
+to `ghost_ships.benchmark.run.measure(workload, expected_ids, repetitions=3)`.
+Each run collects all IDs in memory inside the timer, then checks exact IDs and
+multiplicities. A failed run raises. Record the failure with its workload and limits.
+The helper separates one warmup and reports individual timings, median and range.
+Use at least three timed runs for the study. Record cold startup and I/O separately.
+
+Use the same arguments with `report(..., metadata=...)` to retain failures and
+driver CPU time. Supply workload, snapshot, engine version and caps in metadata.
+Check status before comparing runs. Inspect error text for secrets before sharing.
+Peak RSS covers the driver process lifetime (bytes on macOS, KiB on Linux).
+Collect executor, spill and shuffle metrics separately.
+
+### Validate paired engine reports
+
+After saving fresh DuckDB and Spark fixture JSON reports, run
+`PYTHONPATH=src python -m ghost_ships.benchmark.comparison DUCKDB.json SPARK.json`.
+Mismatched inputs, budgets, workloads, queries, outputs, counts or repetitions
+block comparison (exit 1, no ratios). Timing samples must be finite and their
+medians/ranges must reproduce. Success is `synthetic_comparison_only`, never a
+real detector speedup or scaling result. See the [GS-11 handoff](docs/gs11_handoff.md)
+for interpretation limits and remaining real-workload requirements.
+
+### GS-05 Parquet read parity
+
+Use the optional benchmark environment and additionally install PyArrow from
+the upstream GS-05 requirements-parquet.lock. With the Java and Spark settings
+below, generate a new temporary fixture from the producer schema and compare it:
+
+```bash
+PYTHONPATH="$GS05_CHECKOUT/src" python tests/build_gs11_parquet_fixture.py "$NEW_FIXTURE"
+PYTHONPATH=src python -m ghost_ships.benchmark.parquet "$NEW_FIXTURE"
+GS11_TEST_PARQUET="$NEW_FIXTURE" make test
+```
+
+The generator requires a fresh file path. Three synthetic rows exercise nullable
+values, UTC microseconds, list fields and an identifier with leading zeros. The
+comparison collects every column of every row from each engine, checks exact
+multiset equality against Arrow and emits counts and hashes. Use bounded inputs.
+
+### Reproduce the synthetic SQL comparison
+
+On Apple Silicon use a separate Python 3.11 environment with
+`pip install --require-hashes -r requirements-benchmark.lock`. The optional lock
+adds DuckDB for local SQL and an isolated Java runtime for the pinned local Spark.
+Keep this environment off the NYU cluster.
+
+```bash
+export JAVA_HOME="$(python -c 'import jdk4py; print(jdk4py.JAVA_HOME)')"
+export PYSPARK_PYTHON="$(command -v python)"
+export SPARK_LOCAL_IP=127.0.0.1
+PYTHONPATH=src python -m ghost_ships.benchmark.fixture duckdb --cores 1 --memory-mb 1024 --repetitions 3
+PYTHONPATH=src python -m ghost_ships.benchmark.fixture spark --cores 1 --memory-mb 1024 --repetitions 3
+```
+
+Capture stdout in a fresh private JSON file per invocation. Require zero exit
+and matching input, SQL and output hashes. Each engine checks exact rows against
+hand-derived answers for distinct coverage, successive intervals and same-cell
+pairs. Startup, view setup, first execution, warmup and repeated executions have
+separate timings. Later queries share the process. Disk caches are uncontrolled.
+The memory settings govern DuckDB-managed memory and Spark driver heap respectively.
+Whole-process caps require external enforcement. Four synthetic rows exercise
+the adapters only. Detector parity, real input I/O, cluster metrics and measured
+scaling remain pending.
