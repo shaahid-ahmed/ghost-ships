@@ -10,8 +10,9 @@ This module checks a set of such (record, spec) pairs; it reads no data and runs
 
 A run is accepted only if its record passed with every check true, it binds to exactly the
 spec given (spec SHA-256, snapshot recomputed from the spec's hashes, config, detector,
-region), its evaluation days are the whole month, and its source days are exactly its 28
-baseline days plus its evaluation days, each with a lowercase SHA-256. Across accepted runs:
+region), its evaluation days are the whole month, and its source days are exactly its
+baseline days (``coverage_baseline_days`` from the GS-06 config, 28 today) plus its evaluation
+days, each with a lowercase SHA-256. Across accepted runs:
 one detector version, config hash and region; a source day that appears in several specs
 has one SHA-256 everywhere (and equals ``source_manifest`` if one is given). The year is
 ``complete`` only if each of the 366 days of 2024 is evaluated by exactly one accepted run.
@@ -30,9 +31,10 @@ import hashlib
 import json
 import re
 
+from ghost_ships.detectors import coverage_gaps as cg
+
 YEAR = 2024
 SHA = re.compile(r"[0-9a-f]{64}\Z")
-BASELINE_DAYS = 28  # configs/config.yaml coverage_baseline_days; checked against each spec
 
 
 def year_days(year: int = YEAR) -> list[str]:
@@ -51,7 +53,8 @@ def snapshot_id(source_sha256: dict) -> str:
     return hashlib.sha256(json.dumps(sorted(source_sha256.items())).encode()).hexdigest()
 
 
-def check_run(record: dict, spec: dict, spec_bytes: bytes) -> list[str]:
+def check_run(record: dict, spec: dict, spec_bytes: bytes, *, baseline_days: int,
+              config_hash: str) -> list[str]:
     """Reasons this (record, spec) pair cannot count toward the year; empty if accepted.
 
     ``spec`` must be ``json.loads(spec_bytes)``; ``check_year`` parses it so the two cannot differ."""
@@ -78,9 +81,9 @@ def check_run(record: dict, spec: dict, spec_bytes: bytes) -> list[str]:
     if spec.get("eval_dates") != evals:
         bad.append("spec does not evaluate every day of its month")
     first = dt.date.fromisoformat(evals[0])
-    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(BASELINE_DAYS, 0, -1)]
+    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(baseline_days, 0, -1)]
     if spec.get("baseline_dates") != baseline:
-        bad.append(f"spec baseline is not the {BASELINE_DAYS} days before the month")
+        bad.append(f"spec baseline is not the {baseline_days} days before the month")
     hashes = spec.get("source_sha256")
     if not isinstance(hashes, dict) or sorted(hashes) != sorted(baseline + evals):
         bad.append("spec source days are not exactly baseline + evaluation days")
@@ -93,13 +96,22 @@ def check_run(record: dict, spec: dict, spec_bytes: bytes) -> list[str]:
             bad.append(f"record and spec {key} differ")
     if record.get("region") != spec.get("region"):
         bad.append("record and spec region differ")
+    if record.get("config_hash") != config_hash:
+        bad.append("run used a different GS-06 config than the one checked against")
     return bad
 
 
-def check_year(runs, *, source_manifest: dict | None = None, year: int = YEAR) -> dict:
+def check_year(runs, *, cfg: dict, source_manifest: dict | None = None, year: int = YEAR) -> dict:
     """``runs``: iterable of (name, record dict, spec file bytes). Returns the verdict.
 
-    The spec is parsed here from the exact bytes whose SHA-256 the record must carry."""
+    The spec is parsed here from the exact bytes whose SHA-256 the record must carry. ``cfg`` is
+    the GS-06 config (``configs/config.yaml``): the baseline length is its
+    ``coverage_baseline_days``, and every run must carry its config hash."""
+    params = cg._params(cfg)
+    baseline_days = params["coverage_baseline_days"]
+    if type(baseline_days) is not int or baseline_days <= 0:
+        raise ValueError("coverage_baseline_days must be a positive whole number of days")
+    config_hash = cg.config_hash(params)
     days = year_days(year)
     accepted, rejected = [], {}
     for name, record, spec_bytes in runs:
@@ -111,7 +123,7 @@ def check_year(runs, *, source_manifest: dict | None = None, year: int = YEAR) -
         if not isinstance(spec, dict) or not isinstance(record, dict):
             rejected[name] = ["record or spec is not a JSON object"]
             continue
-        reasons = check_run(record, spec, spec_bytes)
+        reasons = check_run(record, spec, spec_bytes, baseline_days=baseline_days, config_hash=config_hash)
         if reasons:
             rejected[name] = reasons
         else:
@@ -163,14 +175,16 @@ def check_year(runs, *, source_manifest: dict | None = None, year: int = YEAR) -
         }
     complete = not missing and not problems and not rejected
     verdict = {
-        "kind": "gs14_completeness", "year": year, "status": "complete" if complete else "incomplete",
+        "kind": "gs14_completeness", "year": year, "config_hash": config_hash,
+        "baseline_days": baseline_days, "status": "complete" if complete else "incomplete",
         "days_expected": len(days), "days_evaluated_once": sum(1 for d in days if len(evaluated.get(d, [])) == 1),
         "days_missing": len(missing), "missing_days": missing, "duplicated_days": duplicated,
         "runs_accepted": sorted(n for n, _, _ in accepted), "runs_rejected": rejected,
         "problems": problems,
         "boundary": {
             "out_of_year_baseline_days": out_of_year_baseline,
-            "note": "January's 28-day baseline lies in December 2023; these days and hashes are part of the claim",
+            "note": f"January's {baseline_days}-day baseline lies in December {year - 1}; "
+                    "these days and hashes are part of the claim",
             "censoring_by_month": dict(sorted(censoring.items())),
             "year_end": censoring.get(f"{year}-12"),
         },
