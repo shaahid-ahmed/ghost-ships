@@ -335,8 +335,18 @@ eligible review IDs and planned counts keyed by stratum. Group fragments and
 separate calibration from holdout before constructing the frame. Use the configured
 sampling seed and retain the frame version, allocations, runtime and returned IDs.
 Each stratum reports inclusion probability, inverse weight and any shortfall.
-Empty strata have unavailable weights. Synthetic tests cover the draw. The final
-split, reviewer protocol and promotion criteria still require a freeze before review.
+Empty strata have unavailable weights. Synthetic tests cover the draw. By PO
+decision on #11, `configs/config.yaml` and `docs/thresholds.md` now record the
+predeclared promotion gate (`promotion_min_adjudicable: 40`,
+`promotion_max_interval_width: 0.30`, applied separately per detector's flagged
+and unflagged 50-case holdout draws) and the frozen UTC time split (calibration
+`2024-01-01` to `2024-03-01`, untouched holdout `2024-03-01` to `2025-01-01`,
+`unseen_vessels: true`, `sampling_seed: 2024`). `ghost_ships.validation.evaluate`
+and `scripts/gs10_evaluate.py` add floor-1 stratum allocation and fail-closed
+promotion-gate evaluation over resolved `gs17-u2-merge-v1` outputs. GS-10 remains
+open until eligible Mar–Dec holdout frames exist, the PO signs each holdout
+manifest fingerprint into `docs/gs10_approved_manifests.json`, and holdout
+labelling completes.
 
 Before opening labels, use `ghost_ships.validation.protocol.split` on
 (unit ID, fragment group, MMSIs, assigned slice) records. Define calibration
