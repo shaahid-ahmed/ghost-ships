@@ -37,10 +37,12 @@ new owner-readable JSON file and prints only status, missing criteria and the
 manifest fingerprint. Use private ignored storage: frames can identify vessels.
 It never overwrites an existing manifest, even a blocked one.
 
-`promotion_min_adjudicable` and `promotion_max_interval_width` remain unset in
-the shared config. With these inputs, status is `blocked`, exit code is 1 and
-`draw` is null. Once policy inputs are explicitly supplied, the greatest status
-is `ready_for_owner_review`; this does not authorize opening holdout evidence.
+`promotion_min_adjudicable` (`40`) and `promotion_max_interval_width` (`0.30`) are
+now set in the shared config by PO decision on #11, so `manifest.prepare` returns
+`ready_for_owner_review` for valid inputs; if either policy input is unset
+(`null`), status is `blocked`, exit code is 1 and `draw` is null. Reaching
+`ready_for_owner_review` still does not authorize opening holdout evidence
+without explicit fingerprint approval in `docs/gs10_approved_manifests.json`.
 Shortfalls stay in their original strata and do not trigger replacements.
 
 The record binds the parsed config, complete supplied frame, protocol and draw
