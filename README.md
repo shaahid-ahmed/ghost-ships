@@ -359,6 +359,11 @@ self-consistency across repetitions (`self_consistency_parity`, with
 `independent_oracle=false` since no distributed Spark contact-search
 implementation exists). See [usage and handoff limits](docs/gs11_handoff.md).
 
+The GS-08 identity-evidence detector (`identity_evidence.check_identity_evidence`)
+can also run through `ghost_ships.benchmark.q3` (Python-only, `cores=1`),
+checking self-consistency across repetitions (`self_consistency_parity`, with
+`independent_oracle=false`). See [usage and handoff limits](docs/gs11_handoff.md).
+
 
 Pass a callable returning fresh event IDs and an independent reference iterable
 to `ghost_ships.benchmark.run.measure(workload, expected_ids, repetitions=3)`.
