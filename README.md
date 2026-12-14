@@ -268,3 +268,72 @@ Deadline 2026-11-29, team size 5, stack/signed scope and instructor approval con
 `src/ghost_ships/` holds core helpers and explicit unimplemented interfaces; `jobs/` batch/replay
 entrypoints; `scripts/` ingestion/setup/verification; `tests/` local safeguards; `configs/` design
 tunables; `dashboard/` U0 and future UI; `notebooks/` analysis notes; `data/` the ignored lake.
+
+## GS-10 development controls
+
+`ghost_ships.validation.development` inventories bounded GS-06 event and GS-07
+segment JSONL from an approved development run. It verifies the reviewed receipt
+digest, preserves all statuses and unknowns, and refuses duplicate references.
+Use `--digest-mode gs06-canonical` for the Q1 month/YARN receipt convention;
+GS-07 receipts use the default byte digest. GS-07 inventory references are not
+canonical event IDs. This is not a review sample, and no real event-level input
+is present in this checkout. See [handoff requirements](docs/gs10_handoff.md).
+
+Run `PYTHONPATH=src python3 -m ghost_ships.validation.controls PATH/TO/q1_injected_controls.json`
+on the merged GS-06 aggregate report. The adapter retains each scenario's exact
+recovery, coverage breakdown, denominator and failures alongside the source snapshot.
+Several scenarios reuse the same injected windows. Keep them separate and outside
+holdout adjudication. This command reads the upstream results without rerunning GS-06.
+
+## GS-10 review sampling
+
+Prepare a private, reproducible review manifest with
+`PYTHONPATH=src python3 -m ghost_ships.validation.manifest REQUEST.json --config configs/config.yaml --out NEW_PRIVATE_PATH.json`.
+The command binds the supplied frame, grouped fragments, reviewer/rubric metadata,
+allocations and parsed config to hashes. Unset promotion criteria return `blocked`
+(exit 1, no returned draw). A complete proposal is only `ready_for_owner_review`,
+not an approved freeze. Existing output files are never overwritten. See the
+[GS-10 handoff](docs/gs10_handoff.md) for inputs, limitations and remaining decisions.
+
+`ghost_ships.validation.sampling.draw_sample(groups, quotas, seed=...)` accepts
+eligible review IDs and planned counts keyed by stratum. Group fragments and
+separate calibration from holdout before constructing the frame. Use the configured
+sampling seed and retain the frame version, allocations, runtime and returned IDs.
+Each stratum reports inclusion probability, inverse weight and any shortfall.
+Empty strata have unavailable weights. Synthetic tests cover the draw. The final
+split, reviewer protocol and promotion criteria still require a freeze before review.
+
+Before opening labels, use `ghost_ships.validation.protocol.split` on
+(unit ID, fragment group, MMSIs, assigned slice) records. Define calibration
+and holdout time/region windows upstream. Use unseen=True for cross-vessel claims.
+Retain a private versioned record of windows, assignments, snapshot/config hashes,
+detector versions, rubric, reason codes, seed, draws, confidence and promotion
+criteria. Save its `fingerprint` alongside the record. Changes after review
+require a new version and untouched evaluation slice.
+
+Use `resolve` with two reviewer IDs mapped to (label, reason). Preserve pending
+conflicts until explicit adjudication. Report `agreement_rate` before resolution.
+For each detector and flagged/unflagged frame separately, pass complete
+(population size, adjudicated labels) strata to `weighted`. It expands counts by
+inverse selection probability and uses simultaneous conservative Hoeffding
+bounds for supported and unsupported proportions under uniform sampling without
+replacement in each stratum. Census strata contribute exact totals. Report
+unknown fractions and worst/best bounds alongside the interval. Unflagged review
+is a miss audit. The `gate` checks evidence sufficiency using the two configured
+promotion criteria. Both remain unset, so promotion stays blocked.
+
+For a single unweighted sample, `ghost_ships.validation.review.summarize` reports Wilson
+intervals among adjudicable cases and bounds across all unknown outcomes.
+Stratified estimates still require design-aware analysis. Reviewers independently
+record a reason and one of `pattern_supported`, `pattern_not_supported` or
+`insufficient_evidence` while blinded to rank and external matches. Preserve both
+labels and resolve disagreements explicitly before summarizing.
+
+`ghost_ships.validation.gfw.agreement` compares bounded, already comparable
+project and Global Fishing Watch frames. Supply the configured time and distance
+tolerances and normalized records with id, kind (gap or encounter), participants
+(MMSIs), start/end (epoch seconds), lat/lon and identity_valid. Set the latter
+true only after checking dated mappings for every participant. The matcher
+maximizes one-to-one matches and reports both eligible denominators. Its fixture
+tests establish algorithm behavior only. Real comparison awaits the full-window
+handoff, eligibility audit and detector outputs.
