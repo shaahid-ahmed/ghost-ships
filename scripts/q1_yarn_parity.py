@@ -40,6 +40,8 @@ from ghost_ships.ingest import download as dl  # noqa: E402
 
 DOC = ROOT / "docs/q1_spark_yarn_run.json"
 RUNNER_CHECKS = ["sha256 vs spec", "zstd -t", "HDFS read-back sha256"]  # run_q1_spark_yarn.sh, in order
+# run_q1_spark_yarn.sh --reuse-raw: an earlier run's HDFS raw, re-hashed in place, nothing staged (PO, #11)
+REUSE_CHECKS = ["HDFS sha256 vs spec (reused raw, not re-staged)"]
 
 
 def _load_run(run_dir: pathlib.Path) -> dict:
@@ -102,6 +104,19 @@ def _runner_consistent(runner: dict, yarn: dict, oracle_hashes: dict) -> bool:
         name = path.rsplit("/", 1)[-1]
         read[name[4:14]] = path
     root = str(runner.get("hdfs_root", "")).rstrip("/")
+    if "raw_reused_from" in runner:
+        # --reuse-raw: the job read another run's raw in place; the runner re-hashed it and staged nothing
+        raw = runner["raw_reused_from"]
+        if (not isinstance(raw, str) or not raw.startswith("hdfs://") or raw.endswith("/")
+                or raw == root or raw.startswith(root + "/")):
+            return False
+        return all(
+            isinstance(days[d], dict)
+            and "uploaded_as" not in days[d]
+            and days[d].get("sha256") == oracle_hashes[d]
+            and days[d].get("checks") == REUSE_CHECKS
+            and days[d].get("read_from") == read.get(d) == f"{raw}/ais-{d}.csv.zst"
+            for d in oracle_hashes)
     return all(
         isinstance(days[d], dict)
         and days[d].get("sha256") == oracle_hashes[d]

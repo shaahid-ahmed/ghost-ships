@@ -27,6 +27,13 @@ consistent, every event carries this config and source snapshot and lands in one
 the status table recomputed from the events matches, and every gap the pilot counted on its day is
 reproduced identically while every extra gap there ran past the pilot's window end. Only then does
 --write-doc write docs/q1_month_run.json (no identifiers) and the exact spec beside it.
+
+Threshold re-run (PO release on #11, 2026-12-14; U2 sub-threshold controls): ``respec`` derives a
+spec from a reviewed month spec with only ``dark_gap_min_minutes`` changed (same files and hashes,
+nothing downloaded); the runner's ``--reuse-raw`` reads that month's HDFS raw in place; and
+``report --record-out R --spec-out S`` writes a new, write-once record labelled
+``record_kind: threshold_rerun`` plus the exact spec. It never writes docs/q1_month_run.json or the
+reviewed spec, and GS-14 refuses such a record.
 """
 from __future__ import annotations
 
@@ -91,6 +98,73 @@ def make_template(month: str, cfg: dict, region: str = "ny_bight", margin_km: fl
             "available_days": days, "region": dict(name=region, **q1.REGIONS[region], margin_km=margin_km),
             "files": {d: {"name": dl.file_name(d), "url": dl.file_url(d)} for d in days},
             "detector_version": cg.DETECTOR_VERSION, "config": p, "config_hash": cg.config_hash(p)}
+
+
+def respec(spec_bytes: bytes, *, dark_gap_min_minutes: int, spec_file: str) -> dict:
+    """A month spec identical to a reviewed one except ``dark_gap_min_minutes`` (PO release on #11).
+
+    Same days, files, SHA-256s, snapshot, region and detector; only the config and its hash change.
+    The reviewed spec must still match its own config hash and snapshot, and its days and files must
+    be exactly what ``make_template`` derives. Nothing is downloaded: every day is "known" because it
+    is byte-for-byte the reviewed spec's day, which ``provenance.derived_from`` names.
+    """
+    spec = json.loads(spec_bytes)
+    if spec.get("kind") != "q1_month_spec":
+        raise ValueError("not a q1_month_spec")
+    params = cg._params(spec["config"])
+    if cg.config_hash(params) != spec.get("config_hash"):
+        raise ValueError("reviewed spec config does not match its config_hash")
+    if q1.source_snapshot_id(spec["source_sha256"]) != spec.get("source_snapshot"):
+        raise ValueError("reviewed spec source_snapshot does not match its hashes")
+    check_template_days(spec)
+    if sorted(spec["source_sha256"]) != sorted(spec["files"]) or any(
+            spec["files"][d].get("sha256") != h for d, h in spec["source_sha256"].items()):
+        raise ValueError("reviewed spec files and source_sha256 disagree")
+    m = dark_gap_min_minutes
+    if isinstance(m, bool) or not isinstance(m, int) or m < 1:
+        raise ValueError("dark_gap_min_minutes must be a positive integer")
+    if m == params["dark_gap_min_minutes"]:
+        raise ValueError("threshold unchanged: use the reviewed spec itself")
+    new_params = dict(params, dark_gap_min_minutes=m)
+    out = json.loads(spec_bytes)
+    out.update(config=new_params, config_hash=cg.config_hash(new_params), provenance={
+        "method": "derived from a reviewed month spec: same files and SHA-256s, only dark_gap_min_minutes "
+                  "changed; nothing downloaded (PO release on #11)",
+        "derived_from": {"spec_file": spec_file, "spec_sha256": hashlib.sha256(spec_bytes).hexdigest(),
+                         "config_hash": spec["config_hash"],
+                         "dark_gap_min_minutes": params["dark_gap_min_minutes"]},
+        "downloaded": [], "reused_local": [], "known_days_matched": sorted(spec["source_sha256"])})
+    return out
+
+
+def write_rerun_record(rep: dict, spec_path, record_out, spec_out) -> str | None:
+    """Write a threshold re-run's record and its exact spec, once; return a refusal reason or None.
+
+    Only for a spec made by ``respec``; never over docs/q1_month_run.json or the reviewed month spec;
+    never when a check failed. The record is labelled so GS-14 refuses it.
+    """
+    spec_bytes = pathlib.Path(spec_path).read_bytes()
+    derived = (json.loads(spec_bytes).get("provenance") or {}).get("derived_from")
+    if not derived:
+        return "--record-out is only for a spec made by `respec` (a threshold re-run)"
+    rec, out = pathlib.Path(record_out).resolve(), pathlib.Path(spec_out).resolve()
+    reviewed = {DOC.resolve(), (ROOT / f"docs/q1_month_spec_{rep['month']}.json").resolve(),
+                (ROOT / derived["spec_file"]).resolve()}
+    if rec == out:
+        return "--record-out and --spec-out must differ"
+    if rec in reviewed or out in reviewed:
+        return "refusing to write over the reviewed month record or spec"
+    if rec.exists() or out.exists():
+        return "refusing to overwrite an existing record or spec"
+    if rep["status"] not in ("passed", "incomplete") or not all(rep["checks"].values()):
+        return f"not writing: status {rep['status']}, a check failed"
+    record = dict(rep, record_kind="threshold_rerun", gs14_month=False, derived_from=derived,
+                  receipt=dict(rep["receipt"], spec_file=os.path.relpath(out, ROOT.resolve())))
+    with open(out, "xb") as f:
+        f.write(spec_bytes)
+    with open(rec, "x") as f:
+        f.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    return None
 
 
 def check_template_days(template: dict) -> None:
@@ -498,6 +572,10 @@ def main(argv=None) -> int:
     p.add_argument("--template", required=True)
     p.add_argument("--known", action="append", default=[], help="earlier validated spec(s) to cross-check")
     p.add_argument("--out", required=True)
+    rs = sub.add_parser("respec", help="reviewed spec with only dark_gap_min_minutes changed (#11)")
+    rs.add_argument("--spec", required=True, help="reviewed month spec, e.g. docs/q1_month_spec_2024-02.json")
+    rs.add_argument("--dark-gap-min-minutes", type=int, required=True)
+    rs.add_argument("--out", required=True)
     r = sub.add_parser("report")
     for name in ("--spec", "--events", "--summary", "--runner"):
         r.add_argument(name, required=True)
@@ -510,7 +588,41 @@ def main(argv=None) -> int:
                    help="required: saved output of `yarn application -status <id>` for this run "
                         "(without it the result is incomplete)")
     r.add_argument("--write-doc", action="store_true")
+    r.add_argument("--record-out", default=None, metavar="FILE",
+                   help="threshold re-run only: new write-once record (never docs/q1_month_run.json)")
+    r.add_argument("--spec-out", default=None, metavar="FILE",
+                   help="with --record-out: where the exact spec is copied (never the reviewed spec)")
     args = ap.parse_args(argv)
+
+    if args.cmd == "respec":
+        out = pathlib.Path(args.out)
+        if out.exists():
+            print(f"{out} exists; refusing to overwrite", file=sys.stderr)
+            return 2
+        src = pathlib.Path(args.spec)
+        try:
+            spec = respec(src.read_bytes(), dark_gap_min_minutes=args.dark_gap_min_minutes,
+                          spec_file=os.path.relpath(src.resolve(), ROOT.resolve()))
+        except (ValueError, KeyError) as exc:
+            print(f"respec refused: {exc}", file=sys.stderr)
+            return 2
+        with open(out, "x") as f:
+            f.write(json.dumps(spec, indent=2, sort_keys=True) + "\n")
+        print(f"wrote {out} sha256 {hashlib.sha256(out.read_bytes()).hexdigest()}: config_hash "
+              f"{spec['config_hash']} (from {spec['provenance']['derived_from']['config_hash']}), "
+              f"{len(spec['files'])} days, nothing downloaded")
+        return 0
+    if args.cmd == "report":
+        derived = (json.loads(pathlib.Path(args.spec).read_text()).get("provenance") or {}).get("derived_from")
+        if derived and args.write_doc:
+            print("refusing --write-doc for a threshold re-run spec: use --record-out/--spec-out", file=sys.stderr)
+            return 2
+        if bool(args.record_out) != bool(args.spec_out):
+            print("--record-out and --spec-out go together", file=sys.stderr)
+            return 2
+        if args.record_out and not derived:
+            print("--record-out is only for a spec made by `respec` (a threshold re-run)", file=sys.stderr)
+            return 2
 
     if args.cmd == "template":
         tpl = make_template(args.month, q1.load_thresholds(args.config), args.region)
@@ -543,6 +655,13 @@ def main(argv=None) -> int:
             (ROOT / rep["receipt"]["spec_file"]).write_bytes(pathlib.Path(args.spec).read_bytes())
         else:
             print(f"not writing the doc: status {rep['status']}", file=sys.stderr)
+    if args.record_out:
+        refusal = write_rerun_record(rep, args.spec, args.record_out, args.spec_out)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            return 1 if refusal.startswith("not writing") else 2
+        print(f"wrote {args.record_out} (record_kind threshold_rerun, not a GS-14 month) and {args.spec_out}",
+              file=sys.stderr)
     print(json.dumps({k: rep[k] for k in ("ok", "status", "missing_evidence", "checks", "application_id", "events_total", "in_study",
                                           "pilot_day_check", "event_accounting", "yarn_application_report")},
                      indent=2, sort_keys=True))
