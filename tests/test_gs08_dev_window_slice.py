@@ -44,39 +44,39 @@ class Gs08DevWindowSliceTests(unittest.TestCase):
         return kept, summary
 
     def test_duplicate_in_window_kept(self):
-        kept, _ = self.run_slice([rec("duplicate", "1", time="2024-01-02T00:30:00Z")])
+        kept, _ = self.run_slice([rec("duplicates", "1", time="2024-01-02T00:30:00Z")])
         self.assertEqual(len(kept), 1)
 
     def test_duplicate_outside_window_dropped(self):
-        kept, _ = self.run_slice([rec("duplicate", "1", time="2024-01-02T05:00:00Z")])
+        kept, _ = self.run_slice([rec("duplicates", "1", time="2024-01-02T05:00:00Z")])
         self.assertEqual(kept, [])
 
     def test_window_end_is_exclusive(self):
-        kept, _ = self.run_slice([rec("duplicate", "1", time=self.end)])
+        kept, _ = self.run_slice([rec("duplicates", "1", time=self.end)])
         self.assertEqual(kept, [])
 
     def test_window_start_is_inclusive(self):
-        kept, _ = self.run_slice([rec("duplicate", "1", time=self.start)])
+        kept, _ = self.run_slice([rec("duplicates", "1", time=self.start)])
         self.assertEqual(len(kept), 1)
 
     def test_speed_edge_straddling_boundary_dropped(self):
-        kept, _ = self.run_slice([rec("speed_edge", "1", time_from="2024-01-02T00:59:00Z",
+        kept, _ = self.run_slice([rec("speed_edges", "1", time_from="2024-01-02T00:59:00Z",
                                        time_to="2024-01-02T01:05:00Z")])
         self.assertEqual(kept, [])
 
     def test_speed_edge_fully_inside_kept(self):
-        kept, _ = self.run_slice([rec("speed_edge", "1", time_from="2024-01-02T00:10:00Z",
+        kept, _ = self.run_slice([rec("speed_edges", "1", time_from="2024-01-02T00:10:00Z",
                                        time_to="2024-01-02T00:12:00Z")])
         self.assertEqual(len(kept), 1)
 
     def test_isolated_jump_neighbour_time_outside_drops_record(self):
-        kept, _ = self.run_slice([rec("isolated_jump", "1", time="2024-01-02T00:20:00Z",
+        kept, _ = self.run_slice([rec("isolated_jumps", "1", time="2024-01-02T00:20:00Z",
                                        neighbour_times=["2024-01-02T00:19:00Z",
                                                         "2024-01-02T01:30:00Z"])])
         self.assertEqual(kept, [])
 
     def test_isolated_jump_neighbours_inside_kept(self):
-        kept, _ = self.run_slice([rec("isolated_jump", "1", time="2024-01-02T00:20:00Z",
+        kept, _ = self.run_slice([rec("isolated_jumps", "1", time="2024-01-02T00:20:00Z",
                                        neighbour_times=["2024-01-02T00:19:00Z",
                                                         "2024-01-02T00:21:00Z"])])
         self.assertEqual(len(kept), 1)
@@ -87,49 +87,49 @@ class Gs08DevWindowSliceTests(unittest.TestCase):
         self.assertEqual(kept, [])
 
     def test_split_pattern_one_track_outside_drops_record(self):
-        kept, _ = self.run_slice([rec("split_pattern", "1", tracks=[
+        kept, _ = self.run_slice([rec("split_patterns", "1", tracks=[
             {"start": "2024-01-02T00:05:00Z", "end": "2024-01-02T00:40:00Z"},
             {"start": "2024-01-02T00:45:00Z", "end": "2024-01-02T02:00:00Z"},
         ])])
         self.assertEqual(kept, [])
 
     def test_split_pattern_all_tracks_inside_kept(self):
-        kept, _ = self.run_slice([rec("split_pattern", "1", tracks=[
+        kept, _ = self.run_slice([rec("split_patterns", "1", tracks=[
             {"start": "2024-01-02T00:05:00Z", "end": "2024-01-02T00:10:00Z"},
             {"start": "2024-01-02T00:20:00Z", "end": "2024-01-02T00:30:00Z"},
         ])])
         self.assertEqual(len(kept), 1)
 
     def test_output_sorted_by_mmsi_then_event_id(self):
-        records = [rec("duplicate", "9", time="2024-01-02T00:05:00Z"),
-                   rec("duplicate", "1", time="2024-01-02T00:06:00Z")]
+        records = [rec("duplicates", "9", time="2024-01-02T00:05:00Z"),
+                   rec("duplicates", "1", time="2024-01-02T00:06:00Z")]
         kept, _ = self.run_slice(records)
         self.assertEqual([r["mmsi"] for r in kept], ["1", "9"])
 
     def test_summary_carries_parent_provenance_and_recomputed_counts(self):
-        records = [rec("duplicate", "1", time="2024-01-02T00:05:00Z"),
-                   rec("duplicate", "2", time="2024-01-02T05:00:00Z")]  # dropped
+        records = [rec("duplicates", "1", time="2024-01-02T00:05:00Z"),
+                   rec("duplicates", "2", time="2024-01-02T05:00:00Z")]  # dropped
         _, summary = self.run_slice(records)
         self.assertEqual(summary["parent_application_id"], "app-1")
         self.assertEqual(summary["source_snapshots"], ["snap"])
         self.assertEqual(summary["config_hash"], "hash1")
         self.assertEqual(summary["parent_total_records"], 2)
         self.assertEqual(summary["counts"]["records_kept"], 1)
-        self.assertEqual(summary["counts"]["records_kept_by_kind"]["duplicate"], 1)
+        self.assertEqual(summary["counts"]["records_kept_by_kind"]["duplicates"], 1)
         self.assertEqual(summary["population"], "development")
         self.assertTrue(summary["events"]["contains_vessel_identifiers"])
         self.assertEqual(summary["events"]["count"], 1)
 
     def test_event_digest_matches_written_file(self):
         import hashlib
-        kept, summary = self.run_slice([rec("duplicate", "1", time="2024-01-02T00:05:00Z")])
+        kept, summary = self.run_slice([rec("duplicates", "1", time="2024-01-02T00:05:00Z")])
         written = (self.tmp / "out-events.jsonl").read_text()
         self.assertEqual(summary["events"]["sha256"], hashlib.sha256(written.encode()).hexdigest())
 
     def test_refuses_to_overwrite_existing_output(self):
         events_path = self.tmp / "events.jsonl"
         receipt_path = self.tmp / "receipt.json"
-        events_path.write_text(json.dumps(rec("duplicate", "1", time="2024-01-02T00:05:00Z")) + "\n")
+        events_path.write_text(json.dumps(rec("duplicates", "1", time="2024-01-02T00:05:00Z")) + "\n")
         receipt_path.write_text(json.dumps({"application_id": "a"}))
         out_events = self.tmp / "out-events.jsonl"
         out_events.write_text("already here")

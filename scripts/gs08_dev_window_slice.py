@@ -44,12 +44,16 @@ import tempfile
 # Per-kind time field(s) that must ALL fall inside the window for a record to be kept.
 # A record is dropped (not partially reported) if it straddles the window boundary.
 _TIME_FIELDS = {
-    "duplicate": ("time",),
-    "conflict": ("time",),
-    "speed_edge": ("time_from", "time_to"),
-    "isolated_jump": ("time",),  # neighbour_times checked separately below
+    # Keys are the real evidence_kind values scripts/gs08_silver_day.py writes (the plural
+    # list-key names from identity_evidence's result dict), not the singular detector-record
+    # "kind" implied by event_id -- verified against src/ghost_ships/detectors/identity_evidence.py
+    # and scripts/gs08_silver_day.py's `records.append(dict(rec, evidence_kind=kind))` loop.
+    "duplicates": ("time",),
+    "conflicts": ("time",),
+    "speed_edges": ("time_from", "time_to"),
+    "isolated_jumps": ("time",),  # neighbour_times checked separately below
     "multi_track": ("episode_start", "episode_end"),
-    "split_pattern": (),  # tracks' start/end checked separately below
+    "split_patterns": (),  # tracks' start/end checked separately below
 }
 
 
@@ -63,10 +67,10 @@ def _record_in_window(rec: dict, start: str, end: str) -> bool:
     for field in _TIME_FIELDS[kind]:
         if not _in_window(rec[field], start, end):
             return False
-    if kind == "isolated_jump":
+    if kind == "isolated_jumps":
         if not all(_in_window(t, start, end) for t in rec["neighbour_times"]):
             return False
-    if kind == "split_pattern":
+    if kind == "split_patterns":
         for tr in rec["tracks"]:
             if not (_in_window(tr["start"], start, end) and _in_window(tr["end"], start, end)):
                 return False
