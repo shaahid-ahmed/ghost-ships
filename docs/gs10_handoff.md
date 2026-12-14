@@ -45,19 +45,20 @@ evidence without explicit fingerprint approval in
 `docs/gs10_approved_manifests.json` via a reviewed PR (PO delegation on #11).
 
 Per the PO's dependency-loop decision on #11 (items 1–4 and 7):
-1. **Fixed Mar–Dec days:** Only the 10 preselected pilot days in
-   `docs/gs14_pilot_days_2024.json` (`gs14-pilot-v1`, seed `6513`) are
-   authorized as holdout frame inputs, not full month runs.
-2. **Detector-only outputs:** Generating silver/positions and detector outputs
+1. **Fixed Mar–Dec days (decision 1):** Only the 10 Mar–Dec days in
+   `docs/gs14_pilot_days_2024.json` (`gs14-pilot-v1`, seed `6513`; the file
+   also lists Jan 9 and Feb 5 for calibration) are authorized as holdout frame
+   inputs, not full month runs.
+2. **Detector-only outputs (decision 2):** Generating silver/positions and detector outputs
    on those days is permitted before protocol freeze, with no labels, review
    votes, GFW comparison, ranking, or threshold/rubric changes informed by them.
-3. **GS-10 owns the draw:** Frames still pass through `manifest.prepare`, and
+3. **GS-10 owns the draw (decision 3):** Frames still pass through `manifest.prepare`, and
    no review page opens holdout evidence until the manifest fingerprint is
    approved in `docs/gs10_approved_manifests.json`.
-4. **GS-13 stop gates bind:** Published-generation cleanup, per-owner quota
+4. **GS-13 stop gates bind (decision 4):** Published-generation cleanup, per-owner quota
    probes, cluster re-measurement, gold sizing, and written run-release still
    gate any multi-day Mar–Dec run.
-5. **Sub-threshold controls (30–60 min silences):** Approved as a separate T1
+5. **Sub-threshold controls, 30–60 min silences (decision 7):** Approved as a separate T1
    slice from the same receipts at a 30-min extraction threshold, with
    `dark_gap_min_minutes: 60` unchanged, tests first, no relabelling of flagged
    units, and predeclared U2 strata.
