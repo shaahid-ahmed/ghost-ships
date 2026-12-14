@@ -9,8 +9,24 @@ from ghost_ships.detectors import identity_evidence as ie
 from .run import report, timed
 
 
+_SECTIONS = (
+    "duplicates",
+    "conflicts",
+    "speed_edges",
+    "isolated_jumps",
+    "multi_track",
+    "split_patterns",
+)
+
+
 def _canonical(obj):
-    return [json.dumps(obj, sort_keys=True, allow_nan=False, separators=(",", ":"))]
+    if not any(k in obj for k in _SECTIONS):
+        return [json.dumps(obj, sort_keys=True, allow_nan=False, separators=(",", ":"))]
+    out = []
+    for sec in _SECTIONS:
+        for rec in obj.get(sec, ()):
+            out.append(f"{sec}:{json.dumps(rec, sort_keys=True, allow_nan=False, separators=(',', ':'))}")
+    return sorted(out)
 
 
 def input_hash(rows):
@@ -69,6 +85,7 @@ def run(rows, cfg, *, engine, population, source_snapshot, window, max_rows, rep
         limits=[
             "No source I/O or cold-cache measurement in the repeated timer.",
             "Self-consistency check only: compares Python reference against itself, not an independent oracle.",
+            "Memory limit is not enforced in Python; driver-only CPU/RSS accounting.",
             "Spark identity-evidence path is not wired into this runner yet.",
         ],
     )
@@ -93,6 +110,8 @@ def main(argv=None):
     import yaml
 
     cfg = yaml.safe_load(Path(a.config).read_text())
+    if ("window_start" in packet) != ("window_end" in packet):
+        p.error("Both window_start and window_end are required together")
     window = (packet["window_start"], packet["window_end"]) if "window_start" in packet else None
     result = run(
         packet["rows"],

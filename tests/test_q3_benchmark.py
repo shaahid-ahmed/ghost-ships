@@ -67,12 +67,26 @@ class Q3Benchmark(unittest.TestCase):
         self.assertEqual(r["status"], "ok")
         self.assertEqual(r["metadata"]["population"], "synthetic")
         self.assertEqual(r["metadata"]["input_rows"], 2)
-        self.assertGreater(r["timings"]["count"], 0)
+        self.assertEqual(r["timings"]["count"], 0)
         self.assertEqual(len(r["timings"]["seconds"]), 3)
         self.assertGreaterEqual(r["oracle_seconds"], 0)
         self.assertEqual(r["metadata"]["output_sha256"], run()["metadata"]["output_sha256"])
         self.assertTrue(r["metadata"]["self_consistency_parity"])
         self.assertFalse(r["metadata"]["independent_oracle"])
+
+        with_dup = ROWS + [dict(ROWS[0], source_row_key="e" * 64)]
+        r2 = bench.run(
+            with_dup,
+            CFG,
+            engine="python",
+            population="synthetic",
+            repetitions=3,
+            source_snapshot=SNAP,
+            window=WIN,
+            max_rows=10,
+        )
+        self.assertGreater(r2["timings"]["count"], 0)
+        self.assertEqual(r2["timings"]["count"], 1)
 
     def test_holdout_and_unbounded_or_insufficient_runs_are_rejected(self):
         for kw in (
@@ -93,7 +107,7 @@ class Q3Benchmark(unittest.TestCase):
             calls += 1
             out = original(*a, **kw)
             if calls > 1:
-                out = dict(out, altered=True)
+                out = dict(out, duplicates=[{"altered": True}])
             return out
 
         with patch.object(bench, "_python", altered):
@@ -102,6 +116,11 @@ class Q3Benchmark(unittest.TestCase):
         self.assertIn("parity", r["error"])
         self.assertNotIn("timings", r)
         self.assertFalse(r["metadata"]["self_consistency_parity"])
+
+    def test_input_digest_keeps_duplicate_rows(self):
+        a = bench.input_hash(ROWS)
+        self.assertEqual(a, bench.input_hash(list(reversed(ROWS))))
+        self.assertNotEqual(a, bench.input_hash(ROWS + ROWS[:1]))
 
     def test_self_consistency_does_not_claim_independent_oracle(self):
         with patch.object(bench, "_python", lambda *a, **kw: {"status": "wrong"}):

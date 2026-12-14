@@ -354,7 +354,7 @@ The GS-07 close-pairs detector (`close_pairs.extract_window`) can also run
 through `ghost_ships.benchmark.q2` (Python-only, `cores=1`), checking
 self-consistency across repetitions (`self_consistency_parity`, with
 `independent_oracle=false` since no distributed Spark contact-search
-implementation exists).
+implementation exists). See [usage and handoff limits](docs/gs11_handoff.md).
 
 The GS-08 identity-evidence detector (`identity_evidence.check_identity_evidence`)
 can also run through `ghost_ships.benchmark.q3` (Python-only, `cores=1`),
