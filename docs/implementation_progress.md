@@ -1154,6 +1154,43 @@ Seshank (T5) agreed on #11 to the GS-07 grouping proposed there (and Aleena's ma
   calibration/holdout windows, rubric or reviewers (GS-10); nothing labelled. The shared key
   `review_unit_gap_minutes` needs the PO's approval.
 
+### GS-06 review units for GS-10 (T1 slice; rules agreed on #11)
+
+Seshank (T5) agreed on #11 to the GS-06 grouping proposed there; this is the GS-06 twin of
+`close_pairs_review`.
+- `ghost_ships.detectors.coverage_gaps_review` consumes GS-10's `validation.development`
+  inventory of the reviewed GS-06 events (canonical-digest mode against `docs/q1_month_run.json`)
+  and returns manifest-ready units (`id`, `group`, `vessels`, `slice`, `stratum`) plus a private
+  member list.
+- Eligible gaps follow the month report's `counted` rule per event: `final`, both endpoint
+  positions inside the core box. Censored, position-less and outside-core events are counted at
+  event level and never reviewed as negatives.
+- One vessel's eligible gaps join while each next starts within
+  `validation.review_unit_gap_minutes` (60) of the run's latest end.
+- Flagged = any `supported` member: `all_supported`/`mixed` × `stationary`/`moving`
+  (`validation.review_stationary_max_km`, 0.1) × the longest supported member's duration
+  (1-3 h, 3-12 h, 12-24 h). U1 = all members `coverage_drop` (the miss audit of an outage
+  attribution).
+- Excluded and counted: `outside_slices` and `straddles_slice` (checked first, so a
+  baseline-day unit is never called an abstention), then `abstention_only` and
+  `contains_abstention`.
+- `scripts/gs06_review_frame.py` checks the events against the reviewed record through GS-10's
+  inventory, then writes the frame once, owner-only, and an identifier-free summary.
+- February run (`docs/gs06_review_frame_2024-02.json`, one `development` window Feb 1 to Mar 1):
+  15,808 events; 10,278 eligible gaps (911 censored, 4,618 outside the core and 1 without a
+  position excluded); 7,805 units, of which 3,350 start in February. Frame: 2,691 flagged
+  (2,527 all-supported, 164 mixed; 2,267 stationary, 424 moving; 460 / 1,284 / 947 by duration
+  band) and 17 U1. Excluded: 632 abstention-only, 10 containing an abstention, 4,455 outside the
+  slice (January baseline days). Sensitivity: 30 min -> 3,615 units (2,846 flagged), 120 min ->
+  2,946 (2,398).
+- Correction to #11: the counts first posted there (3,400 units at 60 min from 4,593 gaps) came
+  from an ad-hoc grouping of the month's counted gaps only. The committed rule groups every
+  eligible gap, so 139 February gaps that continue a unit begun on a January baseline day fall in
+  `outside_slices` with that unit: February units hold 4,454 of the 4,593 counted gaps.
+- Not done: U2 (30-60 min sub-threshold silences) needs a re-run of gap extraction on the
+  receipts; no frozen calibration/holdout windows, rubric or reviewers (GS-10); nothing
+  labelled. The shared key `review_stationary_max_km` (0.1) was approved by the PO on #97.
+
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
 PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
