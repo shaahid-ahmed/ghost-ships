@@ -719,6 +719,48 @@ before any full-year run. The PO still needs a defensible full-year row model,
 independently measured current home quota/free/used readings, publish/retention
 and replication decisions, and gold sizing. GS-13 stays `in_progress`.
 
+## GS-06 → GS-09 seam — draft adapter (T1), not integrated yet
+
+PO decision (#71, #15): a closed file-replay `unknown` gets
+`alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")`, reusing a
+provisional's ID when one was emitted. `(source_snapshot, MMSI, window_start, window_end)` is a
+verification key, not the mapping key. T4 changes `replay.state`, `batch_alerts` and the
+contract; this GS-06-owned adapter is the other half and stays dependent on that reviewed change.
+
+`ghost_ships.detectors.gs06_replay_seam.finalize_replay` takes the replay's alerts, the same
+verified receipts (`HeardRow`: silver row key and position), and the verified window and
+available days. It does not live in, and is not imported by, `ghost_ships.replay`. For each
+closed `unknown` it checks:
+- the snapshot, config, detector and version match this GS-06 detector;
+- the window is a closed gap between consecutive heard points in the receipts;
+- the `alert_id` follows the PO recipe.
+
+It then classifies coverage through the same `decide_coverage` path as `coverage_gaps.detect`,
+and resolves the canonical ID with `finalize_window(alert_ids=(alert_id,))`. Every closed gap in
+the receipts is either finalized or listed as `held` under the replay's lateness rule; a gap the
+replay should have released but did not raises. Censoring uses the verified window end. It
+fails closed on:
+- same-time multi-row endpoints (the replay itself refuses them);
+- sub-second times;
+- receipts outside the window or on unavailable days;
+- `retracted`, foreign snapshots and duplicate alerts.
+
+Evidence (`tests/test_gs06_replay_seam.py`, 27 tests, real `replay_day` on synthetic fixtures):
+- exact parity with `coverage_gaps.detect` on every vessel and field except IDs. The
+  oracle's own IDs match exactly (`oracle_event_id`/`oracle_alert_id`). Cases: supported,
+  coverage_drop, sparse peers, a missing baseline day, and a gap across a missing day;
+- the same-time conflict case: `detect` marks `endpoint_conflict`, while the replay and the
+  adapter both refuse;
+- canonical IDs equal `episode_id(kind="event")` over the gap start and map the replay alert;
+  they are stable across runs and change with the snapshot;
+- lateness holds are accounted for, not lost;
+- every fail-closed path. 17 planted bugs, one per rule, were all caught.
+
+Open before calling the seam integrated: the T4 change (until then a test asserts that merged
+replay output is refused, and a labelled stand-in supplies the IDs); a run on a real silver day;
+and whether a gap across a missing source day should be finalized at all. Today it follows
+`detect`: final, coverage `unknown`, `ingestion_hole`.
+
 ## Report drafts (T3 sections; GS-15 not started)
 
 `docs/report/q3_identities.md` drafts the Q3 method (4.3) and results (5.3);
