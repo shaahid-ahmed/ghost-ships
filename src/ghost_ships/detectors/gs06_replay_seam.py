@@ -4,11 +4,10 @@ Owned by GS-06/T1. Kept out of ``ghost_ships.replay`` on purpose: the replay nev
 ``final``, ``censored`` or a coverage state; this adapter does, and only from verified source
 evidence (``docs/gs09_gs06_integration_contract.md``).
 
-**Depends on the reviewed T4 change (not merged yet).** PO decision on #71/#15: a closed
-file-replay ``unknown`` carries ``alert_id = episode_id(scope, (mmsi,), (gap_start_observation,),
-kind="alert")``, reusing the provisional's ID when one was emitted. Merged ``replay.state`` still
-gives such a gap ``alert_id = None``; this adapter refuses it (``SeamError``) rather than
-inventing a mapping, so the seam is not integrated until T4 lands.
+PO decision on #71/#15, implemented in ``replay.state`` by #78: a closed file-replay ``unknown``
+carries ``alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")``, reusing
+the provisional's ID when one was emitted. A closed gap without an ``alert_id`` is refused
+(``SeamError``) rather than mapped some other way.
 
 Inputs: the replay's alerts, the same verified receipts (``HeardRow``: one silver ``heard_at``
 row with its row key and position), and the verified source window and available days. For each
@@ -45,8 +44,8 @@ from datetime import datetime, timezone
 from ghost_ships.detectors import coverage_gaps as cg
 from ghost_ships.lake.event_identity import IdentityScope, Observation, episode_id, finalize_window
 
-PENDING_T4 = ("closed file-replay unknown has no alert_id; needs the reviewed T4 replay.state change "
-              "(PO decision on #71/#15) before the seam can finalize it")
+MISSING_ALERT_ID = ("closed file-replay unknown has no alert_id; the replay must mint the PO-decided "
+                    "episode_id (#71/#15, #78) before the seam can finalize it")
 
 
 class SeamError(ValueError):
@@ -154,7 +153,7 @@ def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_sta
         if (a.mmsi, ts) in released:
             raise SeamError("replay closed gap emitted twice")
         if a.alert_id is None:
-            raise SeamError(PENDING_T4)
+            raise SeamError(MISSING_ALERT_ID)
         if a.alert_id != alert_for(a.mmsi, ts):
             raise SeamError("closed-gap alert_id is not the PO-decided episode_id of the gap start")
         released.add((a.mmsi, ts))

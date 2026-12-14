@@ -95,8 +95,6 @@ def replay(rows, lateness=0, snapshot=SNAP):
     return list(result.alerts)
 
 
-
-
 def adapt(rows, alerts=None, *, lateness=0, days=ALL_DAYS, snapshot=SNAP, cfg=CFG):
     s = scope(snapshot)
     if alerts is None:
@@ -209,6 +207,22 @@ class TestIdentity(unittest.TestCase):
 
 
 class TestDependencyAndRelease(unittest.TestCase):
+    def test_replay_closed_gaps_carry_the_po_alert_id(self):
+        rows = heard(scenario())
+        s = scope()
+        key = {(r.mmsi, r.t): r.row_key for r in rows}
+        closed = [a for a in replay(rows) if a.status == "unknown"]
+        self.assertTrue(closed)
+        for a in closed:
+            obs = Observation(a.window_start, key[(a.mmsi, int(a.window_start.timestamp()))])
+            self.assertEqual(a.alert_id, episode_id(s, (a.mmsi,), (obs,), kind="alert"))
+
+    def test_closed_gap_without_alert_id_is_still_refused(self):
+        rows = heard(scenario())
+        alerts = [dataclasses.replace(a, alert_id=None) if a.status == "unknown" else a for a in replay(rows)]
+        with self.assertRaisesRegex(SeamError, "no alert_id"):
+            adapt(rows, alerts=alerts)
+
     def test_lateness_holds_are_accounted_not_lost(self):
         rows = heard(scenario())
         lateness = 3 * 3600
