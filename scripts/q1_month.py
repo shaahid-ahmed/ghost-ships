@@ -105,7 +105,9 @@ def respec(spec_bytes: bytes, *, dark_gap_min_minutes: int, spec_file: str) -> d
 
     Same days, files, SHA-256s, snapshot, region and detector; only the config and its hash change.
     The reviewed spec must still match its own config hash and snapshot, and its days and files must
-    be exactly what ``make_template`` derives. Nothing is downloaded: every day is "known" because it
+    be exactly what ``make_template`` derives. Only a lower threshold is accepted (a sub-threshold
+    control), and only from the committed ``docs/q1_month_spec_<month>.json`` whose SHA-256 is the
+    passed month record's ``receipt.spec_sha256``. Nothing is downloaded: every day is "known" because it
     is byte-for-byte the reviewed spec's day, which ``provenance.derived_from`` names.
     """
     spec = json.loads(spec_bytes)
@@ -123,8 +125,24 @@ def respec(spec_bytes: bytes, *, dark_gap_min_minutes: int, spec_file: str) -> d
     m = dark_gap_min_minutes
     if isinstance(m, bool) or not isinstance(m, int) or m < 1:
         raise ValueError("dark_gap_min_minutes must be a positive integer")
-    if m == params["dark_gap_min_minutes"]:
-        raise ValueError("threshold unchanged: use the reviewed spec itself")
+    if m >= params["dark_gap_min_minutes"]:
+        raise ValueError(f"dark_gap_min_minutes {m} is not below the reviewed default "
+                         f"{params['dark_gap_min_minutes']}: only a sub-threshold control is released (#11)")
+    # Checked before anything is written or spent (#113 review): the source must be the committed
+    # reviewed spec of the month, bound to its passed month record, not any q1_month_spec.
+    name = f"docs/q1_month_spec_{spec['month']}.json"
+    if spec_file != name:
+        raise ValueError(f"respec derives only from the committed reviewed spec {name}, not {spec_file!r}")
+    try:
+        committed = (ROOT / name).read_bytes()
+        record = json.loads(pathlib.Path(DOC).read_text())
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read the reviewed spec or month record: {exc}") from exc
+    if committed != spec_bytes:
+        raise ValueError(f"the spec given is not byte-identical to the committed {name}")
+    if (record.get("month") != spec["month"] or record.get("status") != "passed"
+            or (record.get("receipt") or {}).get("spec_sha256") != hashlib.sha256(spec_bytes).hexdigest()):
+        raise ValueError(f"{name} is not the spec of the reviewed, passed month record {pathlib.Path(DOC).name}")
     new_params = dict(params, dark_gap_min_minutes=m)
     out = json.loads(spec_bytes)
     out.update(config=new_params, config_hash=cg.config_hash(new_params), provenance={
@@ -159,6 +177,12 @@ def write_rerun_record(rep: dict, spec_path, record_out, spec_out) -> str | None
     problem = _not_derived_from_reviewed(json.loads(spec_bytes), derived, rep["month"])
     if problem:
         return problem
+    # Inside docs/, only the canonical re-run names (#113 review): nothing else there can be the target.
+    docs, m = (ROOT / "docs").resolve(), (json.loads(spec_bytes).get("config") or {}).get("dark_gap_min_minutes")
+    for path, want in ((rec, docs / f"q1_month_run_{rep['month']}_dark_gap_{m}.json"),
+                       (out, docs / f"q1_month_spec_{rep['month']}_dark_gap_{m}.json")):
+        if docs in path.parents and path != want:
+            return f"inside docs/ a re-run writes only {want.relative_to(ROOT.resolve())}, not {path.name}"
     if rep["status"] not in ("passed", "incomplete") or not all(rep["checks"].values()):
         return f"not writing: status {rep['status']}, a check failed"
     record = dict(rep, record_kind="threshold_rerun", gs14_month=False, derived_from=derived,

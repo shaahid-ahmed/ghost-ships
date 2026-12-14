@@ -95,7 +95,12 @@ def status_table(events: list) -> dict:
 
 
 def _runner_consistent(runner: dict, yarn: dict, oracle_hashes: dict) -> bool:
-    """The runner's claims agree with the job's own record and the oracle (attestation only)."""
+    """The runner's claims agree with the job's own record and the oracle (attestation only).
+
+    For a ``--reuse-raw`` run it checks only that the raw is another run's HDFS raw, outside
+    ``hdfs_root``. That ``hdfs_root`` was new and unique is enforced by ``run_q1_spark_yarn.sh``
+    (it refuses an existing root before any work), not here.
+    """
     days = runner.get("days")
     if not isinstance(days, dict) or sorted(days) != sorted(oracle_hashes):
         return False

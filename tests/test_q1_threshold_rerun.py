@@ -63,15 +63,60 @@ class TestRespec(unittest.TestCase):
         tampered["config"]["coverage_radius_km"] = 11  # config no longer matches its hash
         moved = json.loads(raw)
         moved["source_snapshot"] = "0" * 64
-        cases = {"unchanged threshold": (raw, 60), "zero": (raw, 0), "negative": (raw, -30),
-                 "not an int": (raw, 30.0), "bool": (raw, True),
-                 "tampered config": (json.dumps(tampered).encode(), 30),
-                 "wrong snapshot": (json.dumps(moved).encode(), 30),
-                 "not a month spec": (json.dumps(dict(json.loads(raw), kind="q1_month_template")).encode(), 30)}
-        for name, (data, minutes) in cases.items():
+        cases = {"unchanged threshold": (raw, 60, "not below"), "higher threshold": (raw, 120, "not below"),
+                 "zero": (raw, 0, "positive integer"), "negative": (raw, -30, "positive integer"),
+                 "not an int": (raw, 30.0, "positive integer"), "bool": (raw, True, "positive integer"),
+                 "tampered config": (json.dumps(tampered).encode(), 30, "config_hash"),
+                 "wrong snapshot": (json.dumps(moved).encode(), 30, "source_snapshot"),
+                 "not a month spec": (json.dumps(dict(json.loads(raw), kind="q1_month_template")).encode(), 30,
+                                      "not a q1_month_spec")}
+        for name, (data, minutes, why) in cases.items():
             with self.subTest(name):
-                with self.assertRaises(ValueError):
-                    qm.respec(data, dark_gap_min_minutes=minutes, spec_file="x.json")
+                with self.assertRaisesRegex(ValueError, why):
+                    qm.respec(data, dark_gap_min_minutes=minutes, spec_file="docs/q1_month_spec_2024-02.json")
+
+    def test_only_the_committed_reviewed_spec_is_a_source(self):
+        """#113 review: refused before anything is written or spent, not only at --record-out."""
+        raw = REVIEWED.read_bytes()
+        reformatted = (json.dumps(json.loads(raw), indent=1) + "\n").encode()  # same content, other bytes
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        record = json.loads((ROOT / "docs/q1_month_run.json").read_text())
+
+        def with_record(**change):
+            path = tmp / f"record{len(list(tmp.iterdir()))}.json"
+            path.write_text(json.dumps(dict(record, **change)))
+            return path
+
+        cases = {
+            "another path, same bytes": (raw, "tmp/copy_of_spec.json", None, "committed reviewed spec"),
+            "right name, other bytes": (reformatted, "docs/q1_month_spec_2024-02.json", None, "byte-identical"),
+            "record names another spec": (raw, "docs/q1_month_spec_2024-02.json",
+                                          with_record(receipt=dict(record["receipt"], spec_sha256="0" * 64)),
+                                          "passed month record"),
+            "record is another month": (raw, "docs/q1_month_spec_2024-02.json", with_record(month="2024-03"),
+                                        "passed month record"),
+            "record did not pass": (raw, "docs/q1_month_spec_2024-02.json", with_record(status="incomplete"),
+                                    "passed month record"),
+            "record unreadable": (raw, "docs/q1_month_spec_2024-02.json", tmp / "missing.json", "cannot read"),
+        }
+        for name, (data, spec_file, doc, why) in cases.items():
+            with self.subTest(name):
+                with mock.patch.object(qm, "DOC", doc or qm.DOC):
+                    with self.assertRaisesRegex(ValueError, why):
+                        qm.respec(data, dark_gap_min_minutes=30, spec_file=spec_file)
+
+    def test_cli_refuses_a_copy_and_writes_nothing(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        copy = tmp / "q1_month_spec_2024-02.json"
+        copy.write_bytes(REVIEWED.read_bytes())
+        out = tmp / "spec30.json"
+        with mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()) as err:
+            code = qm.main(["respec", "--spec", str(copy), "--dark-gap-min-minutes", "30", "--out", str(out)])
+        self.assertEqual(code, 2)
+        self.assertIn("committed reviewed spec", err.getvalue())
+        self.assertFalse(out.exists())
 
     def test_cli_writes_once(self):
         tmp = Path(tempfile.mkdtemp())
@@ -151,7 +196,19 @@ class TestRecordOut(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         spec60, _, _, _, _ = tiny_month_run(self.tmp)
         self.spec60 = spec60
-        spec30 = qm.respec(spec60.read_bytes(), dark_gap_min_minutes=30, spec_file="docs/q1_month_spec_2024-02.json")
+        self.docs = self.tmp / "docs"
+        self.docs.mkdir()
+        self.doc = self.docs / "q1_month_run.json"  # the reviewed month record respec binds to
+        self.doc_text = json.dumps({"month": "2024-02", "status": "passed", "receipt": {
+            "spec_sha256": hashlib.sha256(spec60.read_bytes()).hexdigest()}}) + "\n"
+        self.doc.write_text(self.doc_text)
+        self.reviewed_spec = self.docs / "q1_month_spec_2024-02.json"  # what respec named
+        self.reviewed_spec.write_bytes(spec60.read_bytes())
+        self.R30 = self.docs / "q1_month_run_2024-02_dark_gap_30.json"  # the only names allowed in docs/
+        self.S30 = self.docs / "q1_month_spec_2024-02_dark_gap_30.json"
+        with mock.patch.object(qm, "DOC", self.doc), mock.patch.object(qm, "ROOT", self.tmp):
+            spec30 = qm.respec(spec60.read_bytes(), dark_gap_min_minutes=30,
+                               spec_file="docs/q1_month_spec_2024-02.json")
         sub = self.tmp / "s30"
         sub.mkdir()
         # rebuild the tiny run's evidence on the 30-minute spec (same receipts and bytes)
@@ -170,12 +227,6 @@ class TestRecordOut(unittest.TestCase):
             (sub / name).write_text(json.dumps(obj))
         (sub / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in self.events))
         self.sub = sub
-        self.docs = self.tmp / "docs"
-        self.docs.mkdir()
-        self.doc = self.docs / "q1_month_run.json"
-        self.doc.write_text('{"reviewed": true}\n')
-        self.reviewed_spec = self.docs / "q1_month_spec_2024-02.json"  # what respec named
-        self.reviewed_spec.write_bytes(spec60.read_bytes())
 
     def argv(self, record, spec_out, *extra):
         return ["report", "--spec", str(self.spec_path), "--events", str(self.sub / "e.jsonl"),
@@ -189,7 +240,7 @@ class TestRecordOut(unittest.TestCase):
             return qm.main(argv), err.getvalue()
 
     def test_writes_a_new_labelled_record_and_the_exact_spec(self):
-        rec, spec_out = self.docs / "q1_month_run_2024-02_dark_gap_30.json", self.docs / "q1_month_spec_2024-02_dark_gap_30.json"
+        rec, spec_out = self.R30, self.S30
         code, err = self.run_cli(self.argv(rec, spec_out))
         self.assertEqual(code, 3, err)  # no pilot run at 30 minutes: incomplete, by design
         record = json.loads(rec.read_text())
@@ -200,21 +251,22 @@ class TestRecordOut(unittest.TestCase):
         self.assertEqual(record["config_hash"], THIRTY_HASH)
         self.assertEqual(record["derived_from"]["config_hash"], SHARED_HASH)
         self.assertEqual(record["receipt"]["spec_file"], "docs/q1_month_spec_2024-02_dark_gap_30.json")
-        self.assertEqual(self.doc.read_text(), '{"reviewed": true}\n')
+        self.assertEqual(self.doc.read_text(), self.doc_text)
         self.assertEqual(oct(stat.S_IMODE(rec.stat().st_mode)), oct(0o644))
 
     def test_never_the_reviewed_files_and_never_twice(self):
-        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        rec, spec_out = self.R30, self.S30
         reviewed_spec = self.reviewed_spec
         reviewed_bytes = reviewed_spec.read_bytes()
-        for name, (r, s) in {"record over the reviewed doc": (self.doc, spec_out),
-                             "spec over the reviewed spec": (rec, reviewed_spec),
-                             "same path twice": (rec, rec)}.items():
+        for name, (r, s, why) in {"record over the reviewed doc": (self.doc, spec_out, "reviewed month record"),
+                                  "spec over the reviewed spec": (rec, reviewed_spec, "reviewed month record"),
+                                  "same path twice": (rec, rec, "must differ")}.items():
             with self.subTest(name):
-                code, _ = self.run_cli(self.argv(r, s))
+                code, err = self.run_cli(self.argv(r, s))
                 self.assertEqual(code, 2)
+                self.assertIn(why, err)
                 self.assertFalse(spec_out.exists() and name != "spec over the reviewed spec")
-        self.assertEqual(self.doc.read_text(), '{"reviewed": true}\n')
+        self.assertEqual(self.doc.read_text(), self.doc_text)
         self.assertEqual(reviewed_spec.read_bytes(), reviewed_bytes)
         for target in (self.doc, reviewed_spec):  # refused by name, even where the file is absent
             with self.subTest(absent=target.name):
@@ -230,9 +282,11 @@ class TestRecordOut(unittest.TestCase):
                     target.write_bytes(saved)
         self.assertEqual(self.run_cli(self.argv(rec, spec_out))[0], 3)
         first = rec.read_bytes()
-        self.assertEqual(self.run_cli(self.argv(rec, self.docs / "s30b.json"))[0], 2)
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        self.assertEqual(self.run_cli(self.argv(rec, elsewhere / "s30b.json"))[0], 2)
         self.assertEqual(rec.read_bytes(), first)
-        self.assertFalse((self.docs / "s30b.json").exists())
+        self.assertFalse((elsewhere / "s30b.json").exists())
 
     def test_the_named_spec_must_be_the_committed_reviewed_spec(self):
         """Review note 1 on #113: a self-made, self-consistent 'derived' spec is not a re-run of the reviewed month."""
@@ -240,7 +294,7 @@ class TestRecordOut(unittest.TestCase):
         good = json.loads(self.spec_path.read_text())
 
         def attempt(spec=None, reviewed_bytes=None):
-            for p in (self.docs / "r.json", self.docs / "s.json", self.tmp / "cand.json"):
+            for p in (self.R30, self.S30, self.tmp / "cand.json"):
                 p.unlink(missing_ok=True)
             cand = self.tmp / "cand.json"
             cand.write_text(json.dumps(spec if spec is not None else good))
@@ -249,7 +303,7 @@ class TestRecordOut(unittest.TestCase):
                 self.reviewed_spec.write_bytes(reviewed_bytes)
             try:
                 with mock.patch.object(qm, "DOC", self.doc), mock.patch.object(qm, "ROOT", self.tmp):
-                    return qm.write_rerun_record(rep, cand, self.docs / "r.json", self.docs / "s.json")
+                    return qm.write_rerun_record(rep, cand, self.R30, self.S30)
             finally:
                 self.reviewed_spec.write_bytes(saved)
 
@@ -285,18 +339,18 @@ class TestRecordOut(unittest.TestCase):
                         with mock.patch.object(qm, "DOC", self.doc), mock.patch.object(qm, "ROOT", self.tmp):
                             cand = self.tmp / "cand.json"
                             cand.write_text(json.dumps(good))
-                            why = qm.write_rerun_record(rep, cand, self.docs / "r.json", self.docs / "s.json")
+                            why = qm.write_rerun_record(rep, cand, self.R30, self.S30)
                     finally:
                         self.reviewed_spec.write_bytes(saved)
                 else:
                     why = attempt(spec, reviewed)
                 self.assertIsNotNone(why)
                 self.assertIn("reviewed", why)
-                self.assertFalse((self.docs / "r.json").exists() or (self.docs / "s.json").exists())
+                self.assertFalse(self.R30.exists() or self.S30.exists())
 
     def test_a_failed_record_write_leaves_no_spec_behind(self):
         """Review note 2 on #113: the spec and the record are written together or not at all."""
-        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        rec, spec_out = self.R30, self.S30
         real_open = open
 
         def failing_open(path, *a, **k):
@@ -310,19 +364,37 @@ class TestRecordOut(unittest.TestCase):
         self.assertFalse(rec.exists() or spec_out.exists())
         self.assertEqual(self.run_cli(self.argv(rec, spec_out))[0], 3)  # and a clean retry still works
 
+    def test_inside_docs_only_the_canonical_rerun_names(self):
+        """#113 review nit: no other docs/ file can be the target, even one that does not exist yet."""
+        other = self.docs / "gs14_completeness_2024_x.json"
+        cases = {"record elsewhere in docs": (other, self.S30), "spec elsewhere in docs": (self.R30, other),
+                 "names swapped": (self.S30, self.R30),
+                 "wrong threshold in name": (self.docs / "q1_month_run_2024-02_dark_gap_45.json", self.S30),
+                 "docs subfolder": (self.docs / "sub" / "q1_month_run_2024-02_dark_gap_30.json", self.S30)}
+        for name, (rec, spec_out) in cases.items():
+            with self.subTest(name):
+                code, err = self.run_cli(self.argv(rec, spec_out))
+                self.assertEqual(code, 2, err)
+                self.assertIn("inside docs/ a re-run writes only", err)
+                self.assertFalse(rec.exists() or spec_out.exists() or other.exists())
+        out = self.tmp / "out"
+        out.mkdir()
+        self.assertEqual(self.run_cli(self.argv(out / "r.json", out / "s.json"))[0], 3)  # outside docs/: free
+        self.assertTrue((out / "r.json").exists() and (out / "s.json").exists())
+
     def test_a_failed_check_writes_nothing(self):
         bad = copy.deepcopy(self.yarn)
         bad["events_total"] += 1
         (self.sub / "y.json").write_text(json.dumps(bad))
-        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        rec, spec_out = self.R30, self.S30
         code, _ = self.run_cli(self.argv(rec, spec_out))
         self.assertEqual(code, 1)
         self.assertFalse(rec.exists() or spec_out.exists())
 
     def test_record_out_needs_a_derived_spec_and_write_doc_refuses_one(self):
-        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        rec, spec_out = self.R30, self.S30
         self.assertEqual(self.run_cli(self.argv(rec, spec_out, "--write-doc"))[0], 2)
-        self.assertEqual(self.doc.read_text(), '{"reviewed": true}\n')
+        self.assertEqual(self.doc.read_text(), self.doc_text)
         self.assertFalse(rec.exists())
         argv = self.argv(rec, spec_out)
         argv[argv.index("--spec") + 1] = str(self.spec60)
@@ -333,7 +405,7 @@ class TestRecordOut(unittest.TestCase):
         self.assertEqual(self.run_cli(no_spec_out)[0], 2)
 
     def test_gs14_refuses_the_rerun_record(self):
-        rec, spec_out = self.docs / "r30.json", self.docs / "s30.json"
+        rec, spec_out = self.R30, self.S30
         self.run_cli(self.argv(rec, spec_out))
         record = json.loads(rec.read_text())
         spec_bytes = spec_out.read_bytes()

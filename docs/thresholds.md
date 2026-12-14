@@ -16,7 +16,7 @@ via a reviewed PR (PO delegation on #11).
 
 | Config / measure | Initial definition | Calibration and failure checks |
 |---|---|---|
-| `dark_gap_min_minutes` | strictly > 60 min between valid successive observations | Sweep 30/60/120 min; class/region-specific cadence; no claim of deliberate shutdown |
+| `dark_gap_min_minutes` | strictly > 60 min between valid successive observations | Sweep 30/60/120 min; class/region-specific cadence; no claim of deliberate shutdown. The 30-minute U2 control re-run of February (PO release on #11) is an approved non-default analysis at config hash `103f1a7a9ad134a5`; its strata are never pooled with the 60-minute strata, and the default stays 60 |
 | `dark_gap_max_review_hours` | <= 24 h for ordinary review; longer retained as unknown/long-gap | No silent truncation; crossing horizon emits censoring evidence |
 | coverage neighborhoods | 10 km endpoints; <= 10 km endpoint separation | Distant endpoints cannot locate the missing vessel; retained as unknown |
 | coverage peers | >= 5 **distinct other** MMSIs per 15-min bin in >= 80% of bins | Exact focal exclusion, repeated messages from one peer, sparse traffic and simultaneous outage controls |
