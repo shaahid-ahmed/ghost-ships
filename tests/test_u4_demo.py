@@ -280,7 +280,7 @@ class TestPage(unittest.TestCase):
 
     def test_page_is_labelled_local_only_and_not_in_the_public_build(self):
         self.assertIn("local-only", self.html.lower())
-        self.assertTrue(u4.page_problems(self.html.replace("LOCAL-ONLY", "").replace("local-only", "")))
+        self.assertTrue(u4.page_problems(re.sub("local-only", "", self.html, flags=re.I)))
         build = (ROOT / "scripts" / "build_presentation_site.py").read_text()
         self.assertNotIn("u4_demo", build)
 
