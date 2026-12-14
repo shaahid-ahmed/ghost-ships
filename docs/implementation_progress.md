@@ -1319,6 +1319,21 @@ docs/q1_month_spec_2024-03.json`. Tests (`tests/test_q1_month_record_path.py`, 1
 first, including the CLI on a synthetic passed run): 15 planted bugs, all caught. No run or record
 in this slice.
 
+
+### GS-14 one pilot summary per month (T1; PO note on #117, 2026-12-14)
+
+`q1_pilot_run.py --write-doc` (both the full run and `--from-run`) wrote every pilot to the fixed
+path `docs/q1_pilot_summary.json`, February's reviewed pilot (2024-02-05) and the U1 snapshot's
+trusted summary, with no existence or month check: the same defect #117 fixed for month records.
+`write_pilot_doc` writes `docs/q1_pilot_summary_<month>.json` (`pilot_summary_path`), aggregate only
+and without the private `run_dir`, opened with `x` (a file that appears after the check is not
+replaced). It refuses an existing file, the month the reviewed `docs/q1_pilot_summary.json` records
+(an unreadable reviewed file stops the write) and an evaluation date that is not a real ISO date;
+a refusal exits 2. The GS-14 evidence for a month is still the month record's own `pilot_run` block;
+the Mar–Dec pilots released on #15 do not use `--write-doc`. Tests
+(`tests/test_q1_pilot_summary_path.py`, 9, observed failing first, including the `--from-run` CLI):
+12 planted bugs, all caught. No pilot run or summary in this slice.
+
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
 PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
