@@ -31,7 +31,9 @@ receipts) and a single trailing global flush tick. Therefore:
   event-time watermark has advanced **at least** `allowed_lateness_seconds`
   (inclusive, `>=`) past the gap's end — i.e. the vessel's maximum observed
   event time satisfies `max_event_time - gap_end >= allowed_lateness_seconds`.
-  A gap ending at the vessel's last observed event is therefore never released.
+  With positive allowed lateness, a gap ending at that vessel's last observed
+  event cannot yet release; at **zero** allowed lateness it releases on the
+  return itself (the inclusive boundary).
 - A trailing **`provisional`** is emitted at the flush tick only when the
   **global** event timeline (the maximum event time across *all* replayed
   MMSIs) extends **strictly more than** (`>`) the idle threshold

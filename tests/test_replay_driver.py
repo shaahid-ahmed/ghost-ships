@@ -299,6 +299,14 @@ class BatchParityTests(unittest.TestCase):
         self.assertEqual(drv.replay_parity_keys(
             self._replay(receipts, window_seconds=60, lateness=901)), just_over)
 
+    def test_zero_lateness_releases_closed_gap_at_its_last_event(self):
+        receipts = _receipts([(MMSI_A, 0, 0), (MMSI_A, 70, 1)])
+        expected = drv.batch_alerts(_verified(), receipts, min_gap_seconds=3600,
+                                     allowed_lateness_seconds=0)
+        actual = self._replay(receipts, window_seconds=60, lateness=0)
+        self.assertEqual([r[1] for r in expected], ["unknown"])
+        self.assertEqual(drv.replay_parity_keys(actual), expected)
+
     def test_parity_equality_is_load_bearing_not_vacuous(self):
         # Dropping a genuinely eligible vessel from the batch MUST break parity,
         # proving the equality is not trivially true on empty/partial sets.

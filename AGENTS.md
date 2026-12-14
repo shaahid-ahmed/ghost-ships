@@ -102,7 +102,9 @@ replay clocks are not sink-acknowledgement latency. `batch_alerts` recomputes
 the expected alert set independently of the state machine and must stay equal
 to `replay_day`. Keep GS-09 short of `completed` until GS-08 is completed and
 the GS-06/T1 coverage/baseline seam, canonical final IDs, finalization metrics
-and deployed replay land. Reject same-time or late unsupported evidence visibly.
+and a runnable file-replay entrypoint land. GS-17/T2's deployed UI console
+depends on GS-09; do not make GS-09 completion depend on GS-17 and create
+a dependency cycle. Reject same-time or late unsupported evidence visibly.
 
 ## Verified cluster environment
 

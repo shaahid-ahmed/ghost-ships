@@ -441,7 +441,9 @@ task manifest: the in-memory replay state, the file-source driver, durable
 checkpoint, a real one-day slice and exact eligible-batch parity are merged
 (PRs through #61 and the batch-parity PR). Still missing for completion:
 coverage peer/baseline classification and compatible canonical IDs (GS-06
-integration), separate finalization metrics, and a deployed replay.
+integration), separate finalization metrics, and a runnable file-replay
+entrypoint. GS-17/T2's deployed UI console depends on GS-09 and must not be
+made a prerequisite of GS-09 itself.
 
 ### GS-09 exact eligible-batch parity (merged)
 
@@ -451,7 +453,8 @@ one verified day of eligible receipts. Working per MMSI over the event-time
 sequence, it marks a closed candidate gap (`unknown`) for each consecutive pair
 whose source silence strictly exceeds `min_gap_seconds`, but only once the
 per-MMSI event-time watermark has advanced `allowed_lateness_seconds` past the
-gap end (so a gap ending at an MMSI's last observed event is never released);
+gap end (with positive allowed lateness, a gap ending at an MMSI's last
+observed event is not released; with zero lateness it releases at the return);
 and a single trailing open `provisional` for an MMSI's last event when the
 **global** timeline extends more than `min_gap_seconds` past it. It never
 produces `retracted` (a file replay has no idle tick before a short return) or
@@ -498,8 +501,9 @@ rows deferred, 299,940 clean rows, and 2,439 transitions (792 provisional,
 1,647 unknown); the independent batch parity and all 1,647 closed-unknown
 alert IDs passed. This is a local rerun of the *retained* bounded slice,
 not a new cluster read, full-day result or GS-06 finalization. GS-09 stays
-`in_progress`: GS-08 is not completed, finalization metrics and a deployed
-replay have not landed, and the GS-06 seam is still T1-owned.
+`in_progress`: GS-08 is not completed, finalization metrics and a runnable
+file-replay entrypoint have not landed, and the GS-06 seam is still T1-owned.
+The GS-17/T2 deployed UI console comes after GS-09, not before it.
 
 ### GS-09 file-source replay driver + durable checkpoint (merged)
 
