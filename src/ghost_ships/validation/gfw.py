@@ -1,11 +1,11 @@
-"""GFW (Global Fishing Watch) API access for the GS-04 probe, plus the GS-10 matcher stub.
+"""GFW (Global Fishing Watch) API access and bounded normalized agreement.
 
 GS-04 scope: authenticated read access, dataset versions, pagination, US-EEZ filtering
 and MMSI (``ssvid``) identity mapping. Stdlib only (urllib); every network call takes an
 injectable ``opener`` so tests never touch the network.
 
-GS-10 scope (not implemented here): versioned comparable population, time-valid identity
-mapping, interval overlap, one-to-one assignment, and separate denominators. Agreement
+GS-10 requires an upstream versioned comparable population. Helpers check dated
+identity, interval overlap, one-to-one assignment and separate denominators. Agreement
 with algorithmic events must not be called precision or ground truth. A missing token,
 refused access or empty overlap is BLOCKED / not applicable, never a negative label.
 """
@@ -504,9 +504,119 @@ def participant_ssvids(event: dict) -> list[str]:
 
 
 # ----------------------------------------------------------------------- GS-10
-def agreement(ours: list[dict], gfw: list[dict], **options) -> dict:
-    """Fail closed until the identity-aware evaluation contract is implemented."""
-    raise NotImplementedError(
-        "GS-10: implement identity-first, interval-aware, one-to-one GFW matching; "
-        "proximity alone cannot establish agreement. See PLAN.md section 7."
-    )
+def resolve_identity(records, start, end, *, complete):
+    """Resolve one participant from complete (MMSI, first, last) epoch records.
+
+    Require one record spanning the closed event interval. Unknown dates or
+    competing overlapping identities make the mapping unavailable.
+    """
+    import math
+
+    if complete is not True or not all(map(math.isfinite, (start, end))) or end < start:
+        return None
+    overlapping = set()
+    covered = False
+    for mmsi, first, last in records:
+        if first is None or last is None:
+            return None
+        if not math.isfinite(first) or not math.isfinite(last) or last < first:
+            return None
+        if first > end or last < start:
+            continue
+        if not isinstance(mmsi, str) or not mmsi.isascii() or not mmsi.isdigit() or len(mmsi) != 9:
+            return None
+        overlapping.add(mmsi)
+        if first <= start and last >= end:
+            covered = True
+    return overlapping.pop() if covered and len(overlapping) == 1 else None
+
+
+def _eligible(rows):
+    import math
+
+    unique = {}
+    eligible = {}
+    for row in rows:
+        key = row["id"]
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Missing event ID")
+        if key in unique and unique[key] != row:
+            raise ValueError("Conflicting duplicate event ID")
+        unique[key] = row
+        if row["identity_valid"] is not True:
+            continue
+        ids = row["participants"]
+        required = {"gap": 1, "encounter": 2}[row["kind"]]
+        if len(ids) != required or len(set(ids)) != required or any(
+            not isinstance(m, str) or len(m) != 9 or not m.isascii() or not m.isdigit()
+            for m in ids
+        ):
+            raise ValueError("Invalid participant set")
+        if not all(math.isfinite(row[k]) for k in ("start", "end", "lat", "lon")):
+            raise ValueError("Nonfinite event coordinates or times")
+        if row["end"] < row["start"] or abs(row["lat"]) > 90 or abs(row["lon"]) > 180:
+            raise ValueError("Invalid interval or position")
+        eligible[key] = row
+    return eligible, len(unique) - len(eligible), len(rows) - len(unique)
+
+
+def agreement(ours, gfw, *, time_tolerance_minutes=None, max_distance_km=None):
+    """Maximum one-to-one overlap on bounded, prefiltered Global Fishing Watch frames.
+
+    Callers verify comparability and dated identity upstream. Times are epoch seconds.
+    """
+    import math
+    from collections import deque
+    from ghost_ships.common.geo import haversine_m
+
+    if time_tolerance_minutes is None or max_distance_km is None:
+        raise NotImplementedError("Raw identity resolution requires normalized inputs and tolerances")
+    for value in (time_tolerance_minutes, max_distance_km):
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("Invalid tolerance")
+    project, excluded, duplicates = _eligible(ours)
+    reference, ref_excluded, ref_duplicates = _eligible(gfw)
+    edges = {}
+    for key, a in project.items():
+        edges[key] = []
+        for other in sorted(reference):
+            b = reference[other]
+            if a["kind"] != b["kind"] or set(a["participants"]) != set(b["participants"]):
+                continue
+            if max(a["start"], b["start"]) - min(a["end"], b["end"]) > time_tolerance_minutes * 60:
+                continue
+            if haversine_m(a["lat"], a["lon"], b["lat"], b["lon"]) <= max_distance_km * 1000:
+                edges[key].append(other)
+
+    # Augment along alternating paths so an early tie cannot cost a later match.
+    pairs = {}
+    owner = {}
+    for root in sorted(project):
+        queue = deque([root])
+        parent = {}
+        while queue:
+            key = queue.popleft()
+            for other in edges[key]:
+                if other in parent:
+                    continue
+                parent[other] = key
+                if other in owner:
+                    queue.append(owner[other])
+                    continue
+                while other is not None:
+                    key = parent[other]
+                    previous = pairs.get(key)
+                    pairs[key] = other
+                    owner[other] = key
+                    other = previous
+                queue.clear()
+                break
+    count = len(pairs)
+    available = bool(project and reference)
+    return dict(matched=count, pairs=pairs, project_eligible=len(project),
+                reference_eligible=len(reference), project_excluded=excluded,
+                reference_excluded=ref_excluded, project_duplicates=duplicates,
+                reference_duplicates=ref_duplicates, project_unmatched=len(project)-count,
+                reference_unmatched=len(reference)-count,
+                project_fraction=count / len(project) if available else None,
+                reference_fraction=count / len(reference) if available else None)
