@@ -39,7 +39,7 @@ from pathlib import Path
 import tempfile
 
 from ghost_ships.detectors.coverage_gaps import DETECTOR, DETECTOR_VERSION
-from ghost_ships.lake.event_identity import IdentityScope, Observation
+from ghost_ships.lake.event_identity import IdentityScope, Observation, episode_id
 from ghost_ships.replay import state as _state_mod
 from ghost_ships.replay.state import ReplayState, Transition, step
 
@@ -341,6 +341,95 @@ def plan_windows(receipts: tuple[Receipt, ...], base_clock: datetime, window_sec
     and checkpoint cadence only, never the replay result.
     """
     return _plan(receipts, base_clock, window_seconds)
+
+
+# --- Exact eligible-batch parity (GS-09 acceptance) ------------------------------
+#
+# An INDEPENDENT, declarative recomputation of what the stateful, windowed
+# replay engine above must emit over the SAME eligible receipts. It shares no
+# code with ``replay_day``/``step``: it derives candidate gaps directly from the
+# per-MMSI event-time sequence, so agreement between the two cross-checks the
+# state machine against the intended gap semantics (not merely one windowing
+# against another, which ``window_length`` invariance already covers).
+#
+# It reproduces exactly the ``replay_day`` semantics, which emit only:
+#   * ``unknown`` — a closed candidate gap (a consecutive same-MMSI pair whose
+#     source-event silence strictly exceeds ``min_gap_seconds``) once the
+#     per-MMSI event-time watermark has advanced ``allowed_lateness_seconds``
+#     past the gap's end. ``alert_id`` is ``None`` (no provisional precedes it
+#     in a file replay, which has no idle ticks between receipts).
+#   * ``provisional`` — the trailing open candidate for an MMSI's last event,
+#     emitted only when the GLOBAL event timeline extends strictly more than
+#     ``min_gap_seconds`` past that last event (the flush-tick timer).
+# It never emits ``retracted`` (that needs an idle tick before a short return,
+# which a file replay does not produce) or any ``final``/``censored``/canonical
+# event. Everything stays ``pending_gs06``; coverage/finalization is GS-06's.
+
+
+def _parity_key(a: "ReplayAlert"):
+    """Identity/semantic fingerprint of an alert, independent of the replay
+    clock (``at``) and in-memory emission timing — the thing batch parity is
+    defined over."""
+    return (a.mmsi, a.status, a.alert_id or "",
+            a.window_start.isoformat() if a.window_start else "",
+            a.window_end.isoformat() if a.window_end else "",
+            a.source_snapshot, a.pending_gs06, a.coverage_status,
+            a.canonical_event_id, a.event_id)
+
+
+def _batch_key(mmsi, status, alert_id, window_start, window_end, snapshot):
+    return (mmsi, status, alert_id or "",
+            window_start.isoformat() if window_start else "",
+            window_end.isoformat() if window_end else "",
+            snapshot, True, PENDING_GS06, None, None)
+
+
+def replay_parity_keys(result: "ReplayResult"):
+    """Normalise a replay result to the sorted parity fingerprints to compare."""
+    return sorted(_parity_key(a) for a in result.alerts)
+
+
+def batch_alerts(verified: VerifiedSource, receipts: tuple[Receipt, ...], *,
+                 min_gap_seconds: int, allowed_lateness_seconds: int):
+    """Independently compute the expected replay alert fingerprints for one
+    verified source day of eligible receipts.
+
+    Fails closed on the same cases the engine does (foreign snapshot, same-time
+    conflict) so parity is asserted over the genuinely eligible batch. Returns a
+    sorted list of parity fingerprints comparable with :func:`replay_parity_keys`.
+    """
+    if min_gap_seconds <= 0 or allowed_lateness_seconds < 0:
+        raise ValueError("gap threshold must be positive and lateness nonnegative")
+    if any(r.source_snapshot != verified.source_snapshot for r in receipts):
+        raise ValueError("receipt source snapshot differs from verified source")
+    if not receipts:
+        return []
+    global_max = max(r.event_time_utc for r in receipts)
+    by_mmsi: dict[str, list[Receipt]] = {}
+    for r in receipts:
+        by_mmsi.setdefault(r.mmsi, []).append(r)
+    out = []
+    for mmsi in sorted(by_mmsi):
+        ordered = sorted(by_mmsi[mmsi], key=lambda r: (r.event_time_utc, r.source_row_key))
+        events: list[Observation] = []
+        for r in ordered:
+            o = r.observation()
+            if events and o == events[-1]:
+                continue  # exact duplicate is idempotent, as in the engine
+            if events and o.at == events[-1].at:
+                raise ValueError("same-time conflict unsupported by fixture replay")
+            events.append(o)
+        last = events[-1]
+        for a, b in zip(events, events[1:]):
+            if (b.at - a.at).total_seconds() > min_gap_seconds and \
+                    (last.at - b.at).total_seconds() >= allowed_lateness_seconds:
+                out.append(_batch_key(mmsi, "unknown", None, a.at, b.at,
+                                      verified.source_snapshot))
+        if (global_max - last.at).total_seconds() > min_gap_seconds:
+            alert_id = episode_id(verified.scope, (mmsi,), (last,), kind="alert")
+            out.append(_batch_key(mmsi, "provisional", alert_id, last.at, None,
+                                  verified.source_snapshot))
+    return sorted(out)
 
 
 # --- Durable checkpoint serialization (atomic write + fsync, JSON, stable) ---
