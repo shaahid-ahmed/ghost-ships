@@ -7,7 +7,7 @@ We study coverage-qualified AIS gaps, sustained vessel proximity and position/id
 inconsistencies in the published MarineCadastre 2024 release. Findings are **candidates for
 review—not proof of intent, illegal activity or physical transfers**.
 
-> **Current stage: GS-00 through GS-09, GS-12, GS-13 and GS-16 are completed** (GS-16 rubric/tech table reconciled in `docs/course_alignment.md` and `docs/technology_alignment.md`: 35% project weight, Spark/HDFS core, MapReduce/Dask optional). The full-year lake and deployed demo are not complete. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
+> **Current stage: GS-00 through GS-09, GS-12, GS-13 and GS-16 are completed.** The full-year lake and deployed demo are not complete. This README describes the branch you are viewing; work in a pending PR reaches `main` only after approval, required checks and merge.
 
 ## What works today
 
@@ -253,7 +253,7 @@ the README gate to subsequent PRs.
 | Source code/code quality | 20 |
 | **Total** | **435** |
 
-Deadline 2026-11-29, team size 5, stack/signed scope and instructor approval confirmed (GS-00, 2026-11-19); remaining to confirm: project weight in final grade, individual-contribution grading, checkpoint dates (GS-16). Each technology claim needs real execution evidence; each research question needs an analysis artifact and explicit limitations. Report actual contributions and assistance accurately.
+Team size 5, deployed-demo deliverable, and stack confirmed (GS-00, 2026-11-19); GS-16 confirmed 35% final project weight and Spark/HDFS core with MapReduce/Dask optional (2026-12-14; individual grading and checkpoints not specified by instructor, original Nov 29 target passed). Each technology claim needs real execution evidence; each research question needs an analysis artifact and explicit limitations. Report actual contributions and assistance accurately.
 
 ## Documentation and layout
 

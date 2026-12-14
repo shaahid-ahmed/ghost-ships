@@ -116,10 +116,12 @@ GS-01 completed 2026-11-19 (packaging/locks/URI + executor imports verified on Y
 
 ## Confirmed course alignment
 
-Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20.
+Weights: Technique 125, Technologies 125, Report 125, Innovation 40, Code quality 20 (35% of final course grade, confirmed 2026-12-14).
 Follow docs/technology_alignment.md: actual execution evidence, not tool count. Spark/HDFS
-is core; small MapReduce/Dask parity demonstrators are recommended for the named objectives.
-Specific framework mandates remain GS-16; deadline 2026-11-29 and deployed demo are confirmed via GS-00 (team size, stack, scope instructor-approved). Remaining GS-16: project weight, individual grading, checkpoints.
+is the required core; small MapReduce/Dask parity demonstrators are kept optional (no strict
+per-component MapReduce/Spark/Dask mandate). Deployed demo and team size (5) confirmed via GS-00;
+original Nov 29 target passed and final delivery is coordinated with PO. Individual-contribution
+grading and checkpoints were not specified by the instructor (asked 2026-12-14).
 Do not add Kafka/Mongo/vector search solely to claim more technology coverage.
 
 ## Definition of done for a task issue

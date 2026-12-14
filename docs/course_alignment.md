@@ -4,7 +4,7 @@ Purpose: make every graded unit traceable to an owner, an artifact and a gate, a
 of the proposal's five questions answerable **even if the full-year run fails**. Technical
 method stays in [`../PLAN.md`](../PLAN.md); this file is the grading-facing view.
 
-## 1. Confirmed rubric and remaining inputs (GS-16)
+## 1. Confirmed rubric and GS-16 inputs
 
 Source: product owner supplied the grading breakdown (125/125/125/40/20) and objectives on 2026-11-18; deliverable (full runnable demo from deployed site), team size (5), and stack/signed scope confirmed by owner on 2026-11-19 (GS-00), with final project weight (35%) and technology-mandate confirmation recorded on 2026-12-14 (GS-16).
 
@@ -129,7 +129,7 @@ demo an unrun path live.
 
 ## 7. Submission checklist (verify, don't assume)
 
-- [ ] Rubric, due date, deliverable formats and team-size rule confirmed in writing (GS-16)
+- [ ] Rubric (35% weight), deliverable format, and team-size rule recorded; individual grading and checkpoints noted as not specified by instructor (GS-16)
 - [ ] Repository: README, PLAN, reproduce instructions, environment lock, tests passing
 - [ ] 366-day manifest with per-day status, or an approved reduced scope stated as reduced
 - [ ] Each question's results with counts, unknown fractions, intervals; no bare percentages
