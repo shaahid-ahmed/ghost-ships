@@ -124,7 +124,7 @@ def main(argv=None) -> int:
             print(json.dumps({"mode": merged["mode"], "status": merged["status"],
                               "unresolved": len(merged["unresolved"]),
                               "agreement_rate": merged["agreement_rate"],
-                              "labels": dict(Counter(u["label"] for u in merged["units"])),
+                              "labels": dict(Counter(u["label"] or "unresolved" for u in merged["units"])),
                               "weighted": merged["weighted"]}, sort_keys=True, default=list))
     except (ValueError, KeyError, FileExistsError, FileNotFoundError) as exc:
         print(f"not written: {exc!r}", file=sys.stderr)
