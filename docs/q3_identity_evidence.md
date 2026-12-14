@@ -283,10 +283,12 @@ so this bounds the day's full row count.
 writes an identifier-free `--receipt` (counts, params, limitations, application id) and a
 private `--events` JSONL (one evidence record per line, with MMSIs) -- refusing to overwrite
 either. `scripts/run_gs08_silver_yarn.sh` is the YARN runner (mirrors
-`run_gs07_silver_yarn.sh`); it has not yet been run on a cluster, so there is no
-`docs/gs08_*_yarn_status.txt` receipt yet. `tests/test_identity_evidence_silver.py` covers
-schema drift, the UTC-session/host-timezone requirement, day/snapshot/cap fail-closed checks,
-and end-to-end equality with the pure-Python reference.
+`run_gs07_silver_yarn.sh`); it has now been run on the real cluster against GS-05's published
+2024-01-02 day: `docs/gs08_silver_day_yarn_run.json` (application
+`application_1788279331828_16639`, 7,292,731 rows) paired with
+`docs/gs08_silver_day_yarn_status.txt` (FINISHED/SUCCEEDED). `tests/test_identity_evidence_silver.py`
+covers schema drift, the UTC-session/host-timezone requirement, day/snapshot/cap fail-closed
+checks, and end-to-end equality with the pure-Python reference.
 
 ## Full-day path (MMSI-partitioned, single machine)
 
@@ -329,9 +331,7 @@ way `TestAcceptanceEvidence` does for GS-04's acceptance summary.
 
 ## Remaining for GS-08
 
-- A cluster (YARN) run of the persisted-silver reader (script and runner are ready, see
-  above; needs a cluster run and the resulting receipt/yarn-status committed) and multi-day
-  runs.
+- Multi-day runs (one real day, 2024-01-02, has been run on YARN; see above).
 - Cross-window track/conflict state (with GS-09), and chunk-size parity tests.
 - A persisted output table instead of collecting results to the driver.
 - Class-sensitive speed thresholds and the sweeps listed in [thresholds.md](thresholds.md);
