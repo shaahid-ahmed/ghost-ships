@@ -1425,6 +1425,24 @@ and 2024; `download.file_url` returns the per-year URL); this slice is the `q1_m
   reviewed pilot day inside that month. The 2024-02-05 pilot applies only to February; January
   without its own pilot is `incomplete`.
 
+### Pilot days preselected (T1; PO rule on #15)
+
+The PO decided on #15 that every evaluation month needs one preselected, independently run and
+reviewed pilot day inside it; the 2024-02-05 pilot applies only to February. A pilot day only
+counts as preselected if it is fixed before any month output exists, so:
+- `scripts/gs14_pilot_days.py` reads the calendar and a seed only (no AIS data, detector output
+  or run record). February keeps 2024-02-05; every other month's day is
+  `month_days[int(sha256("gs14-pilot-v1|<seed>|<YYYY-MM>"), 16) % len(month_days)]`.
+- Seed 6513 gives `docs/gs14_pilot_days_2024.json`: 2024-01-09, 02-05, 03-17, 04-17, 05-09,
+  06-28, 07-16, 08-06, 09-02, 10-24, 11-14, 12-19. The file is written once (`O_EXCL`);
+  `--check` recomputes it from its own seed and exits 1 on any difference.
+- Tests (`tests/test_gs14_pilot_days.py`, 8, observed failing first): one day inside each month,
+  February fixed, deterministic and seed-dependent, every day of a month reachable (incl.
+  2024-02-29), no file read during selection, bad seeds refused, the committed file recomputes,
+  edits caught by `--check`, write-once CLI. 7 planted bugs, all caught.
+- Not done: PO approval on #15; no pilot or month run (GS-14 gates). `q1_month report` does not
+  yet check that a month's pilot is its preselected day.
+
 ## Other gates
 
 ### Public presentation preview (T4; not GS-17 U3 acceptance)

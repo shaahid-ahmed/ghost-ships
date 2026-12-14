@@ -1,0 +1,60 @@
+{
+  "decision": "PO on #15: one preselected, independently run and reviewed pilot day inside each evaluation month; a month without its own reviewed pilot stays incomplete",
+  "inputs": "calendar and seed only; no AIS data, detector output or run record is read",
+  "kind": "gs14_pilot_days",
+  "method": "day = month_days[int(sha256(f'{rule}|{seed}|{YYYY-MM}'), 16) % len(month_days)]; February keeps its reviewed pilot",
+  "pilots": {
+    "2024-01": {
+      "day": "2024-01-09",
+      "method": "seeded"
+    },
+    "2024-02": {
+      "day": "2024-02-05",
+      "method": "fixed",
+      "why": "the existing reviewed pilot (docs/q1_pilot_summary.json); PO on #15: it applies only to February"
+    },
+    "2024-03": {
+      "day": "2024-03-17",
+      "method": "seeded"
+    },
+    "2024-04": {
+      "day": "2024-04-17",
+      "method": "seeded"
+    },
+    "2024-05": {
+      "day": "2024-05-09",
+      "method": "seeded"
+    },
+    "2024-06": {
+      "day": "2024-06-28",
+      "method": "seeded"
+    },
+    "2024-07": {
+      "day": "2024-07-16",
+      "method": "seeded"
+    },
+    "2024-08": {
+      "day": "2024-08-06",
+      "method": "seeded"
+    },
+    "2024-09": {
+      "day": "2024-09-02",
+      "method": "seeded"
+    },
+    "2024-10": {
+      "day": "2024-10-24",
+      "method": "seeded"
+    },
+    "2024-11": {
+      "day": "2024-11-14",
+      "method": "seeded"
+    },
+    "2024-12": {
+      "day": "2024-12-19",
+      "method": "seeded"
+    }
+  },
+  "rule": "gs14-pilot-v1",
+  "seed": 6513,
+  "year": 2024
+}
