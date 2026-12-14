@@ -23,8 +23,12 @@ CONFIG_HASH = cg.config_hash(cg._params(CFG))
 BASELINE = CFG["coverage_baseline_days"]
 
 
-def check(runs, cfg=CFG, **kw):
-    return gc.check_year(runs, cfg=cfg, **kw)
+PILOT_DAYS = json.loads((ROOT / "docs/gs14_pilot_days_2024.json").read_text())
+PILOTS = gc.pilot_days_map(PILOT_DAYS)
+
+
+def check(runs, cfg=CFG, pilot_days=PILOT_DAYS, **kw):
+    return gc.check_year(runs, cfg=cfg, pilot_days=pilot_days, **kw)
 
 REGION = {"east": -73.3, "margin_km": 10.0, "name": "ny_bight", "north": 40.9, "south": 40.2, "west": -74.3}
 MONTHS = [f"2024-{m:02d}" for m in range(1, 13)]
@@ -48,7 +52,8 @@ def month_run(month: str, *, config_hash=CONFIG_HASH, region=REGION, salt="", ba
               "checks": {"ran_on_yarn": True, "same_spec": True, "every_event_accounted_once": True},
               "source_snapshot": spec["source_snapshot"], "config_hash": config_hash,
               "detector_version": "gs06-oracle-0.2", "region": dict(region),
-              "event_accounting": {"buckets": {"censored_on_eval_days": 7, "censored_on_baseline_days": 3}}}
+              "event_accounting": {"buckets": {"censored_on_eval_days": 7, "censored_on_baseline_days": 3}},
+              "pilot_day_check": {"day": PILOTS.get(month), "holds": True}}
     return seal(f"{month}.json", record, spec)
 
 
@@ -256,6 +261,49 @@ class TestRealRecordAndCli(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 2)
 
+
+
+
+class TestPreselectedPilots(unittest.TestCase):
+    """PO rule on #15: a month counts only if its pilot is its preselected day."""
+
+    def test_a_month_whose_pilot_is_not_the_preselected_day_is_rejected(self):
+        runs = year_runs()
+        name, record, spec, spec_bytes = runs[6]  # July
+        other = "2024-07-01" if PILOTS["2024-07"] != "2024-07-01" else "2024-07-02"
+        runs[6] = (name, {**record, "pilot_day_check": {"day": other, "holds": True}}, spec, spec_bytes)
+        v = check(as_input(runs))
+        self.assertEqual(v["status"], "incomplete")
+        self.assertIn(name, v["runs_rejected"])
+        self.assertTrue(any("preselected" in r for r in v["runs_rejected"][name]))
+
+    def test_a_month_record_without_a_pilot_check_is_rejected(self):
+        runs = year_runs()
+        name, record, spec, spec_bytes = runs[2]
+        runs[2] = (name, {k: v for k, v in record.items() if k != "pilot_day_check"}, spec, spec_bytes)
+        v = check(as_input(runs))
+        self.assertIn(name, v["runs_rejected"])
+
+    def test_the_verdict_records_the_pilot_days_it_checked_against(self):
+        v = check(as_input(year_runs()))
+        self.assertEqual(v["status"], "complete")
+        self.assertEqual((v["pilot_days"]["days"], v["pilot_days"]["seed"]), (PILOTS, PILOT_DAYS["seed"]))
+
+    def test_unusable_pilot_selections_are_refused(self):
+        bad = {
+            "wrong kind": dict(PILOT_DAYS, kind="other"),
+            "wrong year": dict(PILOT_DAYS, year=2023),
+            "month missing": dict(PILOT_DAYS, pilots={k: v for k, v in PILOT_DAYS["pilots"].items() if k != "2024-05"}),
+            "day outside its month": dict(PILOT_DAYS, pilots={**PILOT_DAYS["pilots"], "2024-05": {"day": "2024-06-01"}}),
+            "not a dict": [],
+        }
+        for name, sel in bad.items():
+            with self.subTest(case=name), self.assertRaises(ValueError):
+                check(as_input(year_runs()), pilot_days=sel)
+
+    def test_committed_february_record_passes_the_pilot_rule(self):
+        record = json.loads((ROOT / "docs/q1_month_run.json").read_text())
+        self.assertEqual(record["pilot_day_check"]["day"], PILOTS["2024-02"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -345,6 +345,30 @@ class TestReport(unittest.TestCase):
         self.assertEqual(len(study["per_day"]), 29)
         self.assertNotIn("367000001", json.dumps(rep))
 
+    def test_pilot_must_be_the_months_preselected_day(self):
+        rep = self.report()
+        self.assertTrue(rep["checks"]["pilot_is_preselected"])
+        self.assertEqual(rep["pilot_day_check"]["preselected_day"], "2024-02-05")
+        sel = json.loads((ROOT / "docs/gs14_pilot_days_2024.json").read_text())
+        sel["pilots"]["2024-02"]["day"] = "2024-02-06"
+        other = self.tmp / "other_pilot_days.json"
+        other.write_text(json.dumps(sel))
+        missing = self.tmp / "no_such_pilot_days.json"
+        wrong = json.loads((ROOT / "docs/gs14_pilot_days_2024.json").read_text())
+        wrong["kind"] = "something_else"  # right February day, wrong record
+        wrong_kind = self.tmp / "wrong_kind.json"
+        wrong_kind.write_text(json.dumps(wrong))
+        for name, path in (("another day preselected", other), ("no selection record", missing),
+                           ("not a pilot-day record", wrong_kind)):
+            with self.subTest(case=name):
+                (self.tmp / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in self.events))
+                (self.tmp / "y.json").write_text(json.dumps(self.yarn))
+                (self.tmp / "r.json").write_text(json.dumps(self.runner))
+                rep = qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json",
+                                pilot_run=self.pilot_run, application_status=self.status, pilot_days=path)
+                self.assertFalse(rep["checks"]["pilot_is_preselected"])
+                self.assertEqual((rep["status"], rep["ok"]), ("failed", False))
+
     def test_inconsistent_runs_fail(self):
         d = "2024-02-05"
         cases = {
