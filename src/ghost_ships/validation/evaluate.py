@@ -33,6 +33,15 @@ def allocate_strata(counts: dict[str, int], *, total: int) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
+def _eval_group(strata: dict, *, confidence: float, minimum, max_width) -> dict:
+    if not strata:
+        return {"weighted": None, "interval_width": None, "gate": "blocked"}
+    w = protocol.weighted([(d["population"], d["labels"]) for d in strata.values()], confidence=confidence)
+    interval = w.get("interval")
+    width = (interval[1] - interval[0]) if interval is not None else None
+    return {"weighted": w, "interval_width": width, "gate": protocol.gate(w, minimum, max_width)}
+
+
 def evaluate_merge(merged: dict, config: dict, *, allow_calibration: bool = False) -> dict:
     """Evaluate a resolved ``gs17-u2-merge-v1`` output against ``configs/config.yaml``."""
     if merged.get("schema") != "gs17-u2-merge-v1":
@@ -45,18 +54,21 @@ def evaluate_merge(merged: dict, config: dict, *, allow_calibration: bool = Fals
     policy = config.get("validation") or {}
     minimum = policy.get("promotion_min_adjudicable")
     max_width = policy.get("promotion_max_interval_width")
-    w = merged["weighted"]
-    gate = protocol.gate(w, minimum, max_width)
-    interval = w.get("interval")
-    width = (interval[1] - interval[0]) if interval is not None else None
+    strata = merged.get("strata") or {}
+    confidence = merged["weighted"]["confidence"]
+    flagged = _eval_group({s: d for s, d in strata.items() if s.startswith("flagged:")},
+                          confidence=confidence, minimum=minimum, max_width=max_width)
+    unflagged = _eval_group({s: d for s, d in strata.items() if s.startswith("unflagged:")},
+                            confidence=confidence, minimum=minimum, max_width=max_width)
+    gate = "sufficient" if flagged["gate"] == "sufficient" and unflagged["gate"] == "sufficient" else "blocked"
     return {
         "schema": "gs10-evaluation-v1",
         "mode": mode,
         "review_fingerprint": merged["review_fingerprint"],
         "evidence_bundle_sha256": merged["evidence_bundle_sha256"],
         "agreement_rate": merged["agreement_rate"],
-        "weighted": w,
-        "interval_width": width,
+        "flagged": flagged,
+        "unflagged": unflagged,
         "thresholds": {
             "promotion_min_adjudicable": minimum,
             "promotion_max_interval_width": max_width,

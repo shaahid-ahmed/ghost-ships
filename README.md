@@ -355,10 +355,11 @@ and unflagged 50-case holdout draws) and the frozen UTC time split (calibration
 `2024-01-01` to `2024-03-01`, untouched holdout `2024-03-01` to `2025-01-01`,
 `unseen_vessels: true`, `sampling_seed: 2024`). `ghost_ships.validation.evaluate`
 and `scripts/gs10_evaluate.py` add floor-1 stratum allocation and fail-closed
-promotion-gate evaluation over resolved `gs17-u2-merge-v1` outputs. GS-10 remains
-open until eligible Mar–Dec holdout frames exist, the PO signs each holdout
-manifest fingerprint into `docs/gs10_approved_manifests.json`, and holdout
-labelling completes.
+per-draw (`flagged:*` / `unflagged:*`) promotion-gate evaluation over resolved
+`gs17-u2-merge-v1` outputs. GS-10 remains open until eligible Mar–Dec holdout
+frames exist, the team approves each holdout manifest fingerprint in
+`docs/gs10_approved_manifests.json` via a reviewed PR (PO delegation on #11),
+and holdout labelling completes.
 
 Before opening labels, use `ghost_ships.validation.protocol.split` on
 (unit ID, fragment group, MMSIs, assigned slice) records. Define calibration

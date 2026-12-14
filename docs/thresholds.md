@@ -11,7 +11,8 @@ predeclared promotion/usefulness gate is `promotion_min_adjudicable: 40` and
 `promotion_max_interval_width: 0.30`, applied separately to each detector's
 flagged and unflagged 50-case holdout draw (95% interval on the 0–1 proportion
 scale). Holdout remains unopened until eligible Mar–Dec frames are built and the
-PO signs each manifest fingerprint into `docs/gs10_approved_manifests.json`.
+team approves each manifest fingerprint in `docs/gs10_approved_manifests.json`
+via a reviewed PR (PO delegation on #11).
 
 | Config / measure | Initial definition | Calibration and failure checks |
 |---|---|---|
