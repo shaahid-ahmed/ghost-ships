@@ -140,6 +140,49 @@ class TestCalibrationPanel(unittest.TestCase):
             u4.build(tmp)
 
 
+def _merged(unresolved=True):
+    units = [{"unit": "gs07-artifact:" + "a" * 64, "stratum": "flagged:all_candidate|span_2-4h|degree_4+",
+              "label": "pattern_supported", "agreed": True, "decision": "agreed", "probability": 0.5, "weight": 2.0,
+              "votes": {"r1": ["pattern_supported", "side_by_side_slow"], "r2": ["pattern_supported", "side_by_side_slow"]}},
+             {"unit": "gs07-artifact:" + "b" * 64, "stratum": "unflagged:n1_fragmented",
+              "label": None if unresolved else "insufficient_evidence", "agreed": False,
+              "decision": None if unresolved else "adjudicated", "probability": 0.25, "weight": 4.0,
+              "votes": {"r1": ["pattern_supported", "x"], "r2": ["insufficient_evidence", "y"]}}]
+    return {"schema": "gs17-u2-merge-v1", "mode": "calibration", "review_fingerprint": "f" * 64,
+            "evidence_bundle_sha256": "e" * 64, "status": "needs_adjudication" if unresolved else "resolved",
+            "unresolved": [units[1]["unit"]] if unresolved else [], "agreement_rate": 0.5, "units": units,
+            "strata": {}, "weighted": None if unresolved else {"estimate": 0.5}}
+
+
+class TestCalibrationSummary(unittest.TestCase):
+    def test_summary_is_identifier_free_and_counts_labels_by_stratum_kind(self):
+        s = u4.calibration_summary(_merged(), protocol_id="cal-x", reviewers=["r1", "r2"])
+        text = json.dumps(s)
+        self.assertNotIn("gs07-artifact:", text)
+        self.assertNotIn('"votes"', text)
+        self.assertEqual(s["kind"], "gs17_u2_calibration_summary")
+        self.assertEqual(s["mode"], "calibration")
+        self.assertEqual((s["units"], s["unresolved"], s["agreement_rate"]), (2, 1, 0.5))
+        self.assertEqual(s["labels_by_stratum_kind"],
+                         {"flagged": {"pattern_supported": 1}, "unflagged": {"unresolved": 1}})
+        self.assertIsNone(s["weighted"])
+        self.assertIn("adjudicat", s["weighted_note"])
+
+    def test_resolved_merge_carries_the_weighted_estimate(self):
+        s = u4.calibration_summary(_merged(False), protocol_id="cal-x", reviewers=["r1", "r2"])
+        self.assertEqual((s["status"], s["unresolved"], s["weighted"]), ("resolved", 0, {"estimate": 0.5}))
+
+    def test_refuses_anything_but_a_calibration_merge(self):
+        for bad in (dict(_merged(), mode="holdout"), dict(_merged(), schema="other")):
+            with self.assertRaises(ValueError):
+                u4.calibration_summary(bad, protocol_id="cal-x", reviewers=["r1", "r2"])
+
+    def test_the_committed_summary_feeds_the_q5_panel(self):
+        cal = u4.build(ROOT)["views"][4]["calibration"]
+        self.assertEqual(cal["status"], "merged")
+        self.assertEqual(cal["summary"]["units"], 50)
+
+
 class TestPage(unittest.TestCase):
     def setUp(self):
         self.html = PAGE.read_text()

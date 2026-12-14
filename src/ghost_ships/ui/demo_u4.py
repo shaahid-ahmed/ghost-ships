@@ -255,6 +255,32 @@ def _calibration(docs: Path, name: str) -> dict:
             "summary": doc}
 
 
+MERGE_SCHEMA = "gs17-u2-merge-v1"
+
+
+def calibration_summary(merged: dict, *, protocol_id: str, reviewers: list) -> dict:
+    """Identifier-free summary of a private U2 calibration merge: counts only, no unit refs or votes."""
+    if merged.get("schema") != MERGE_SCHEMA or merged.get("mode") != "calibration":
+        raise ValueError("only a U2 calibration merge can be summarised here")
+    by_kind = {}
+    for u in merged["units"]:
+        kind = u["stratum"].split(":", 1)[0]
+        label = u["label"] if u["label"] is not None else "unresolved"
+        by_kind.setdefault(kind, {}).setdefault(label, 0)
+        by_kind[kind][label] += 1
+    unresolved = len(merged["unresolved"])
+    return {"kind": "gs17_u2_calibration_summary", "mode": "calibration", "protocol_id": protocol_id,
+            "reviewers": list(reviewers), "review_fingerprint": merged["review_fingerprint"],
+            "evidence_bundle_sha256": merged["evidence_bundle_sha256"], "status": merged["status"],
+            "units": len(merged["units"]), "unresolved": unresolved,
+            "agreement_rate": merged["agreement_rate"],
+            "labels_by_stratum_kind": {k: dict(sorted(v.items())) for k, v in sorted(by_kind.items())},
+            "weighted": merged["weighted"],
+            "weighted_note": ("not computed: GS-10 weights only fully resolved sets; "
+                              f"{unresolved} unit(s) await adjudication") if unresolved else
+                             "GS-10 weighted estimate over the calibration draw (not an evaluation result)"}
+
+
 BANNED = ("smuggl", "illegal", "guilty", "crime", "criminal", "spoof", "dark fleet", "evad", "suspicious")
 
 

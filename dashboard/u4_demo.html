@@ -102,10 +102,21 @@ function chart(s) {
 
 function calibration(c) {
   if (c.status !== "merged") return `<h3>Two-reviewer calibration (GS-07)</h3><p>${esc(c.text)}</p>`;
-  const rows = Object.entries(c.summary).filter(([k]) => k !== "kind")
-    .map(([k, v]) => `<div class="m"><div class="v">${esc(typeof v === "object" ? JSON.stringify(v) : v)}</div><div class="l">${esc(k)}</div></div>`).join("");
-  return `<h3>Two-reviewer calibration (GS-07, CALIBRATION, not holdout)</h3><div class="grid">${rows}</div>
-    <div class="src">${esc(c.receipt)}  sha256 ${esc(c.receipt_sha256)}</div>`;
+  const s = c.summary, src = `${c.receipt}  sha256 ${c.receipt_sha256}`;
+  const tile = (v, l) => `<div class="m" title="${esc(src)}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="src">${esc(c.receipt)}</div></div>`;
+  const kinds = Object.entries(s.labels_by_stratum_kind).map(([k, labs]) =>
+    tile(Object.entries(labs).map(([l, n]) => `${n} ${l}`).join(" · "), `${k} units: labels after merge`)).join("");
+  return `<h3>Two-reviewer calibration (${esc(s.protocol_id)}) — CALIBRATION, not holdout</h3>
+    <div class="grid">
+      ${tile(s.units, "units labelled by both reviewers (" + s.reviewers.join(", ") + ")")}
+      ${tile(s.agreement_rate.toLocaleString("en-US", {style: "percent", minimumFractionDigits: 1}), "label agreement between the two reviewers")}
+      ${tile(s.unresolved, "unresolved: awaiting a non-reviewer adjudicator")}
+      ${tile(s.status, "merge status")}
+      ${kinds}
+    </div>
+    <p class="sub">Weighted estimate: ${esc(s.weighted === null ? s.weighted_note : JSON.stringify(s.weighted))}.
+    Calibration labels check the rubric and the reviewers on the development frame; they are not a detector accuracy result.</p>
+    <div class="src">${esc(src)}</div>`;
 }
 
 function renderView(v) {

@@ -24,7 +24,22 @@ from ghost_ships.ui import demo_u4 as u4  # noqa: E402
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "dashboard" / "data" / "u4_demo.json")
+    ap.add_argument("--calibration-merged", type=pathlib.Path,
+                    help="private U2 merge output; writes the identifier-free docs/u2_calibration_gs07_summary.json")
+    ap.add_argument("--calibration-record", type=pathlib.Path, help="the calibration draw the merge used")
     args = ap.parse_args(argv)
+    if args.calibration_merged:
+        if not args.calibration_record:
+            ap.error("--calibration-merged needs --calibration-record")
+        merged = json.loads(args.calibration_merged.read_text())
+        rec = json.loads(args.calibration_record.read_text())
+        if rec.get("fingerprint") != merged.get("review_fingerprint"):
+            raise SystemExit("merge and calibration record are for different review sets")
+        summary = u4.calibration_summary(merged, protocol_id=rec["protocol"]["id"],
+                                         reviewers=rec["protocol"]["reviewers"])
+        out = ROOT / "docs" / "u2_calibration_gs07_summary.json"
+        out.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
+        print(f"wrote {out} (status {summary['status']}, {summary['unresolved']} unresolved)")
     data = u4.build(ROOT)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.out.with_suffix(".tmp")
