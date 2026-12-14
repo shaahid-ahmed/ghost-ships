@@ -737,13 +737,13 @@ before any full-year run. The PO still needs a defensible full-year row model,
 independently measured current home quota/free/used readings, publish/retention
 and replication decisions, and gold sizing. GS-13 stays `in_progress`.
 
-## GS-06 → GS-09 seam — draft adapter (T1), not integrated yet
+## GS-06 → GS-09 seam — adapter (T1, #79) on the T4 alert IDs (#78)
 
 PO decision (#71, #15): a closed file-replay `unknown` gets
 `alert_id = episode_id(scope, (mmsi,), (gap_start_observation,), kind="alert")`, reusing a
 provisional's ID when one was emitted. `(source_snapshot, MMSI, window_start, window_end)` is a
 verification key, not the mapping key. T4 changes `replay.state`, `batch_alerts` and the
-contract; this GS-06-owned adapter is the other half and stays dependent on that reviewed change.
+contract (#78); this GS-06-owned adapter (#79) is the other half.
 
 `ghost_ships.detectors.gs06_replay_seam.finalize_replay` takes the replay's alerts, the same
 verified receipts (`HeardRow`: silver row key and position), and the verified window and
@@ -774,10 +774,13 @@ Evidence (`tests/test_gs06_replay_seam.py`, 27 tests, real `replay_day` on synth
 - lateness holds are accounted for, not lost;
 - every fail-closed path. 17 planted bugs, one per rule, were all caught.
 
-Open before calling the seam integrated: the T4 change (until then a test asserts that merged
-replay output is refused, and a labelled stand-in supplies the IDs); a run on a real silver day;
-and whether a gap across a missing source day should be finalized at all. Today it follows
-`detect`: final, coverage `unknown`, `ingestion_hole`.
+Since #78 the replay mints the closed-gap alert IDs itself, so the tests use its own output
+with no stand-in: they check that its closed-gap IDs follow the PO recipe and that a closed gap
+without one is still refused. PO answers on #79: keep `detect`'s IDs as `oracle_*`; finalize a
+gap across a missing source day as `detect` does (coverage `unknown`, `ingestion_hole`); refusing
+same-time multi-row endpoints is correct while the replay fails closed on them. Still open: a run
+on a real silver day, and populating `finalize_window(published=…)` from existing records so late
+evidence yields aliases.
 
 ## Report drafts (T3 sections; GS-15 not started)
 
