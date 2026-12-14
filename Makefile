@@ -30,7 +30,7 @@ sync-issues:
 	$(PYTHON) scripts/sync_issues.py --apply
 
 ui:
-	@echo "Serving dashboard/ -> http://localhost:8000/u0_review.html (synthetic) and /u1_pilot_map.html (pilot; needs scripts/build_ui_snapshot.py) (Ctrl+C to stop)"
+	@echo "Serving dashboard/ -> http://localhost:8000/u0_review.html (synthetic) and /u1_pilot_map.html (pilot; needs scripts/build_ui_snapshot.py) and /u2_close_pairs.html (GS-07 day; needs scripts/build_close_pair_snapshot.py) (Ctrl+C to stop)"
 	cd dashboard && $(PYTHON) -m http.server 8000 --bind 127.0.0.1
 
 explore:
