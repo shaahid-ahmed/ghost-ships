@@ -367,7 +367,39 @@ class TestReport(unittest.TestCase):
                 rep = qm.report(self.spec_path, self.tmp / "e.jsonl", self.tmp / "y.json", self.tmp / "r.json",
                                 pilot_run=self.pilot_run, application_status=self.status, pilot_days=path)
                 self.assertFalse(rep["checks"]["pilot_is_preselected"])
-                self.assertEqual((rep["status"], rep["ok"]), ("failed", False))
+                self.assertEqual(rep["ok"], False)
+                if name == "no selection record":  # evidence not available
+                    self.assertEqual((rep["status"], rep["missing_evidence"]), ("incomplete", ["pilot_days"]))
+                    self.assertEqual(rep["pilot_day_check"]["preselected_problem"], "missing")
+                elif name == "another day preselected":  # a readable selection that names another day
+                    self.assertEqual((rep["status"], rep["missing_evidence"]), ("failed", []))
+                    self.assertEqual((rep["pilot_day_check"]["preselected_day"],
+                                      rep["pilot_day_check"]["preselected_problem"]), ("2024-02-06", None))
+                else:
+                    self.assertEqual((rep["status"], rep["missing_evidence"]), ("failed", []))
+                    self.assertEqual(rep["pilot_day_check"]["preselected_problem"], "not a gs14_pilot_days record")
+
+    def test_the_report_names_why_the_preselected_day_is_unavailable(self):
+        good = ROOT / "docs/gs14_pilot_days_2024.json"
+        self.assertEqual(qm.preselected_pilot("2024-02", good), ("2024-02-05", None))
+        sel = json.loads(good.read_text())
+        no_march = json.loads(good.read_text())
+        del no_march["pilots"]["2024-03"]
+        cases = {
+            "missing": (None, "missing"),
+            "not json": ("{not json", "unreadable: JSONDecodeError"),
+            "a list": ([], "not a gs14_pilot_days record"),
+            "wrong kind": (dict(sel, kind="other"), "not a gs14_pilot_days record"),
+            "month not listed": (no_march, "no pilot day listed for 2024-03"),
+            "day not a string": (dict(sel, pilots={**sel["pilots"], "2024-03": {"day": 17}}),
+                                 "no pilot day listed for 2024-03"),
+        }
+        for name, (content, problem) in cases.items():
+            with self.subTest(case=name):
+                path = self.tmp / f"sel_{name.replace(' ', '_')}.json"
+                if content is not None:
+                    path.write_text(content if isinstance(content, str) else json.dumps(content))
+                self.assertEqual(qm.preselected_pilot("2024-03", path), (None, problem))
 
     def test_inconsistent_runs_fail(self):
         d = "2024-02-05"
