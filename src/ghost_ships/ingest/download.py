@@ -23,16 +23,25 @@ import urllib.request
 from dataclasses import dataclass, asdict
 from ghost_ships.ingest.validation import validate_file, ValidationError
 
-BASE_URL = "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/"
+BASE_URL = "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/"  # legacy 2024 callers
+SOURCE_ROOT = "https://noaaocm.blob.core.windows.net/ais/csv2/"
 USER_AGENT = "ghost-ships-ingest/0.1 (CS-GY 6513 coursework)"
 CHUNK = 1 << 20
 
 
 def file_name(date: str) -> str:
-    if not isinstance(date, str) or not re.fullmatch(r"2024-\d{2}-\d{2}", date):
-        raise ValueError("date must be a literal YYYY-MM-DD in 2024")
+    if not isinstance(date, str) or not re.fullmatch(r"(?:2023|2024)-\d{2}-\d{2}", date):
+        raise ValueError("date must be a literal YYYY-MM-DD in 2024 or Dec 4–31 2023")
     datetime.date.fromisoformat(date)
+    if date.startswith("2023-") and not "2023-12-04" <= date <= "2023-12-31":
+        raise ValueError("only Dec 4–31 2023 is an approved cross-year baseline")
     return f"ais-{date}.csv.zst"
+
+
+def file_url(date: str) -> str:
+    """Canonical publisher URL for a validated 2024 day or January baseline day."""
+    name = file_name(date)
+    return f"{SOURCE_ROOT}csv{date[:4]}/{name}"
 
 
 def year_dates(year: int = 2024) -> list[str]:
@@ -94,7 +103,7 @@ def plan(dates: list[str], budget_gib: float, opener=urllib.request.urlopen) -> 
         file_name(date)
     sizes, errors, metadata = {}, {}, {}
     for date in dates:
-        url = BASE_URL + file_name(date)
+        url = file_url(date)
         try:
             metadata[date] = head(url, opener)
             sizes[date] = metadata[date]["server_bytes"]
@@ -151,7 +160,7 @@ def fetch_one(date: str, raw_dir: pathlib.Path, *, attempts: int = 3, backoff: f
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            return Record(date, BASE_URL + name, str(raw_dir / name), "failed",
+            return Record(date, file_url(date), str(raw_dir / name), "failed",
                           error="per-file writer lock is held; retry after the active writer finishes")
         try:
             rec = _fetch_one_locked(date, raw_dir, attempts=attempts, backoff=backoff,
@@ -165,7 +174,7 @@ def fetch_one(date: str, raw_dir: pathlib.Path, *, attempts: int = 3, backoff: f
 
 def _fetch_one_locked(date: str, raw_dir: pathlib.Path, *, attempts: int, backoff: float,
                       opener, sleep, expected_meta: dict | None) -> Record:
-    url = BASE_URL + file_name(date)
+    url = file_url(date)
     final = raw_dir / file_name(date)
     part = final.with_suffix(final.suffix + ".part")
     rec = Record(date=date, url=url, path=str(final), status="failed")

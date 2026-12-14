@@ -1339,6 +1339,24 @@ limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA
 satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
 a full-window re-run with the fixed client before GS-10; GS-10 matching.
 
+### January 2024 baseline source prep (T4; not a GS-14 run)
+
+The GS-02 `file_name(date)` whitelist admits just 2023-12-04…2023-12-31 outside
+2024; `file_url(date)` derives `csv2023` or `csv2024` after validation. The GS-02
+planner, fetcher and manifest and GS-05 source-set URL check share it. The 2024
+`year_dates()` enumeration and GS-14's 366 evaluation days do not expand.
+The official December 2023 index lists all 31 daily archives; the pinned listing
+and Dec 4/31 HEAD responses are in `noaa_listing_snapshot_2023_12.json`.
+Bounded HTTP Range requests of **1 MiB compressed per file** on Dec 4 and 31
+decoded 34,881 and 36,414 complete prefix records respectively. Their first
+headers match the frozen 17 columns; the five defensive numeric-sentinel fields
+had zero sentinel occurrences in these *prefixes* and blanks were present in
+speed/course/heading (`gs14_dec2023_prefix_probe.json`). The zstd frames were
+intentionally incomplete: no claim about whole-day sentinel prevalence, full
+validation, or the 28 baseline files follows. No bulk download or YARN run was
+made. T1's January template/pre-I/O validation is a separate PR; GS-14 remains
+planned pending its capacity, per-owner consent, ACL and retention stop gates.
+
 ## GS-14 — planned (T1); completion checker ahead of the full-year run
 
 GS-14 stays **planned**: it depends on GS-10 and GS-13, and no full-year run exists. This slice
