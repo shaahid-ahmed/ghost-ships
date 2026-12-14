@@ -80,7 +80,6 @@ validation:
   holdout_unflagged_sample_per_detector: 50
   reviewers_per_event: 2
   sampling_seed: 2024
-  review_unit_gap_minutes: 60 # GS-10 review units (#11): join one vessel's (GS-06) or one pair's (GS-07) records <= 60 min apart; evaluation grouping, not a detector threshold
   promotion_min_adjudicable: null # set before holdout; unset means BLOCKED
   promotion_max_interval_width: null # set before holdout; unset means BLOCKED
 
