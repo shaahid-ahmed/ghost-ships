@@ -114,6 +114,31 @@ technology count. See the [class-objective mapping](docs/technology_alignment.md
 
 ## Run local checks and the U0/U1 interfaces
 
+### Public presentation preview (Render-ready, not the full demo)
+
+This branch adds a **static, synthetic-only presentation site** at `presentation-site/`.
+It reads the committed, identifier-free GS-14/GS-05/GS-09 receipts at build time for
+bounded progress (29/366 evaluation days, one published silver day and a partial-day
+file replay), and transforms the existing hand-written U0 fixture into pseudonymous
+examples. These examples are not results from the measured runs. The build copies
+only three reviewed frontend files and two curated JSON outputs: it does **not**
+publish `dashboard/data/`, source archives, HDFS assets or actual MMSIs.
+
+```bash
+python3 scripts/build_presentation_site.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory presentation-dist
+# open http://127.0.0.1:8000/ in a browser
+```
+
+For Render: connect this **private** GitHub repository to a Render account and
+create a **Static Site** from `main` after this PR is reviewed and merged.
+Use `python3 scripts/build_presentation_site.py` as the build command and
+`presentation-dist` as the publish directory (or import `render.yaml`). The
+site itself is **public**: never set the publish directory to the repo root or
+`dashboard/`. No Render account or live site is configured by this PR. This
+preview does not deploy Spark/HDFS, show real per-vessel exports, or satisfy
+the full-year/demo acceptance gate; GS-17 U3 remains a separate draft PR.
+
 From the repository root, with Python 3 and Git available:
 
 ```bash

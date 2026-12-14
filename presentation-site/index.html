@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Ghost Ships — Evidence Explorer</title>
+  <meta name="description" content="A clearly labelled presentation demo: bounded Ghost Ships run receipts and synthetic interface examples.">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#explore">Skip to examples</a>
+  <div class="warning"><strong>PUBLIC PRESENTATION DEMO</strong><span>Examples are synthetic. Aggregate run receipts are real but partial. No live AIS feed or vessel findings.</span></div>
+  <header class="mast">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◈</span><span>GHOST SHIPS <small>/ EVIDENCE LAB</small></span></div>
+    <nav aria-label="Page navigation"><a href="#overview">Overview</a><a href="#explore">Explore examples</a><a href="#method">Method & limits</a></nav>
+    <span class="mast-tag">NYU · BIG DATA · 2024 AIS</span>
+  </header>
+
+  <main>
+    <section id="overview" class="intro" aria-labelledby="title">
+      <div class="intro-copy"><p class="eyebrow">RESEARCH PROTOTYPE <span class="dot">·</span> BOUNDED EVIDENCE</p>
+        <h1 id="title">A signal is not<br>a <em>verdict.</em></h1>
+        <p class="lead">Explore how the pipeline records candidate gaps, proximity, and identity conflicts while keeping uncertainty visible. The examples below are hand-written interface fixtures—not observations about actual vessels.</p>
+        <a class="action" href="#explore">Explore the demo <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="status-panel" aria-label="Verified partial project progress">
+        <div class="status-head"><span class="live-dot" aria-hidden="true"></span> FROM COMMITTED AGGREGATE RECEIPTS <span class="receipt-label">PARTIAL</span></div>
+        <div class="stat-primary"><span id="evaluated">—</span><span class="stat-denom">/ <span id="expected">—</span> days</span></div>
+        <div class="stat-caption">2024 evaluation days covered by an accepted month run; <strong>not</strong> a complete annual release.</div>
+        <div class="status-separator"></div>
+        <div class="stat-row"><span>Published silver example</span><strong id="silver-day">—</strong></div>
+        <div class="stat-row"><span>Selected positions that day</span><strong id="silver-rows">—</strong></div>
+        <div class="stat-row"><span>Replay scope</span><strong>Bounded partial day</strong></div>
+        <p class="status-note">Receipts: GS-14 completeness, GS-05 one-day publication, GS-09 file replay. Counts are not candidate findings.</p>
+      </div>
+    </section>
+
+    <section id="explore" class="explore" aria-labelledby="explore-title">
+      <div class="section-heading"><div><p class="eyebrow">INTERACTIVE EVIDENCE EXPLORER</p><h2 id="explore-title">Four interface examples.</h2></div><span class="fixture-badge">SYNTHETIC FIXTURE · NOT MEASURED</span></div>
+      <div class="workbench">
+        <div class="case-list">
+          <div class="pane-head"><span>EXAMPLE QUEUE</span><span id="count" role="status">Loading…</span></div>
+          <div class="filters"><label>Detector<select id="detector"><option value="">All detectors</option></select></label><label>Fixture coverage<select id="coverage"><option value="">All states</option></select></label><button type="button" id="reset">Reset</button></div>
+          <div id="cases" class="cases" role="list" aria-label="Synthetic examples"></div>
+          <div id="empty" class="empty" hidden>No examples match these filters.</div>
+        </div>
+        <div class="inspector">
+          <div class="pane-head"><span>INSPECTOR</span><span id="case-index">—</span></div>
+          <div class="inspector-body">
+            <div class="plot-wrap"><div class="plot-label">SCHEMATIC COORDINATE PLOT <span>NOT A BASEMAP OR TRACK</span></div><svg id="plot" viewBox="0 0 500 215" role="img" aria-label="Schematic point plot for the selected synthetic example"><path d="M0 54H500M0 108H500M0 162H500M100 0V215M200 0V215M300 0V215M400 0V215" class="grid"/><g id="plot-point"></g></svg><div class="plot-foot">A plotted point is an illustrative coordinate. No route is inferred through missing time.</div></div>
+            <div id="detail" class="detail" aria-live="polite"><p class="muted">Select an example to inspect its fixture evidence and limitations.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="method" class="method" aria-labelledby="method-title"><div><p class="eyebrow">HOW TO READ THIS</p><h2 id="method-title">The limits are part of the result.</h2></div><div class="method-copy"><p><strong>Measured project progress</strong> comes only from committed, identifier-free aggregate receipts. The 2024 evaluation is incomplete. One published silver day is not a full-year lake; the bounded file replay is not a deployed live service.</p><p><strong>Interactive examples</strong> come from a separate synthetic U0 fixture. Its coordinates, values, statuses and vessel labels are illustrative, not measurements or results from those runs. Coverage may be unknown; silence does not establish intent or wrongdoing.</p><p><strong>Not included:</strong> raw AIS archives, real MMSIs, private review exports, a paired U3 transitions feed, or Global Fishing Watch data. The full release still requires outstanding validation and capacity gates.</p></div></section>
+  </main>
+  <footer><span>GHOST SHIPS / NYU BIG DATA</span><span>Candidate evidence · human review · uncertainty first</span></footer>
+</body>
+</html>
