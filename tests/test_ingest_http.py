@@ -38,7 +38,10 @@ def source(body, *, status=200, short_first=False):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with patch.object(dl, "BASE_URL", f"http://127.0.0.1:{server.server_port}/"):
+        # The canonical URL builder is now per-year; route both dates locally.
+        def local_url(date):
+            return f"http://127.0.0.1:{server.server_port}/" + dl.file_name(date)
+        with patch.object(dl, "file_url", side_effect=local_url):
             yield requests
     finally:
         server.shutdown()

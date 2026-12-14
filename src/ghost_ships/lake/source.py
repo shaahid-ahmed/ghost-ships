@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from ghost_ships.detectors.q1_pilot import source_snapshot_id
-from ghost_ships.ingest.download import BASE_URL, file_name, reconcile
+from ghost_ships.ingest.download import file_name, file_url, reconcile
 from ghost_ships.ingest.validation import PARSER_VERSION, QUARANTINE_POLICY_VERSION, SCHEMA_VERSION
 
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
@@ -75,7 +75,7 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
     if not days or len(set(days)) != len(days):
         raise ValueError("source set requires distinct nonempty days")
     for day in days:
-        file_name(day)  # only canonical dates in the approved 2024 release
+        file_name(day)  # only 2024 evaluation and the approved January baseline dates
     root = Path(raw_dir)
     with (root / "_manifest.jsonl").open() as handle:
         fcntl.flock(handle, fcntl.LOCK_SH)
@@ -92,7 +92,7 @@ def verify_input_set(raw_dir: Path, days: list[str]) -> dict:
                     raise ValueError(f"source file is missing or is a symlink for {day}")
                 target = path.resolve(strict=True)
                 if (row.get("status") not in {"complete", "skipped-existing"} or
-                        row.get("url") != BASE_URL + name or
+                        row.get("url") != file_url(day) or
                         not isinstance(row.get("path"), str) or
                         Path(row["path"]).resolve() != target or
                         type(row.get("local_bytes")) is not int or row["local_bytes"] <= 0 or

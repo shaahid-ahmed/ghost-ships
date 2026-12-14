@@ -1,0 +1,54 @@
+{
+  "source": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2023/index.html",
+  "retrieved_at_utc": "2026-12-14T07:12:10.467550+00:00",
+  "listing_sha256": "9bc30449c0daa08393d17eb4134a866c70efd8d0b8bf61ca6c173d6d2d2ea9c7",
+  "count": 31,
+  "files": [
+    "ais-2023-12-01.csv.zst",
+    "ais-2023-12-02.csv.zst",
+    "ais-2023-12-03.csv.zst",
+    "ais-2023-12-04.csv.zst",
+    "ais-2023-12-05.csv.zst",
+    "ais-2023-12-06.csv.zst",
+    "ais-2023-12-07.csv.zst",
+    "ais-2023-12-08.csv.zst",
+    "ais-2023-12-09.csv.zst",
+    "ais-2023-12-10.csv.zst",
+    "ais-2023-12-11.csv.zst",
+    "ais-2023-12-12.csv.zst",
+    "ais-2023-12-13.csv.zst",
+    "ais-2023-12-14.csv.zst",
+    "ais-2023-12-15.csv.zst",
+    "ais-2023-12-16.csv.zst",
+    "ais-2023-12-17.csv.zst",
+    "ais-2023-12-18.csv.zst",
+    "ais-2023-12-19.csv.zst",
+    "ais-2023-12-20.csv.zst",
+    "ais-2023-12-21.csv.zst",
+    "ais-2023-12-22.csv.zst",
+    "ais-2023-12-23.csv.zst",
+    "ais-2023-12-24.csv.zst",
+    "ais-2023-12-25.csv.zst",
+    "ais-2023-12-26.csv.zst",
+    "ais-2023-12-27.csv.zst",
+    "ais-2023-12-28.csv.zst",
+    "ais-2023-12-29.csv.zst",
+    "ais-2023-12-30.csv.zst",
+    "ais-2023-12-31.csv.zst"
+  ],
+  "approved_baseline_start": "2023-12-04",
+  "approved_baseline_end": "2023-12-31",
+  "head_samples": {
+    "ais-2023-12-04.csv.zst": {
+      "content_length": 166118696,
+      "etag": "0x8DE89A7E1BE90BB",
+      "status": 200
+    },
+    "ais-2023-12-31.csv.zst": {
+      "content_length": 194993601,
+      "etag": "0x8DE89A7D757239B",
+      "status": 200
+    }
+  },
+  "note": "Listing and two HEAD responses only; no CSV body or full-day value/sentinel scan. 2023 days are baseline input, not 2024 evaluation days."
+}
