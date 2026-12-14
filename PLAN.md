@@ -322,7 +322,9 @@ operators, sensitivity sweeps and unknown-data behavior are in [thresholds](docs
 - GS-08 status (in progress): a pure-Python reference (`ghost_ships.detectors.identity_evidence`)
   keeps duplicate, same-time conflict and positive-dt speed paths separate, bounds implied speed
   for clock error, requires persistence for multi-track candidates and reports static-field
-  provider-correction limits. Not yet: persisted silver input, cross-window state, Spark parity.
+  provider-correction limits. A local-mode Spark path (MMSI-partitioned, same decision code on
+  executors) has exact parity on fixtures and one bounded local probe. Not yet: persisted silver
+  input, a lake-reading or YARN Spark run, cross-window state.
   See [Q3 identity evidence](docs/q3_identity_evidence.md).
 
 ### Ranking
