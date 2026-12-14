@@ -26,7 +26,9 @@ it was the YARN application in the runner's log and YARN reports it SUCCEEDED, t
 consistent, every event carries this config and source snapshot and lands in one accounting bucket,
 the status table recomputed from the events matches, and every gap the pilot counted on its day is
 reproduced identically while every extra gap there ran past the pilot's window end. Only then does
---write-doc write docs/q1_month_run.json (no identifiers) and the exact spec beside it.
+--write-doc write docs/q1_month_run_<month>.json (no identifiers) and the exact spec beside it,
+once: never over an existing record, never into a file holding another month, and never for the month
+docs/q1_month_run.json already records (the reviewed February record, kept as it is).
 
 Threshold re-run (PO release on #11, 2026-12-14; U2 sub-threshold controls): ``respec`` derives a
 spec from a reviewed month spec with only ``dark_gap_min_minutes`` changed (same files and hashes,
@@ -193,6 +195,69 @@ def write_rerun_record(rep: dict, spec_path, record_out, spec_out) -> str | None
         with open(out, "xb") as f:
             created.append(out)
             f.write(spec_bytes)
+        with open(rec, "x") as f:
+            created.append(rec)
+            f.write(text)
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+    return None
+
+
+MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+
+
+def month_record_path(month: str) -> pathlib.Path:
+    """The one record file a month's GS-14 run may write: docs/q1_month_run_<month>.json."""
+    return ROOT / f"docs/q1_month_run_{month}.json"
+
+
+def write_month_doc(rep: dict, spec_path) -> str | None:
+    """``report --write-doc``: write a passed month's record and its exact spec, once; return a refusal or None.
+
+    PO review on #113 (2026-12-14): every month used to go to the single file docs/q1_month_run.json, so a
+    March report would have replaced the reviewed February record. Now each month writes
+    docs/q1_month_run_<month>.json and docs/q1_month_spec_<month>.json, never over an existing record,
+    never into a file that holds another month, and never for the month docs/q1_month_run.json already
+    records (that file stays the reviewed February record). Spec and record land together or not at all.
+    """
+    if not rep.get("ok"):
+        return f"not writing the doc: status {rep.get('status')}"
+    month = rep.get("month")
+    if not isinstance(month, str) or not MONTH_RE.fullmatch(month):
+        return f"not writing the doc: bad month {month!r}"
+    if DOC.exists():
+        try:
+            reviewed_month = json.loads(DOC.read_text()).get("month")
+        except (OSError, ValueError, AttributeError):
+            return f"not writing the doc: cannot read the reviewed record {DOC.name}"
+        if reviewed_month == month:
+            return (f"month {month} already has its reviewed record {DOC.name}; "
+                    "refusing to replace it (#113 review)")
+    rec = month_record_path(month)
+    spec_name = f"docs/q1_month_spec_{month}.json"
+    if (rep.get("receipt") or {}).get("spec_file") != spec_name:
+        return f"not writing the doc: the receipt does not name {spec_name}"
+    out = ROOT / spec_name
+    if rec.exists():
+        try:
+            held = json.loads(rec.read_text()).get("month")
+        except (OSError, ValueError, AttributeError):
+            held = month
+        if held != month:
+            return f"{rec.name} holds month {held!r}, not {month}; refusing to write there"
+        return f"refusing to overwrite the existing record {rec.name}"
+    spec_bytes = pathlib.Path(spec_path).read_bytes()
+    if out.exists() and out.read_bytes() != spec_bytes:
+        return f"{spec_name} already exists with different bytes; refusing to overwrite it"
+    text = json.dumps(rep, indent=2, sort_keys=True) + "\n"
+    created = []
+    try:
+        if not out.exists():
+            with open(out, "xb") as f:
+                created.append(out)
+                f.write(spec_bytes)
         with open(rec, "x") as f:
             created.append(rec)
             f.write(text)
@@ -655,7 +720,9 @@ def main(argv=None) -> int:
     r.add_argument("--application-status", default=None, metavar="FILE",
                    help="required: saved output of `yarn application -status <id>` for this run "
                         "(without it the result is incomplete)")
-    r.add_argument("--write-doc", action="store_true")
+    r.add_argument("--write-doc", action="store_true",
+                   help="passed run only: write docs/q1_month_run_<month>.json and its spec, once "
+                        "(never docs/q1_month_run.json)")
     r.add_argument("--record-out", default=None, metavar="FILE",
                    help="threshold re-run only: new write-once record (never docs/q1_month_run.json)")
     r.add_argument("--spec-out", default=None, metavar="FILE",
@@ -717,12 +784,15 @@ def main(argv=None) -> int:
                      pilot_days=args.pilot_days,
                  application_status=args.application_status)
     if args.write_doc:
-        if rep["ok"]:
-            DOC.write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n")
-            # the exact spec bytes, so spec_sha256 and every per-day source hash can be checked
-            (ROOT / rep["receipt"]["spec_file"]).write_bytes(pathlib.Path(args.spec).read_bytes())
+        # one file per month, written once; the exact spec beside it (#113 review)
+        refusal = write_month_doc(rep, args.spec)
+        if refusal:
+            print(refusal, file=sys.stderr)
+            if rep["ok"]:
+                return 2
         else:
-            print(f"not writing the doc: status {rep['status']}", file=sys.stderr)
+            print(f"wrote {os.path.relpath(month_record_path(rep['month']), ROOT)} and "
+                  f"{rep['receipt']['spec_file']}", file=sys.stderr)
     if args.record_out:
         refusal = write_rerun_record(rep, args.spec, args.record_out, args.spec_out)
         if refusal:
