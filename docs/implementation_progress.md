@@ -627,10 +627,19 @@ link; a failed delete leaves the old directory as a reported orphan instead of u
 the selection. Every exception is caught and reported, including py4j's `Py4JJavaError`, which
 is what a real HDFS delete failure raises (it is an `Exception`, not an `OSError`); a report for a
 run that stopped before the swap says `not reached`. Ten synthetic tests were observed failing
-first. **The step is still
-unverified on real HDFS**, and the one-day publish script always starts from a fresh
-root, so no cluster run has exercised it: GS-14 stop gate 2 stays open and the
-un-cleaned scenario remains the planning case.
+first.
+
+**Verified on real HDFS 2026-12-14** (GS-14 stop gate 2). `scripts/gs13_cleanup_smoke.py`
+published two 4 KiB generations into one new root
+(`/user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z`) through the real
+`HdfsBackend` against `hdfs://nyu-dataproc-m`: the first with `cleanup_previous=False`, the
+second with `cleanup_previous=True`. Result `status: passed`: the first generation is gone,
+the second is selected and read back by `read_hdfs_selected`, staging is consumed, and the
+second report is `previous: gen-a, removed: true, reason: removed`. Receipt (aggregate, no
+credentials): `docs/gs13_cleanup_smoke_run.json`; six local tests cover the script itself.
+Not proven by it: concurrent or multi-host writers, a crash between the pointer swap and the
+delete, and any multi-day or annual ingest. The un-cleaned scenario is no longer the only
+planning case, but no ingest is approved.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
