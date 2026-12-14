@@ -70,17 +70,56 @@ def month_days(month: str) -> list[str]:
     return [f"{y:04d}-{m:02d}-{d:02d}" for d in range(1, calendar.monthrange(y, m)[1] + 1)]
 
 
-def make_template(month: str, cfg: dict, region: str = "ny_bight", margin_km: float = 10.0) -> dict:
-    p = cg._params(cfg)
+MONTH = re.compile(r"2024-(0[1-9]|1[0-2])")
+
+
+def expected_days(month: str, baseline_days: int) -> tuple[list[str], list[str]]:
+    """(baseline, evaluation) days of a 2024 month; the baseline is the ``baseline_days`` before it."""
+    if not isinstance(month, str) or not MONTH.fullmatch(month):
+        raise ValueError(f"evaluation month must be a literal 2024-MM, not {month!r}")
     evals = month_days(month)
     first = dt.date.fromisoformat(evals[0])
-    n = int(p["coverage_baseline_days"])
-    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(n, 0, -1)]
+    baseline = [(first - dt.timedelta(days=k)).isoformat() for k in range(baseline_days, 0, -1)]
+    return baseline, evals
+
+
+def make_template(month: str, cfg: dict, region: str = "ny_bight", margin_km: float = 10.0) -> dict:
+    p = cg._params(cfg)
+    baseline, evals = expected_days(month, int(p["coverage_baseline_days"]))
     days = baseline + evals
     return {"kind": "q1_month_template", "month": month, "eval_dates": evals, "baseline_dates": baseline,
             "available_days": days, "region": dict(name=region, **q1.REGIONS[region], margin_km=margin_km),
-            "files": {d: {"name": dl.file_name(d), "url": dl.BASE_URL + dl.file_name(d)} for d in days},
+            "files": {d: {"name": dl.file_name(d), "url": dl.file_url(d)} for d in days},
             "detector_version": cg.DETECTOR_VERSION, "config": p, "config_hash": cg.config_hash(p)}
+
+
+def check_template_days(template: dict) -> None:
+    """Refuse a template whose days or files are not exactly what ``make_template`` derives.
+
+    Days must be the 2024 evaluation month and its baseline (the ingest contract allows only
+    2023-12-04..2023-12-31 before 2024), one file entry per day, each with the ingest name and URL.
+    Nothing is rewritten: a bad template is an error.
+    """
+    baseline, evals = expected_days(template.get("month"), int(template["config"]["coverage_baseline_days"]))
+    if template.get("eval_dates") != evals:
+        raise ValueError(f"template eval_dates are not the days of {template['month']}")
+    if template.get("baseline_dates") != baseline:
+        raise ValueError("template baseline_dates are not the coverage_baseline_days before the month")
+    if template.get("available_days") != baseline + evals:
+        raise ValueError("template available_days are not baseline + evaluation days")
+    for day in baseline + evals:
+        dl.file_name(day)  # raises for any day outside the ingest contract
+    files = template.get("files") or {}
+    missing = sorted(set(baseline + evals) - set(files))
+    extra = sorted(set(files) - set(baseline + evals), key=str)
+    if missing or extra:
+        raise ValueError(f"template files do not match available_days: missing {missing}, extra {extra}")
+    for day in baseline + evals:
+        f = files[day]
+        if f.get("name") != dl.file_name(day):
+            raise ValueError(f"template file for {day} is named {f.get('name')!r}, not {dl.file_name(day)!r}")
+        if f.get("url") != dl.file_url(day):
+            raise ValueError(f"template URL for {day} is {f.get('url')!r}, not {dl.file_url(day)!r}")
 
 
 def _download(url: str, dest: pathlib.Path, opener, retries: int = 3) -> None:
@@ -123,6 +162,7 @@ def prepare(template: dict, workdir: pathlib.Path, *, known: list[dict] = (), op
         raise ValueError("not a q1_month template")
     if cg.config_hash(cg._params(template["config"])) != template["config_hash"]:
         raise ValueError("template config does not match its config_hash")
+    check_template_days(template)  # before any disk or network work
     known_hashes = {}
     for spec in known:
         for d, h in spec["source_sha256"].items():

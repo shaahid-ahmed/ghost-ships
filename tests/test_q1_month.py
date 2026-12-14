@@ -114,25 +114,158 @@ class TestPrepare(unittest.TestCase):
             self.prepare(opener=fake_opener())
 
 
+JAN_BASELINE = [f"2023-12-{d:02d}" for d in range(4, 32)]
+JAN_EVAL = [f"2024-01-{d:02d}" for d in range(1, 32)]
+CSV = "https://noaaocm.blob.core.windows.net/ais/csv2/csv"
+
+
+class TestJanuaryTemplate(unittest.TestCase):
+    """January 2024: its 28-day baseline is 2023-12-04..2023-12-31, published under csv2023/."""
+
+    def test_january_baseline_is_late_december_2023_from_csv2023(self):
+        t = qm.make_template("2024-01", CFG)
+        self.assertEqual((t["baseline_dates"], t["eval_dates"]), (JAN_BASELINE, JAN_EVAL))
+        self.assertEqual(t["available_days"], JAN_BASELINE + JAN_EVAL)
+        self.assertEqual(t["files"]["2023-12-04"], {"name": "ais-2023-12-04.csv.zst",
+                                                    "url": CSV + "2023/ais-2023-12-04.csv.zst"})
+        self.assertEqual(t["files"]["2024-01-01"], {"name": "ais-2024-01-01.csv.zst",
+                                                    "url": CSV + "2024/ais-2024-01-01.csv.zst"})
+        self.assertEqual({d for d, f in t["files"].items() if "/csv2023/" in f["url"]}, set(JAN_BASELINE))
+        qm.check_template_days(t)
+
+    def test_february_template_is_unchanged(self):
+        t = qm.make_template("2024-02", CFG)
+        self.assertTrue(all(f["url"] == CSV + "2024/" + f["name"] for f in t["files"].values()))
+
+    def test_a_longer_baseline_reaching_december_3_is_refused(self):
+        cfg = copy.deepcopy(CFG)
+        cfg["coverage_baseline_days"] = 29
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            qm.make_template("2024-01", cfg)
+
+    def test_evaluation_months_outside_2024_are_refused(self):
+        for month in ("2023-12", "2023-01", "2025-01", "2024-13", "2024-1", "2024-01-01", None):
+            with self.subTest(month=month), self.assertRaisesRegex(ValueError, "2024-MM"):
+                qm.make_template(month, CFG)
+
+
+class TestJanuaryPrepare(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.template = qm.make_template("2024-01", CFG)
+        patcher = mock.patch.object(qm.shutil, "disk_usage", return_value=mock.Mock(free=1 << 40))
+        self.disk = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_prepares_january_from_both_years(self):
+        served = []
+        spec = qm.prepare(self.template, self.tmp, test_zstd=False, opener=fake_opener(served=served))
+        self.assertEqual(served, [qm.dl.file_url(d) for d in sorted(JAN_BASELINE + JAN_EVAL)])
+        self.assertEqual(sorted(spec["source_sha256"]), JAN_BASELINE + JAN_EVAL)
+        import q1_spark_yarn
+        q1_spark_yarn.check_spec(spec)
+        self.assertEqual(q1_spark_yarn.eval_days(spec), JAN_EVAL)
+
+    def assert_refused(self, change, pattern):
+        t = copy.deepcopy(self.template)
+        change(t)
+        served = []
+        with self.assertRaisesRegex(ValueError, pattern):
+            qm.prepare(t, self.tmp, test_zstd=False, opener=fake_opener(served=served))
+        # refused before any disk or network work
+        self.assertEqual((served, list(self.tmp.iterdir())), ([], []))
+        self.disk.assert_not_called()
+
+    def test_bad_templates_are_refused_before_any_download(self):
+        def add_day(day, where="baseline_dates"):
+            def change(t):
+                t[where] = [day] + t[where] if where == "baseline_dates" else t[where] + [day]
+                t["available_days"] = t["baseline_dates"] + t["eval_dates"]
+                t["files"][day] = {"name": f"ais-{day}.csv.zst", "url": CSV + f"{day[:4]}/ais-{day}.csv.zst"}
+            return change
+
+        def set_file(day, **kw):
+            return lambda t: t["files"][day].update(kw)
+
+        def rekey(old, new):
+            def change(t):
+                t["files"][new] = t["files"].pop(old)
+            return change
+
+        cases = {
+            "december 3": (add_day("2023-12-03"), "baseline_dates"),
+            "january 1 2023": (add_day("2023-01-01"), "baseline_dates"),
+            "2023 evaluation day": (add_day("2023-12-31", "eval_dates"), "eval_dates"),
+            "2023 evaluation month": (lambda t: t.update(month="2023-12"), "2024-MM"),
+            "malformed day key": (rekey("2024-01-05", "2024-1-05"), "missing"),
+            "impossible day key": (lambda t: t["files"].update({"2024-02-30": {}}), "extra"),
+            "2023 day at csv2024": (set_file("2023-12-10", url=CSV + "2024/ais-2023-12-10.csv.zst"), "URL for 2023-12-10"),
+            "2024 day at csv2023": (set_file("2024-01-10", url=CSV + "2023/ais-2024-01-10.csv.zst"), "URL for 2024-01-10"),
+            "foreign host": (set_file("2024-01-10", url="https://example.com/ais-2024-01-10.csv.zst"), "URL for 2024-01-10"),
+            "name of another day": (set_file("2024-01-05", name="ais-2024-01-06.csv.zst"), "named"),
+            "missing file entry": (lambda t: t["files"].pop("2023-12-20"), "missing"),
+            "extra file entry": (lambda t: t["files"].update({"2024-02-01": {}}), "extra"),
+            "dropped baseline day": (lambda t: t.update(available_days=t["available_days"][1:]), "available_days"),
+            "29-day baseline with a matching hash": (lambda t: (t["config"].update(coverage_baseline_days=29),
+                                                                t.update(config_hash=cg.config_hash(cg._params(t["config"])))),
+                                                     "baseline"),
+        }
+        for name, (change, pattern) in cases.items():
+            with self.subTest(case=name):
+                self.assert_refused(change, pattern)
+
+
+def new_year_receipts():
+    """One vessel heard across New Year, then silent 00:30-02:00 on 2024-01-01 (a 90-minute gap)."""
+    start = q1.epoch("2023-12-31 22:00:00")
+    gap_start = q1.epoch("2024-01-01 00:30:00")
+    return [Receipt("367000001", t, 40.5, -73.8)
+            for t in list(range(start, gap_start + 1, 60)) + list(range(gap_start + 5400, gap_start + 9000, 60))]
+
+
+class TestJanuaryEndToEnd(unittest.TestCase):
+    def test_synthetic_january_run_spanning_new_year_counts_the_gap_on_january_1(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        spec_path, events, yarn, runner, region = tiny_month_run(tmp, "2024-01", new_year_receipts(), ())
+        spec = json.loads(spec_path.read_text())
+        self.assertEqual((spec["baseline_dates"][0], spec["eval_dates"][-1]), ("2023-12-04", "2024-01-31"))
+        counted = qm.counted(events, region, "2024-01-01")
+        self.assertEqual(len(counted), 1)
+        self.assertEqual((counted[0]["window_start"], counted[0]["window_end"]),
+                         ("2024-01-01T00:30:00Z", "2024-01-01T02:00:00Z"))
+        (tmp / "e.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+        (tmp / "y.json").write_text(json.dumps(yarn))
+        (tmp / "r.json").write_text(json.dumps(runner))
+        rep = qm.report(spec_path, tmp / "e.jsonl", tmp / "y.json", tmp / "r.json", mode="local_synthetic")
+        for check in ("same_source_snapshot", "events_bound_to_run", "all_month_days_evaluated",
+                      "every_event_accounted_once", "status_table_matches_events"):
+            self.assertTrue(rep["checks"][check], check)
+        self.assertEqual(sum(rep["in_study"]["per_day"]["2024-01-01"].values()), 1)
+        self.assertEqual(len(rep["in_study"]["per_day"]), 31)
+        self.assertNotIn("367000001", json.dumps(rep))
+
+
 def tiny_month_receipts():
     base = q1.epoch("2024-02-05 00:00:00")
     return [Receipt("367000001", t, 40.5, -73.8)  # one 90-minute gap on Feb 5
             for t in list(range(base + 36000, base + 39600, 60)) + list(range(base + 45000, base + 48000, 60))]
 
 
-def tiny_month_run(tmp: Path):
+def tiny_month_run(tmp: Path, month: str = "2024-02", receipts=None, known_days=("2024-02-05",)):
     """A consistent spec / events / job summary / runner record for a 2-day 'month' of synthetic data."""
-    template = qm.make_template("2024-02", CFG)
+    template = qm.make_template(month, CFG)
     hashes = {d: hashlib.sha256(d.encode()).hexdigest() for d in template["available_days"]}
     spec = {k: v for k, v in template.items() if k not in ("kind", "files")}
     spec.update(kind="q1_month_spec", source_sha256=hashes, source_snapshot=q1.source_snapshot_id(hashes),
                 files={d: {**f, "sha256": hashes[d]} for d, f in template["files"].items()},
                 provenance={"method": "test", "downloaded": [], "reused_local": [],
-                            "known_days_matched": ["2024-02-05"]})
+                            "known_days_matched": list(known_days)})
     region = q1.Region(**{k: spec["region"][k] for k in ("name", "south", "west", "north", "east", "margin_km")})
-    receipts = tiny_month_receipts()
-    events = cg.detect(receipts, CFG, window_start=q1.epoch("2024-01-04 00:00:00"),
-                       window_end=q1.epoch("2024-02-29 00:00:00") + 86400,
+    receipts = tiny_month_receipts() if receipts is None else receipts
+    events = cg.detect(receipts, CFG, window_start=q1.epoch(spec["baseline_dates"][0] + " 00:00:00"),
+                       window_end=q1.epoch(spec["eval_dates"][-1] + " 00:00:00") + 86400,
                        available_days=set(spec["available_days"]), source_snapshot=spec["source_snapshot"])
     spec_path = tmp / "spec.json"
     spec_path.write_text(json.dumps(spec))
