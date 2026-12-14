@@ -1297,6 +1297,28 @@ writer was `--write-doc`), so this slice adds:
 - Not done: the run, its record and the identifier-free U2 summary (next PR). Not capacity
   evidence for the full year and not a release for any other month (#11 items 7-8).
 
+
+### GS-14 one record per month (T1; PO review on #113, 2026-12-14)
+
+`q1_month.py report --write-doc` wrote every month to the single constant `docs/q1_month_run.json`
+with no month or existence check, so the first March report would have replaced the reviewed
+February record, the only accepted run in `docs/gs14_completeness_2024.json`. The PO asked for this
+before any Mar-Dec run reaches its report step. `write_month_doc` (called by `--write-doc`):
+- writes `docs/q1_month_run_<month>.json` (`month_record_path`) and the exact spec bytes to
+  `docs/q1_month_spec_<month>.json`, for a passed report only;
+- refuses: the month that `docs/q1_month_run.json` already records (it stays February's reviewed
+  record; an unreadable one stops the write), an existing record (write-once; opened with `x`, so
+  one created after the check is not replaced either), a record file that holds another month, an
+  existing spec with different bytes (an identical spec is kept and never rewritten), a month that
+  is not a literal `YYYY-MM`, and a receipt whose `spec_file` is not the month's spec;
+- writes the spec and the record together or not at all (a spec it created is removed if the
+  record cannot be written); after a passed report a refusal exits 2.
+`gs14_completeness.py` already takes one `--run RECORD SPEC` pair per month, so March is checked as
+`--run docs/q1_month_run.json docs/q1_month_spec_2024-02.json --run docs/q1_month_run_2024-03.json
+docs/q1_month_spec_2024-03.json`. Tests (`tests/test_q1_month_record_path.py`, 13, observed failing
+first, including the CLI on a synthetic passed run): 15 planted bugs, all caught. No run or record
+in this slice.
+
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
 PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
