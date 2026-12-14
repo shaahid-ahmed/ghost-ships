@@ -6,9 +6,12 @@ The detailed algorithms, censoring rules and scientific limits are in `../PLAN.m
 No helper alone is a complete detector. Bounded real-data pilots exist (see q1_coverage_gaps.md);
 no threshold here has been calibrated or frozen.
 Gap duration uses all usable MMSI/time receipts, including bad-coordinate reports;
-position QC must not manufacture silence. Detector promotion remains BLOCKED while
-`promotion_min_adjudicable` or `promotion_max_interval_width` are unset. GS-10 fixes
-these evidence-sufficiency criteria before opening holdout labels.
+position QC must not manufacture silence. By PO decision on #11, GS-10's
+predeclared promotion/usefulness gate is `promotion_min_adjudicable: 40` and
+`promotion_max_interval_width: 0.30`, applied separately to each detector's
+flagged and unflagged 50-case holdout draw (95% interval on the 0–1 proportion
+scale). Holdout remains unopened until eligible Mar–Dec frames are built and the
+PO signs each manifest fingerprint into `docs/gs10_approved_manifests.json`.
 
 | Config / measure | Initial definition | Calibration and failure checks |
 |---|---|---|
@@ -37,6 +40,7 @@ these evidence-sufficiency criteria before opening holdout labels.
 | `ui_max_events` | U1 snapshot loads at most 500 evaluation-day events, in (window_start, id) order | Display budget (ui_plan rule 8), not a detector threshold: truncation is stated in the banner and manifest, never silent; the 2024-02-05 pilot day has 217 events, under the cap. The GS-17 close-pair map (U2 slice) uses the same value as its per-page marker cap: every segment of the day is loaded and counted, at most 500 are drawn at a time, with paging (2024-01-02 has 494 `candidate` segments, so the default view fits on one page) |
 | `review_unit_gap_minutes` | GS-10 review units: one vessel's GS-06 gaps, or one unordered pair's GS-07 segments, join while each next record starts <= 60 min after the previous one ends (agreed on #11 by T1, T2 and T5; shared config pending PO approval) | Evaluation grouping, not a detector threshold: it changes what a reviewer sees as one case, never a detector status. Sensitivity on the reviewed GS-07 day 2024-01-02 (committed code, `docs/gs07_review_frame_2024-01-02.json` at 60 min): 30 min -> 5,402 units (415 flagged), 60 min -> 4,556 (410), 120 min -> 3,682 (407); GS-06 February (committed code, `docs/gs06_review_frame_2024-02.json` at 60 min; units that start on a February day): 30 min -> 3,615 units (2,846 flagged), 60 min -> 3,350 (2,691), 120 min -> 2,946 (2,398). Fixed before any holdout review |
 | `review_stationary_max_km` | GS-10 review strata for GS-06: a review unit's `supported` gaps count as `stationary` when every one has its two endpoints at most 0.1 km apart, else `moving` (proposed on #11 by T1; approved by the PO on #97) | Evaluation stratum, not a detector threshold: it never changes a gap's status or coverage, only how review samples are spread. February (60 min units): 2,267 stationary and 424 moving flagged units; 3,020 of the 3,474 counted `supported` gaps are stationary, mostly harbour traffic, so without this split a sample would be almost all moored vessels. Fixed before any holdout review |
+| `promotion_min_adjudicable`, `promotion_max_interval_width` | `40` adjudicable cases and `0.30` max 95% interval width on the 0–1 proportion scale (PO decision on #11) | Applied separately to each detector's planned 50-case flagged and unflagged holdout draws; fewer than 40 adjudicable cases or a wider interval blocks promotion. Frozen time split: calibration/development `[2024-01-01T00:00:00Z, 2024-03-01T00:00:00Z)`, untouched holdout `[2024-03-01T00:00:00Z, 2025-01-01T00:00:00Z)`, `unseen_vessels: true`, `sampling_seed: 2024`. Holdout remains unopened until eligible Mar–Dec frames exist and the PO approves each manifest fingerprint in `docs/gs10_approved_manifests.json` |
 
 ## Review protocol
 

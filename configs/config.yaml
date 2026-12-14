@@ -82,8 +82,8 @@ validation:
   sampling_seed: 2024
   review_unit_gap_minutes: 60 # GS-10 review units (#11): join one vessel's (GS-06) or one pair's (GS-07) records <= 60 min apart; evaluation grouping, not a detector threshold
   review_stationary_max_km: 0.1 # GS-10 review strata (#11): a GS-06 supported gap whose endpoints are at most this far apart counts as stationary; evaluation stratum, not a detector threshold
-  promotion_min_adjudicable: null # set before holdout; unset means BLOCKED
-  promotion_max_interval_width: null # set before holdout; unset means BLOCKED
+  promotion_min_adjudicable: 40 # PO decision (#11): minimum adjudicable cases per 50-case holdout draw (flagged and unflagged separately)
+  promotion_max_interval_width: 0.30 # PO decision (#11): maximum 95% interval width on the 0-1 proportion scale per draw
 
 mongo_enabled: false
 mongo_uri_env: MONGO_URI

@@ -108,10 +108,10 @@ class TestPlanContracts(unittest.TestCase):
             self.assertNotIn(stale, config)
         self.assertIn("data_root:", config)
 
-    def test_promotion_gates_are_explicitly_unset(self):
+    def test_promotion_gates_match_po_decision(self):
         config = (ROOT / "configs/config.yaml").read_text()
-        self.assertIn("promotion_min_adjudicable: null", config)
-        self.assertIn("promotion_max_interval_width: null", config)
+        self.assertIn("promotion_min_adjudicable: 40", config)
+        self.assertIn("promotion_max_interval_width: 0.30", config)
 
     def test_required_safeguards_in_design_config(self):
         config = (ROOT / "configs/config.yaml").read_text()

@@ -142,6 +142,8 @@ class TestReviewSetGate(unittest.TestCase):
         cfg = yaml.safe_load((ROOT / "configs/config.yaml").read_text())
         if ready:
             cfg["validation"].update(promotion_min_adjudicable=10, promotion_max_interval_width=0.5)
+        else:
+            cfg["validation"].update(promotion_min_adjudicable=None, promotion_max_interval_width=None)
         return manifest.prepare(req, cfg)
 
     def test_calibration_record_loads_and_tampering_is_caught(self):
