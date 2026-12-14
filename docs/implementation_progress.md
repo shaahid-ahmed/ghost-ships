@@ -648,9 +648,22 @@ times, row keys); an optional declared window flags records within one episode g
 as `left_censored`/`right_censored` and counts edge episodes. Parity holds through the
 partitioned full-day path (the full-day script declares the calendar day).
 
-Remaining: persisted silver input (blocked on GS-05), cross-window state with GS-09 and
-chunk parity, a Spark version with exact parity, class-sensitive thresholds and sweeps,
-the versioned GS-05 event schema.
+Local-mode Spark path (branch `t3/gs-08-spark`): `identity_evidence_spark` partitions by
+MMSI and calls the reference's `check_identity_evidence` on executors, with exact parity
+in 9 fixture tests (hosted `spark-parity` job) and on one author-reported local
+200,000-row probe (`--spark-parity`, `local[2]`); the driver input requires an explicit
+`max_rows` and the per-vessel executor buffer is bounded.
+
+Persisted-silver reader (branch `t3/gs-08-silver-reader`): `identity_evidence_silver`
+reads one GS-05 `silver/positions` day (frozen schema, UTC session, whole-second times,
+one snapshot, whole-day row cap) straight into `check_identity_evidence_spark`, with
+`scripts/gs08_silver_day.py`/`run_gs08_silver_yarn.sh` as the bounded one-day driver and
+YARN runner (identifier-free receipt, private events, same split as GS-07's). Not yet run
+on a cluster.
+
+Remaining: a cluster (YARN) run of the Spark path (script is ready; needs a cluster run
+and the resulting receipt/yarn-status committed), cross-window state with GS-09 and chunk
+parity, class-sensitive thresholds and sweeps, the versioned GS-05 event schema.
 
 **Owner-shard capacity planner (this branch).** Per the PO's direction to work
 within the team's five separate 500 GiB quotas (not a scope cut),
@@ -681,7 +694,6 @@ used bytes, seasonal
 typed/silver/gold sizes, local spill/scratch (outside HDFS quota), cross-owner
 read ACLs and the atomic selected index remain unverified. A capacity fit is
 not a run authorization; GS-13 stays `in_progress`.
-
 **Measured full-year projection (2026-12-13).** `scripts/gs13_capacity_projection.py`
 replaces the planner's synthetic byte inputs with REAL measured physical-HDFS
 bytes (2024-01-02 anchor at replication 1, `hdfs dfs -du -s`: raw 198,321,651;
@@ -1067,6 +1079,42 @@ inconclusive. GS-04 acceptance is met; it supersedes the 17:38, 16:48 and 15:37 
 limits, not negatives: no live encounter-partner lookup yet (none sampled); NOAA lacks GFW's
 satellite-reception variables. Still open beyond acceptance: region-filtered port-visit walk;
 a full-window re-run with the fixed client before GS-10; GS-10 matching.
+
+## GS-14 — planned (T1); completion checker ahead of the full-year run
+
+GS-14 stays **planned**: it depends on GS-10 and GS-13, and no full-year run exists. This slice
+adds the check the full-year claim must pass, so it is settled before the runs exist.
+
+`ghost_ships.detectors.gs14_completeness` (CLI `scripts/gs14_completeness.py`) reads committed
+GS-06 month runs, each a `yarn_month` report record plus its `q1_month_spec`, and nothing else:
+no data, no cluster. A run counts only if all of these hold:
+- the record passed with every check true, and its `receipt.spec_sha256` is the SHA-256 of the
+  exact spec file given (the spec is parsed from those bytes);
+- the snapshot recomputed from the spec's per-day hashes equals the spec's and the record's;
+- record and spec agree on month, config hash, detector version and region;
+- the evaluation days are the whole month and the baseline is the 28 days before it;
+- the source days are exactly baseline plus evaluation days, each with a lowercase SHA-256.
+
+Across counted runs there must be one detector version, config hash and region, and one SHA-256
+per source day wherever it appears (and equal to an optional release manifest). The year is
+`complete` only if each of the 366 days of 2024, Feb 29 included, is evaluated by exactly one
+counted run. Otherwise it is `incomplete`, with the missing, duplicated and rejected days
+listed: **a missing day blocks the full-year claim**. The verdict also records the boundary
+context: January's December-2023 baseline days with their hashes, and each month's censored
+events, including year-end censoring from the December run.
+
+Evidence: 17 tests (`tests/test_gs14_completeness.py`) cover a synthetic complete leap year,
+a missing month, a leap day dropped from a run, a month evaluated twice, runs outside 2024,
+failed or edited records, snapshot/config/region/month disagreements, a wrong baseline,
+malformed or extra source hashes, cross-run hash conflicts, the manifest check, CLI exit codes,
+and the real February record. 21 planted bugs, one per rule, were each caught by the tests.
+On the merged February run (`docs/q1_month_run.json` + `docs/q1_month_spec_2024-02.json`) the
+committed verdict `docs/gs14_completeness_2024.json` (aggregate only) is: run accepted,
+**29/366 days evaluated, 337 missing, status `incomplete`**, as it should be.
+
+Not covered here: running the remaining eleven months (GS-13 capacity approval comes first),
+the release-wide source manifest that `--source-manifest` would check against, and the
+detector-output side of reconciliation beyond the per-run event accounting the record carries.
 
 ## Other gates
 
