@@ -786,6 +786,21 @@ same-time multi-row endpoints is correct while the replay fails closed on them. 
 on a real silver day, and populating `finalize_window(published=…)` from existing records so late
 evidence yields aliases.
 
+Finalization metrics (PO decision on #81: aggregate counts, no timing; GS-09 keeps
+`finalization_seconds = None` for file replays). `finalize_replay` also returns `metrics`:
+- `closed_gaps`: every closed gap in the verified receipts, always equal to `finalized + held`
+  (the adapter raises if it does not balance);
+- `by_coverage`: `finalized` split over `supported` / `coverage_drop` / `unknown`, with every
+  state present even when zero;
+- `censored`: right-censored silences at the verified window end;
+- `refused`: always 0 in a returned result, since any refusal raises `SeamError` for the whole
+  run rather than dropping a gap.
+
+The metrics hold no vessel identifiers. Tests check them against `coverage_gaps.detect` on the
+supported, coverage-drop and sparse fixtures, a missing baseline day, and a lateness hold. 5
+planted bugs (held, closed-gap, censored and coverage counts, and a missing zero state) were
+all caught.
+
 ## Report drafts (T3 sections; GS-15 not started)
 
 `docs/report/q3_identities.md` drafts the Q3 method (4.3) and results (5.3);

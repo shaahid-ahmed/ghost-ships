@@ -26,6 +26,14 @@ less than ``allowed_lateness_seconds`` past the gap end). A closed gap the repla
 released but did not is an error, never silently dropped. Right-censoring uses the verified
 ``window_end`` (``coverage_gaps.censored_event``), not replay-clock time.
 
+Per-run finalization metrics (PO decision on #81): ``metrics`` holds aggregate counts only, no
+timing (GS-09 keeps ``finalization_seconds = None`` for file replays):
+``closed_gaps`` (every closed gap in the verified receipts) = ``finalized`` + ``held``;
+``by_coverage`` splits ``finalized`` over ``supported`` / ``coverage_drop`` / ``unknown``;
+``censored`` counts right-censored silences at the verified window end; ``refused`` is always 0
+in a returned result, because any refusal raises ``SeamError`` for the whole run instead of
+dropping a gap. The counts carry no vessel identifiers.
+
 Event records are ``coverage_gaps`` records (same geometry, evidence, limitations), with:
 ``event_id`` = canonical ``finalize_window`` ID (final), ``alert_id`` = replay alert ID,
 ``event_aliases``, and the oracle's own ID kept as ``oracle_event_id`` / ``oracle_alert_id`` for
@@ -111,7 +119,7 @@ def _row_keys(rows, window_start, window_end, days):
 
 def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_start: int,
                     window_end: int, available_days, allowed_lateness_seconds: int) -> dict:
-    """GS-06 events for one verified file replay. Returns {"events": [...], "held": [...]}."""
+    """GS-06 events for one verified file replay. Returns {"events", "held", "metrics"}."""
     p, chash = _check_scope(scope, cfg)
     if allowed_lateness_seconds < 0:
         raise SeamError("allowed_lateness_seconds must be nonnegative")
@@ -185,4 +193,12 @@ def finalize_replay(scope: IdentityScope, cfg: dict, rows, alerts, *, window_sta
             rec.update(oracle_alert_id=rec["alert_id"], alert_id=alert_for(mmsi, point[0]))
             events.append(rec)
     events.sort(key=cg.event_sort_key)
-    return {"events": events, "held": held}
+    finals = [e for e in events if e["status"] == "final"]
+    by_coverage = {state: 0 for state in cg.COVERAGE_STATES}
+    for e in finals:
+        by_coverage[e["coverage_status"]] += 1
+    metrics = {"closed_gaps": len(gaps), "finalized": len(finals), "held": len(held), "refused": 0,
+               "censored": sum(e["status"] == "censored" for e in events), "by_coverage": by_coverage}
+    if metrics["finalized"] + metrics["held"] != metrics["closed_gaps"]:
+        raise SeamError("closed-gap accounting does not balance")
+    return {"events": events, "held": held, "metrics": metrics}
