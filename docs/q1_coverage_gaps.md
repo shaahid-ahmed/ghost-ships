@@ -66,7 +66,8 @@ or intent. `coverage_drop` is an observed drop, not a confirmed receiver outage.
 
 ## Bounded real-data run (interim, no lake)
 
-`python3 scripts/q1_pilot_run.py [--write-doc]` (`ghost_ships.detectors.q1_pilot`) runs this
+`python3 scripts/q1_pilot_run.py [--eval-date D] [--write-doc]` (`ghost_ships.detectors.q1_pilot`;
+`--write-doc` writes `docs/q1_pilot_summary_<month>.json` once, never the reviewed February file) runs this
 reference detector on real NOAA daily files while the GS-05 lake does not exist. Scope: one
 evaluation day (default Monday 2024-02-05) and the same weekday 1-4 weeks earlier as baseline,
 in one region (`ny_bight`: 40.20-40.90 N, 74.30-73.30 W, plus a margin equal to
