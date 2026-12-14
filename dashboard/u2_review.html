@@ -123,8 +123,42 @@ function chart(u){
     <text x="${w - 64}" y="${h - 6}">+${esc((tMax / 3600).toFixed(2))} h</text>
     ${pts.map(([t, d]) => `<circle class="dot" cx="${x(t).toFixed(1)}" cy="${y(d).toFixed(1)}" r="1.8"></circle>`).join('')}</svg>`;
 }
+function peerChart(u){
+  // Peers heard near the gap, per bin, across the unit's gaps: dots only, no line between bins.
+  const t0 = Date.parse(u.gaps[0].window_start) / 1000;
+  const pts = u.gaps.flatMap(g => g.peer_counts.map((c, i) => [Date.parse(g.window_start) / 1000 + i * g.bin_minutes * 60 - t0, c]));
+  const w = 380, h = 160, pad = 30;
+  const tMax = Math.max(1, ...pts.map(p => p[0])), cMax = Math.max(1, ...pts.map(p => p[1]));
+  const x = t => pad + (w - pad - 8) * t / tMax, y = c => h - pad + 4 - (h - pad - 8) * c / cMax;
+  return `<svg class="chart" id="peer-chart" viewBox="0 0 ${w} ${h}" role="img"
+    aria-label="Distinct peer vessels heard per ${esc(u.gaps[0].bin_minutes)}-minute bin during ${u.gaps.length} gap(s)">
+    <line class="axis" x1="${pad}" y1="${h - pad + 4}" x2="${w - 8}" y2="${h - pad + 4}"></line>
+    <line class="axis" x1="${pad}" y1="4" x2="${pad}" y2="${h - pad + 4}"></line>
+    <text x="2" y="12">${esc(cMax)} peers</text><text x="2" y="${h - pad + 4}">0</text>
+    <text x="${pad}" y="${h - 6}">${esc(u.gaps[0].window_start.slice(11, 16))} UTC</text>
+    <text x="${w - 64}" y="${h - 6}">+${esc((tMax / 3600).toFixed(2))} h</text>
+    ${pts.map(([t, c]) => `<circle class="dot" cx="${x(t).toFixed(1)}" cy="${y(c).toFixed(1)}" r="2"></circle>`).join('')}</svg>`;
+}
+function showGapUnit(u){
+  const pos = p => `${esc(p.lat)}, ${esc(p.lon)}`;
+  const gaps = u.gaps.map((g, i) => `<div class="seg"><dl>
+      <dt>silence ${i + 1}</dt><dd>${esc(g.window_start)} → ${esc(g.window_end)} (${esc(Math.round(g.duration_minutes))} min)</dd>
+      <dt>last report before</dt><dd>${pos(g.endpoints.before)} (lat, lon)</dd>
+      <dt>first report after</dt><dd>${pos(g.endpoints.after)} (lat, lon) · ${esc(g.endpoint_separation_km)} km apart</dd>
+      <dt>peers heard</dt><dd>mean ${esc(g.observed_mean_peers)} during the silence; mean ${esc(g.baseline_mean_peers === null ? 'n/a' : g.baseline_mean_peers)}
+        in ${esc(g.baseline_windows)} earlier same-weekday window(s)</dd>
+      <dt>peer rule</dt><dd>${esc(g.peer_rule)}, ${esc(g.bin_minutes)}-minute bins</dd></dl></div>`).join('');
+  $('evidence').innerHTML = `
+    <dl><dt>unit</dt><dd><code>${esc(u.unit)}</code></dd>
+        <dt>vessel</dt><dd><code>${esc(u.participants.join(' · '))}</code></dd>
+        <dt>silences</dt><dd>${esc(u.gaps.length)}</dd>
+        <dt>triage score</dt><dd>unknown (not scored)</dd></dl>
+    <div class="sub">Distinct peer vessels heard per bin during the silence (no route is drawn)</div>${peerChart(u)}
+    <div class="limits"><strong>Limits:</strong> ${esc(bundle.limits)}</div>${gaps}`;
+}
 function showUnit(){
   const u = bundle.units[idx];
+  if (bundle.detector === 'gs06') { showGapUnit(u); return afterUnit(); }
   const fix = f => `<code>${esc(f.mmsi)}</code> ${esc(f.t)}: ${esc(f.lat)}, ${esc(f.lon)}`;
   const segs = u.segments.map((s, i) => `<div class="seg"><dl>
       <dt>piece ${i + 1}</dt><dd>${esc(s.window_start)} → ${esc(s.window_end)}</dd>
@@ -141,6 +175,9 @@ function showUnit(){
         <dt>triage score</dt><dd>unknown (not scored)</dd></dl>
     <div class="sub">Separation at each observed contact (metres)</div>${chart(u)}
     <div class="limits"><strong>Limits:</strong> ${esc(bundle.limits)}</div>${segs}`;
+  afterUnit();
+}
+function afterUnit(){
   $('position').textContent = `unit ${idx + 1} of ${bundle.units.length}`;
   $('prev').disabled = idx === 0; $('next').disabled = idx >= bundle.units.length - 1;
   showVote();
@@ -178,7 +215,7 @@ fetch(BUNDLE_URL)
   .then(r => { if (!r.ok) throw new Error('HTTP request failed'); return r.text(); })
   .then(text => {
     const b = JSON.parse(text);
-    if (b.schema !== 'gs17-u2-bundle-v1' || !['calibration', 'holdout'].includes(b.mode))
+    if (b.schema !== 'gs17-u2-bundle-v1' || !['calibration', 'holdout'].includes(b.mode) || !['gs06', 'gs07'].includes(b.detector))
       throw new Error('not a gs17-u2-bundle-v1 review bundle');
     bundle = b; bundleText = text;
     const banner = $('provenance-banner');

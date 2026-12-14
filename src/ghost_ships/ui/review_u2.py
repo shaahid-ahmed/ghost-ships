@@ -9,9 +9,13 @@ Format and PO decisions: #11 (2026-12-14). GS-10's own code is used as is: ``man
   ``load_review_set`` also accepts a GS-10 manifest (``gs10-review-manifest-v1``) for holdout,
   but only if ``manifest.read`` reproduces it, its status is ``ready_for_owner_review`` with a
   draw, and its fingerprint is listed by the PO in ``docs/gs10_approved_manifests.json``.
-* **Bundles.** ``build_bundle`` writes the evidence for the drawn units only: per member segment,
-  times, contacts, separations, the two observed closest-approach fixes and any unknown reasons.
-  It is blinded: no stratum, flagged status, detector status, evidence label or cluster degree.
+* **Bundles.** ``build_bundle`` writes the evidence for the drawn units only, for either frame
+  kind. GS-07 close-pair units: per member segment, times, contacts, separations, the two observed
+  closest-approach fixes and any unknown reasons. GS-06 gap units: per member gap, times,
+  duration, the two endpoint positions and their separation, and the peer counts per bin with
+  observed and baseline mean peers. Blinded: no stratum, flagged status, detector status, evidence
+  label or cluster degree; for gaps also no coverage status, reasons, or threshold-derived
+  ``supported_bins`` / ``supported_fraction`` / ``observed_to_baseline``.
   Unit order is a hash of the review fingerprint and unit id, so strata are not grouped.
 * **Merge.** ``merge`` checks two reviewers' vote files (and an optional adjudication) against
   the review set and the shown bundle, then calls ``resolve`` per unit with the reason string
@@ -44,6 +48,15 @@ SEGMENT_FIELDS = ("window_start", "window_end", "supported_start", "supported_en
 LIMITS = ("Proximity only: reports of two different vessels within 500 m and 60 s, at low or "
           "unknown speed. Port context is unknown, so long slow contacts here may be berthed or "
           "anchored vessels. Judge the observed pattern only, never intent.")
+# GS-06 gap units: observations only. Excluded on purpose (blinding, #11): coverage_status, status,
+# reasons, and the threshold-derived supported_bins / supported_fraction / observed_to_baseline.
+GAP_FIELDS = ("window_start", "window_end", "duration_minutes", "endpoints", "endpoint_separation_km",
+              "bin_minutes", "peer_rule", "peer_counts", "observed_mean_peers", "baseline_mean_peers",
+              "baseline_windows")
+GAP_LIMITS = ("A gap is a period with no received AIS report from this vessel in the published "
+              "(one-minute filtered) source; it does not show that the transmitter was off. The route "
+              "between the two endpoints is unobserved, and peer counts show reception for those peers "
+              "only. Judge the observed pattern only, never intent.")
 
 
 def _text(x) -> bool:
@@ -131,18 +144,41 @@ def _drawn(rs: dict) -> list:
     return [i for s in sorted(rs["draw"]) for i in rs["draw"][s]["ids"]]
 
 
-def build_bundle(rs: dict, frame: dict, inventory: dict, display: list) -> dict:
+def _gap_view(row: dict) -> dict:
+    ev, coords = row["evidence"], (row.get("geometry") or {}).get("coordinates")
+    if not (isinstance(coords, list) and len(coords) == 2):
+        raise ValueError("a reviewable gap needs its two endpoint positions")
+    (lon_a, lat_a), (lon_b, lat_b) = coords
+    view = {"window_start": row["window_start"], "window_end": row["window_end"],
+            "endpoints": {"before": {"lat": lat_a, "lon": lon_a}, "after": {"lat": lat_b, "lon": lon_b}}}
+    view.update({k: ev[k] for k in GAP_FIELDS if k not in view})
+    return view
+
+
+def build_bundle(rs: dict, frame: dict, inventory: dict, display: list | None = None) -> dict:
+    kind = frame.get("kind")
+    detector = {"gs07_review_frame": "gs07", "gs06_review_frame": "gs06"}.get(kind)
+    if detector is None:
+        raise ValueError(f"unknown review frame kind {kind!r}")
+    if inventory.get("detector") != detector:
+        raise ValueError(f"inventory is {inventory.get('detector')!r} but the frame is {detector}")
+    if detector == "gs07" and display is None:
+        raise ValueError("close-pair bundles need the private display records (gs07_display_extract.py)")
     if gs10.fingerprint(frame["units"]) != rs["frame_hash"]:
         raise ValueError("frame differs from the one the review set was drawn from")
     rows = {u["review_ref"]: u["evidence"] for u in inventory["units"]}
+    if detector == "gs06":
+        return _bundle(rs, frame, "gs06", GAP_LIMITS, [
+            {"unit": uid, "participants": frame_vessels(frame)[uid],
+             "gaps": sorted((_gap_view(rows[ref]) for ref in _members(frame, uid)),
+                            key=lambda g: (g["window_start"], g["window_end"]))}
+            for uid in _drawn(rs)])
     by_key = {d["segment_key"]: d for d in display}
-    vessels = {u["id"]: u["vessels"] for u in frame["units"]}
+    vessels = frame_vessels(frame)
     units = []
     for uid in _drawn(rs):
-        if uid not in frame["members"]:
-            raise ValueError(f"drawn unit {uid!r} is not in the frame")
         segs = []
-        for ref in frame["members"][uid]:
+        for ref in _members(frame, uid):
             key = hashlib.sha256(json.dumps(rows[ref], sort_keys=True).encode()).hexdigest()[:32]
             if key not in by_key:
                 raise ValueError("display record missing for a member segment")
@@ -150,10 +186,24 @@ def build_bundle(rs: dict, frame: dict, inventory: dict, display: list) -> dict:
             segs.append({k: d[k] for k in SEGMENT_FIELDS})
         units.append({"unit": uid, "participants": vessels[uid],
                       "segments": sorted(segs, key=lambda s: (s["window_start"], s["window_end"]))})
+    return _bundle(rs, frame, "gs07", LIMITS, units)
+
+
+def frame_vessels(frame: dict) -> dict:
+    return {u["id"]: u["vessels"] for u in frame["units"]}
+
+
+def _members(frame: dict, uid: str) -> list:
+    if uid not in frame["members"]:
+        raise ValueError(f"drawn unit {uid!r} is not in the frame")
+    return frame["members"][uid]
+
+
+def _bundle(rs: dict, frame: dict, detector: str, limits: str, units: list) -> dict:
     order = lambda u: hashlib.sha256((rs["fingerprint"] + u["unit"]).encode()).hexdigest()
     p = rs["protocol"]
     return {"schema": BUNDLE_SCHEMA, "mode": rs["mode"], "review_fingerprint": rs["fingerprint"],
-            "detector": "gs07", "limits": LIMITS,
+            "detector": detector, "limits": limits,
             "protocol": {k: p[k] for k in ("id", "rubric", "reason_codes", "reviewers")},
             "units": sorted(units, key=order)}
 

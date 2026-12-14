@@ -1215,6 +1215,12 @@ unflagged review; a thin T2 merge; holdout gated by `docs/gs10_approved_manifest
   together; unit-in-draw and label checks behind the coverage check and `resolve`; the
   same-reviewer check behind `resolve`'s two-reviewer rule; label-button gating behind `edit`'s
   reviewer check).
+- GS-06 gap units (follow-up PR): `build_bundle` now takes either frame kind. GS-06 bundles come
+  from GS-10's `gs06` inventory (canonical digest against `docs/q1_month_run.json`) and show, per
+  gap, times, duration, the two endpoints and their separation, per-bin peer counts and observed
+  and baseline mean peers; blinded to coverage status, reasons, status, stratum and the
+  threshold-derived `supported_bins`/`supported_fraction`/`observed_to_baseline`. The page draws
+  a peer chart. No real GS-06 bundle is built here (T1 holds the private February events).
 - Not done: real reviewers, GS-10's frozen rubric/codes/reviewers (the protocol file is an
   example), holdout (no manifest approved). Not U2 acceptance yet.
 
