@@ -106,3 +106,18 @@ class DevelopmentInventory(unittest.TestCase):
                            expected_sha256=digest, digest_mode="gs06-canonical", max_records=20)
         self.assertEqual(result["receipt_sha256"], digest)
         self.assertEqual(result["artifact_sha256"], hashlib.sha256(blob).hexdigest())
+
+    def test_q3_identity_evidence_uses_event_id_and_mmsi(self):
+        rows = [
+            {"evidence_kind": "duplicate", "mmsi": "367000001", "event_id": "e1", "time": "2024-01-02T00:10:00Z"},
+            {"evidence_kind": "multi_track", "mmsi": "367000002", "event_id": "e2", "status": "persistent_multi_track_candidate"},
+        ]
+        result = self.check(rows, "gs08")
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["by_status"], {"duplicate": 1, "persistent_multi_track_candidate": 1})
+        self.assertEqual(result["by_coverage"], {})
+        self.assertEqual([u["review_ref"] for u in result["units"]], ["gs08:e1", "gs08:e2"])
+        self.assertEqual([u["canonical_event_id"] for u in result["units"]], ["e1", "e2"])
+        bad = [dict(rows[0], evidence_kind="unknown_kind")]
+        with self.assertRaises(ValueError):
+            self.check(bad, "gs08")
