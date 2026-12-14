@@ -1,206 +1,206 @@
 [
- {
-  "id": "GS-00",
-  "owner_role": "T4",
-  "title": "Confirm scope, rubric, deadline and named owners",
-  "depends_on": [],
-  "status": "completed",
-  "acceptance": "Team signs exact date/calendar, role map and course technology requirements. No silently reduced year; record approved scope changes."
- },
- {
-  "id": "GS-01",
-  "owner_role": "T4",
-  "title": "Test and pin runtime/toolchain",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "completed",
-  "acceptance": "On actual cluster run tiny Spark/HDFS job; record Java/Python/Spark/Scala/connectors, dependency lock and package distribution. Validate any retained Compose/Kafka path separately. Resolve all layer/checkpoint URIs from the selected root; clean executor imports must pass.",
-  "completed_at": "2026-11-19T04:30:29.197124+00:00"
- },
- {
-  "id": "GS-02",
-  "owner_role": "T5",
-  "title": "Implement verified source ingestion and pilot probe",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "completed",
-  "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download.",
-  "completed_at": "2026-11-19T04:30:29.197167+00:00"
- },
- {
-  "id": "GS-03",
-  "owner_role": "T1",
-  "title": "Acquire reference context and terms",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "completed",
-  "acceptance": "Version, CRS, footprint, license and attribution recorded for port/anchorage/coastline/EEZ layers; unknown anchorage coverage explicitly represented."
- },
- {
-  "id": "GS-04",
-  "owner_role": "T3",
-  "title": "Probe GFW access and comparability",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "completed",
-  "acceptance": "Tiny authenticated 2024 query, exact dataset/version, pagination and identity mapping checked; record missing gap-comparability variables and blockers without calling them negatives."
- },
- {
-  "id": "GS-05",
-  "owner_role": "T4",
-  "title": "Build evidence-preserving lake and event contracts",
-  "depends_on": [
-   "GS-01",
-   "GS-02",
-   "GS-03"
-  ],
-  "status": "completed",
-  "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; The spatial cover (H3 or an equivalent) is derived in GS-07, not persisted by GS-05."
- },
- {
-  "id": "GS-06",
-  "owner_role": "T1",
-  "title": "Implement coverage-qualified gap candidates",
-  "depends_on": [
-   "GS-05"
-  ],
-  "status": "completed",
-  "acceptance": "Prior-only baseline, unique peers excluding focal, endpoint locality, missing files and unknown states tested. Global-sort vs partitioned parity; injected omission controls pass."
- },
- {
-  "id": "GS-07",
-  "owner_role": "T2",
-  "title": "Implement bounded close-pair extraction",
-  "depends_on": [
-   "GS-05"
-  ],
-  "status": "completed",
-  "acceptance": "Conservative spatial/time covering matches brute-force candidates; exact filters, contact-break and boundary state fixtures pass; dense buckets profiled without silent truncation. Consume the valid-position GS-05 handoff (docs/silver_positions_contract.md); derive H3 or an equivalent conservative cover, with brute-force parity, in GS-07; treat same-time conflicts/missing SOG as unknown rather than confident contacts, and preserve unknown port context."
- },
- {
-  "id": "GS-08",
-  "owner_role": "T3",
-  "title": "Implement identity/position evidence checks",
-  "depends_on": [
-   "GS-05"
-  ],
-  "status": "completed",
-  "acceptance": "Duplicate/equal-time conflict/positive-dt speed paths separate; clock noise and persistent clones tested; provider-modified static identity limitations reported."
- },
- {
-  "id": "GS-09",
-  "owner_role": "T4",
-  "title": "Implement replay state and clock semantics",
-  "depends_on": [
-   "GS-06",
-   "GS-08"
-  ],
-  "status": "in_progress",
-  "acceptance": "File replay has provisional/final/censored events, separate acquisition/processing/finalization metrics, idle/late/restart tests and exact eligible batch parity; no false live-feed claim. Future-only record changes cannot alter past alerts; provisional alert IDs map to canonical final IDs."
- },
- {
-  "id": "GS-10",
-  "owner_role": "T5",
-  "title": "Build and freeze evaluation protocol",
-  "depends_on": [
-   "GS-04",
-   "GS-06",
-   "GS-07",
-   "GS-08"
-  ],
-  "status": "planned",
-  "acceptance": "Calibration/holdout split, seed and rubric frozen; identity-aware one-to-one GFW matcher tested; unrelated pairs, empty overlap, duplicate references and ambiguous mappings covered. GFW access blocker can be recorded without blocking other experiments. Predeclare minimum adjudicable count and interval-width/usefulness criteria before holdout; unset/all-unknown means BLOCKED for promotion."
- },
- {
-  "id": "GS-11",
-  "owner_role": "T5",
-  "title": "Measure fair single-node and Spark baselines",
-  "depends_on": [
-   "GS-01",
-   "GS-06",
-   "GS-07",
-   "GS-08"
-  ],
-  "status": "planned",
-  "acceptance": "Identical inputs/outputs and resource caps; warmup plus >=3 repetitions; cold/warm separated; counts/event IDs exact; failures and resource usage recorded. Include fixed-input multiple-core scaling where allocations permit; fully materialize both engines before stopping timers."
- },
- {
-  "id": "GS-12",
-  "owner_role": "T2",
-  "title": "Ship UI ladder U0-U1 (review console, pilot map)",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "completed",
-  "acceptance": "U0 runnable via `make ui`: provenance banner, abstention filters, evidence+limits panel, honesty tests passing. U1 renders a real pilot snapshot: banner states scope, rendered count equals the manifest count, bounded query caps enforced. Follows the honesty requirements in docs/ui_plan.md."
- },
- {
-  "id": "GS-13",
-  "owner_role": "T4",
-  "title": "Approve measured full-year capacity",
-  "depends_on": [
-   "GS-01",
-   "GS-02",
-   "GS-06",
-   "GS-07",
-   "GS-08"
-  ],
-  "status": "completed",
-  "acceptance": "Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline."
- },
- {
-  "id": "GS-14",
-  "owner_role": "T1",
-  "title": "Execute and reconcile the full 2024 release",
-  "depends_on": [
-   "GS-10",
-   "GS-13"
-  ],
-  "status": "planned",
-  "acceptance": "All 366 expected days accounted for with checksum and detector completion manifests; missing days block full-year claim; boundary contexts/censoring recorded."
- },
- {
-  "id": "GS-15",
-  "owner_role": "T3",
-  "title": "Finish holdout evaluation, demo and report",
-  "depends_on": [
-   "GS-09",
-   "GS-10",
-   "GS-11",
-   "GS-12",
-   "GS-14",
-   "GS-16",
-   "GS-17"
-  ],
-  "status": "planned",
-  "acceptance": "Two-reviewer holdout outcomes/uncertainty, GFW availability and eligible agreement, measured scaling, limitations and reproducible demo; unfulfilled proposal questions explicitly marked, not declared complete. Report sections, per-member contribution statement and rehearsed demo slots match docs/course_alignment.md."
- },
- {
-  "id": "GS-16",
-  "owner_role": "T5",
-  "title": "Confirm rubric, deliverables and course-technology requirements",
-  "depends_on": [
-   "GS-00"
-  ],
-  "status": "in_progress",
-  "acceptance": "Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
- },
- {
-  "id": "GS-17",
-  "owner_role": "T2",
-  "title": "Ship UI ladder U2-U4 (review workspace, replay console, demo build)",
-  "depends_on": [
-   "GS-06",
-   "GS-07",
-   "GS-08",
-   "GS-09",
-   "GS-12"
-  ],
-  "status": "planned",
-  "acceptance": "U2: two reviewers complete the GS-10 labelling inside the UI; labels export with sampling weights and reason codes. U3: replay feed shows provisional->final transitions, the three delay metrics, censored/evicted alerts and per-day manifest status. U4: five per-question demo views, bounded full-year extracts, uncertainty read-outs, GFW panel or its recorded blocker; every on-screen number traceable to an artifact."
- }
+  {
+    "id": "GS-00",
+    "owner_role": "T4",
+    "title": "Confirm scope, rubric, deadline and named owners",
+    "depends_on": [],
+    "status": "completed",
+    "acceptance": "Team signs exact date/calendar, role map and course technology requirements. No silently reduced year; record approved scope changes."
+  },
+  {
+    "id": "GS-01",
+    "owner_role": "T4",
+    "title": "Test and pin runtime/toolchain",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "completed",
+    "acceptance": "On actual cluster run tiny Spark/HDFS job; record Java/Python/Spark/Scala/connectors, dependency lock and package distribution. Validate any retained Compose/Kafka path separately. Resolve all layer/checkpoint URIs from the selected root; clean executor imports must pass.",
+    "completed_at": "2026-11-19T04:30:29.197124+00:00"
+  },
+  {
+    "id": "GS-02",
+    "owner_role": "T5",
+    "title": "Implement verified source ingestion and pilot probe",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "completed",
+    "acceptance": "Header/sentinels/UTC provenance frozen; 3 complete contiguous days checksummed and row reconciled; corrupt/truncated/retry fixtures pass; no oversized automatic local download.",
+    "completed_at": "2026-11-19T04:30:29.197167+00:00"
+  },
+  {
+    "id": "GS-03",
+    "owner_role": "T1",
+    "title": "Acquire reference context and terms",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "completed",
+    "acceptance": "Version, CRS, footprint, license and attribution recorded for port/anchorage/coastline/EEZ layers; unknown anchorage coverage explicitly represented."
+  },
+  {
+    "id": "GS-04",
+    "owner_role": "T3",
+    "title": "Probe GFW access and comparability",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "completed",
+    "acceptance": "Tiny authenticated 2024 query, exact dataset/version, pagination and identity mapping checked; record missing gap-comparability variables and blockers without calling them negatives."
+  },
+  {
+    "id": "GS-05",
+    "owner_role": "T4",
+    "title": "Build evidence-preserving lake and event contracts",
+    "depends_on": [
+      "GS-01",
+      "GS-02",
+      "GS-03"
+    ],
+    "status": "completed",
+    "acceptance": "QC/evidence branches conserve rows; tests cover exact duplicates vs conflicts, year/day carry state, config validation, stable IDs, atomic snapshot publish and crash/rerun recovery. A bad-coordinate receipt must not create silence. Schema adapters and provisional-alert/final-event ID late-merge behavior have fixtures. Authoritative sentinel/code-table verification carried from GS-02 as flags-only; GS-05 to implement row-level quarantine vs fail-closed design. Silver positions follow docs/silver_positions_contract.md: valid-position rows only, bad-coordinate receipts retained in heard_at, explicit conflict/multiplicity; The spatial cover (H3 or an equivalent) is derived in GS-07, not persisted by GS-05."
+  },
+  {
+    "id": "GS-06",
+    "owner_role": "T1",
+    "title": "Implement coverage-qualified gap candidates",
+    "depends_on": [
+      "GS-05"
+    ],
+    "status": "completed",
+    "acceptance": "Prior-only baseline, unique peers excluding focal, endpoint locality, missing files and unknown states tested. Global-sort vs partitioned parity; injected omission controls pass."
+  },
+  {
+    "id": "GS-07",
+    "owner_role": "T2",
+    "title": "Implement bounded close-pair extraction",
+    "depends_on": [
+      "GS-05"
+    ],
+    "status": "completed",
+    "acceptance": "Conservative spatial/time covering matches brute-force candidates; exact filters, contact-break and boundary state fixtures pass; dense buckets profiled without silent truncation. Consume the valid-position GS-05 handoff (docs/silver_positions_contract.md); derive H3 or an equivalent conservative cover, with brute-force parity, in GS-07; treat same-time conflicts/missing SOG as unknown rather than confident contacts, and preserve unknown port context."
+  },
+  {
+    "id": "GS-08",
+    "owner_role": "T3",
+    "title": "Implement identity/position evidence checks",
+    "depends_on": [
+      "GS-05"
+    ],
+    "status": "completed",
+    "acceptance": "Duplicate/equal-time conflict/positive-dt speed paths separate; clock noise and persistent clones tested; provider-modified static identity limitations reported."
+  },
+  {
+    "id": "GS-09",
+    "owner_role": "T4",
+    "title": "Implement replay state and clock semantics",
+    "depends_on": [
+      "GS-06",
+      "GS-08"
+    ],
+    "status": "in_progress",
+    "acceptance": "File replay has provisional/final/censored events, separate acquisition/processing/finalization metrics, idle/late/restart tests and exact eligible batch parity; no false live-feed claim. Future-only record changes cannot alter past alerts; provisional alert IDs map to canonical final IDs."
+  },
+  {
+    "id": "GS-10",
+    "owner_role": "T5",
+    "title": "Build and freeze evaluation protocol",
+    "depends_on": [
+      "GS-04",
+      "GS-06",
+      "GS-07",
+      "GS-08"
+    ],
+    "status": "planned",
+    "acceptance": "Calibration/holdout split, seed and rubric frozen; identity-aware one-to-one GFW matcher tested; unrelated pairs, empty overlap, duplicate references and ambiguous mappings covered. GFW access blocker can be recorded without blocking other experiments. Predeclare minimum adjudicable count and interval-width/usefulness criteria before holdout; unset/all-unknown means BLOCKED for promotion."
+  },
+  {
+    "id": "GS-11",
+    "owner_role": "T5",
+    "title": "Measure fair single-node and Spark baselines",
+    "depends_on": [
+      "GS-01",
+      "GS-06",
+      "GS-07",
+      "GS-08"
+    ],
+    "status": "planned",
+    "acceptance": "Identical inputs/outputs and resource caps; warmup plus >=3 repetitions; cold/warm separated; counts/event IDs exact; failures and resource usage recorded. Include fixed-input multiple-core scaling where allocations permit; fully materialize both engines before stopping timers."
+  },
+  {
+    "id": "GS-12",
+    "owner_role": "T2",
+    "title": "Ship UI ladder U0-U1 (review console, pilot map)",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "completed",
+    "acceptance": "U0 runnable via `make ui`: provenance banner, abstention filters, evidence+limits panel, honesty tests passing. U1 renders a real pilot snapshot: banner states scope, rendered count equals the manifest count, bounded query caps enforced. Follows the honesty requirements in docs/ui_plan.md."
+  },
+  {
+    "id": "GS-13",
+    "owner_role": "T4",
+    "title": "Approve measured full-year capacity",
+    "depends_on": [
+      "GS-01",
+      "GS-02",
+      "GS-06",
+      "GS-07",
+      "GS-08"
+    ],
+    "status": "completed",
+    "acceptance": "Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline."
+  },
+  {
+    "id": "GS-14",
+    "owner_role": "T1",
+    "title": "Execute and reconcile the full 2024 release",
+    "depends_on": [
+      "GS-10",
+      "GS-13"
+    ],
+    "status": "planned",
+    "acceptance": "All 366 expected days accounted for with checksum and detector completion manifests; missing days block full-year claim; boundary contexts/censoring recorded."
+  },
+  {
+    "id": "GS-15",
+    "owner_role": "T3",
+    "title": "Finish holdout evaluation, demo and report",
+    "depends_on": [
+      "GS-09",
+      "GS-10",
+      "GS-11",
+      "GS-12",
+      "GS-14",
+      "GS-16",
+      "GS-17"
+    ],
+    "status": "planned",
+    "acceptance": "Two-reviewer holdout outcomes/uncertainty, GFW availability and eligible agreement, measured scaling, limitations and reproducible demo; unfulfilled proposal questions explicitly marked, not declared complete. Report sections, per-member contribution statement and rehearsed demo slots match docs/course_alignment.md."
+  },
+  {
+    "id": "GS-16",
+    "owner_role": "T5",
+    "title": "Confirm rubric, deliverables and course-technology requirements",
+    "depends_on": [
+      "GS-00"
+    ],
+    "status": "in_progress",
+    "acceptance": "Supplied weights and objectives recorded in course_alignment.md and technology_alignment.md; project-specific mandates (including whether all MapReduce/Spark/Dask are required) distinguished from learning objectives. Section rubric/brief read and pasted into docs/course_alignment.md: project weight, required technologies, team-size rule, deliverable formats, due dates, individual-contribution grading, checkpoints. Effort reallocated per the documented rule before M2; rubric-conditional components scheduled or explicitly cut."
+  },
+  {
+    "id": "GS-17",
+    "owner_role": "T2",
+    "title": "Ship UI ladder U2-U4 (review workspace, replay console, demo build)",
+    "depends_on": [
+      "GS-06",
+      "GS-07",
+      "GS-08",
+      "GS-09",
+      "GS-12"
+    ],
+    "status": "planned",
+    "acceptance": "U2: two reviewers complete the GS-10 labelling inside the UI; labels export with sampling weights and reason codes. U3: replay feed shows provisional->final transitions, the three delay metrics, censored/evicted alerts and per-day manifest status. U4: five per-question demo views, bounded full-year extracts, uncertainty read-outs, GFW panel or its recorded blocker; every on-screen number traceable to an artifact."
+  }
 ]

@@ -50,7 +50,9 @@ SEASONAL_ROWS = {
     "2024-07-15": 9_842_280,
     "2024-10-15": 8_290_061,
 }
-CLUSTER_FREE_BYTES = 1_419_047_407_616        # hdfs dfs -df /  (Available, 2026-12-14 re-measured)
+CLUSTER_FREE_BYTES = 1_419_047_407_616        # hdfs dfs -df /  (Available, 2026-12-14)
+# nyu-dataproc-m: 4.0 T  2.6 T  1.3 T  63%  (hdfs://nyu-dataproc-m)
+HEADROOM_FRACTION = 0.30                       # 30% reserved; from capacity_worksheet.md formula
 HOME_QUOTA_BYTES = 500 * 2**30
 SN4272_USED_BYTES = 4_998_187_013             # ~4.65 GiB; hdfs -count -q /user/sn4272_nyu_edu, 2026-12-14
 AK12486_USED_BYTES = round(13.9 * 2**30)      # approximate: 13.9 G author-reported (q1_coverage_gaps.md)
@@ -145,6 +147,7 @@ def evaluate_scenario(name: str, rows_model: str, replication: int,
         "cluster_free_gib": round(CLUSTER_FREE_BYTES / GIB, 1),
         "fits_cluster_free_raw": total + transient <= CLUSTER_FREE_BYTES,
         "fits_with_100gib_reserve": total + transient + 100 * GIB <= CLUSTER_FREE_BYTES,
+        "fits_with_30pct_headroom": total / (1 - HEADROOM_FRACTION) + transient <= CLUSTER_FREE_BYTES,
     }
     try:
         plan = plan_owner_shards(days, owners(measured_only=False),
@@ -214,34 +217,38 @@ def main(argv=None) -> int:
                           "verdicts hold as of 2026-12-14 only and must be re-measured immediately "
                           "before any full-year run."),
         "scenarios": scenarios,
-        "key_finding": ("For a fresh first publish or per-day cleanup (not implemented by #55), "
-                        "full retention at peak sizing, R1, FITS measured cluster free (~940 GiB "
-                        "steady-state plus one-day republish transient, keeping the 100 GiB "
-                        "reserve separate). Retaining one old silver generation per day (~1,481 "
-                        "GiB) and replication 3 do not fit."),
+        "key_finding": ("PO-approved scenario (mean rows, R1, per-day cleanup): 809.9 GiB steady-state "
+                        "+ 1-day transient; applying the 30% headroom formula yields 1,157.0 GiB < "
+                        "1,321.6 GiB cluster-free — FITS. The peak scenario (939.9 GiB) requires "
+                        "1,342.7 GiB with 30% headroom, which EXCEEDS the measured cluster-free "
+                        "snapshot; it is a sensitivity case only. Per-day cleanup must be implemented "
+                        "before GS-14 authorises multi-day ingestion."),
         "assumptions_and_bounds": [
             "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
             "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
             "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
             "sn4272 directly measured 2026-12-14; ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vsr6010/vv2466/sm13107 placeholders at used=0 (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan — GS-14 stop gate).",
             "Measured cluster replication is 1; R=3 shown only as sensitivity.",
-            "Cluster free is a shared-cluster snapshot (2026-12-13); re-measure before any full-year run.",
+            "Cluster free: 4.0 T / 2.6 T used / 1.3 T available (63% used); re-measured 2026-12-14 from hdfs dfs -df /; re-measure at run time.",
         ],
         "po_decisions_2026_12_14": [
-            "SEASONAL MODEL: Accept 4 measured days (Jan 2, Apr 15, Jul 15, Oct 15) as a defensible seasonal sample. Peak worst-case conservatively covers the full year; a 366-day row census requires the full ingestion and cannot precede this approval.",
-            "REPLICATION: R=1 for academic coursework data. No durability requirement; matches what was measured on the cluster.",
-            "RETENTION/CLEANUP: Implement a per-publish generation cleanup step (delete the previously selected generation after atomic pointer swap). Current hdfs_publication.py has no cleanup; this must be built, tested, and verified on HDFS before GS-14 authorises multi-day ingestion. The per-day fresh scenario (~940 GiB) is conditional on this policy.",
-            "OTHER OWNERS' QUOTA: Independent measurement of each teammate's home quota/free/used is a GS-14 stop gate, not a GS-13 blocker. Homes are private (drwx------); no PO can read them. Each consenting participant must run hdfs -count -q /user/<HDFS_PRINCIPAL> themselves and share the output before their shard assignment is finalised.",
-            "GOLD SIZING: gold = 0 (stage not yet built). Re-evaluate when GS-10/GS-15 produce gold output. For GS-13 the 0 B entry is the honest figure.",
-            "SPILL/SCRATCH: Per-day conversion scratch is bounded at one day peak typed-bronze (~669 MiB measured, local disk only). Replay checkpoints are local scratch only, outside HDFS quota per the shard_plan contract. Both are covered by the worksheet; no HDFS quota impact.",
-            "FRESH CLUSTER RE-MEASUREMENT: Required before any multi-day job. Cluster space is shared and time-varying; the 2026-12-14 snapshot is not an allocation reservation.",
+            "APPROVED SCENARIO: mean rows, R1, per-day cleanup. 809.9 GiB steady-state; applying 30% headroom formula: 809.9 / 0.7 = 1,157.0 GiB < 1,321.6 GiB cluster-free (FITS). Cluster reading 2026-12-14: hdfs dfs -df /: 4.0 T  2.6 T  1.3 T  63%.",
+            "PEAK SENSITIVITY: peak rows (939.9 GiB) requires 939.9 / 0.7 = 1,342.7 GiB with 30% headroom, which EXCEEDS 1,321.6 GiB. Peak is a worst-case reference only, not an approved scenario.",
+            "REPLICATION: R=1 for academic coursework; matches what was measured.",
+            "RETENTION/CLEANUP: Implement per-publish generation cleanup before GS-14 authorises multi-day ingestion; hdfs_publication.py has no cleanup today.",
+            "PER-OWNER CEILING: 350 GiB committed+staging+old snapshots per owner. The demonstrative planner assignment packs all verified capacity into two owners (sn4272 and ak12486) with 0-usage placeholders for the other three. Each participating owner must confirm their shard assignment is within 350 GiB before the PO issues a run-release; the planner output is demonstrative, not a final binding assignment.",
+            "OWNER CONSENT: Each consenting participant must confirm their own quota/free/used and explicitly consent to their shard assignment before it is finalised. ak12486's 13.9 G is author-reported and accepted as an order-of-magnitude reference; ak12486 must run hdfs dfs -count -q themselves and confirm.",
+            "GOLD SIZING: 0 B (not built); re-evaluate after GS-10/GS-15.",
+            "SPILL/SCRATCH: Per-day conversion scratch bounded at ~669 MiB (measured, local); replay checkpoints are local scratch only.",
+            "HDFS PRINCIPALS: Confirmed from /user listing: sn4272_nyu_edu, ak12486_nyu_edu, vv2466_nyu_edu, vsr6010_nyu_edu, sm13107_nyu_edu.",
         ],
         "gs14_stop_gates": [
-            "Each participant runs hdfs -count -q /user/<HDFS_PRINCIPAL> themselves and shares the quota/free/used reading.",
-            "Generation cleanup is implemented, tested and verified on actual HDFS (not a local double) before first full-year run.",
-            "Cluster-wide free space is re-measured at job launch; it must exceed the scenario year total + transient + 100 GiB reserve.",
-            "Gold sizing is estimated from at least one actual detector-day run.",
-            "PO issues a written GS-14 run release decision after all stop gates are met.",
+            "Each participating owner runs hdfs dfs -count -q /user/<HDFS_PRINCIPAL> themselves, confirms their shard assignment is within 350 GiB, and explicitly consents before the PO finalises.",
+            "Generation cleanup is implemented, tested and verified on actual HDFS (not a local double) before the first full-year run.",
+            "Prove cross-user read/traverse access with a small non-sensitive fixture on actual HDFS and review ACLs before any reader tries to access another owner's shard.",
+            "Cluster-wide free space is re-measured at job launch; it must exceed approved-scenario total + transient + 30% headroom.",
+            "Gold sizing is estimated from at least one actual detector-day run (GS-10/GS-15).",
+            "PO issues a written GS-14 run-release decision after all stop gates are confirmed.",
         ],
     }
     with open(args.out, "w") as f:

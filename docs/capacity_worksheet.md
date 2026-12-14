@@ -76,7 +76,7 @@ spills, checkpoints or retained old/new snapshots. That exceeds the nominal
 500 GiB quota and the worksheet's 350 GiB usable budget after 30% headroom.
 Seasonal distributions and source sizes differ; do not present this synthetic
 repeat-day calculation as a measured annual requirement. **GS-13 remains
-unapproved; GS-14 must not bulk ingest.** Next: a separately authorized,
+GS-14 must not bulk ingest until every stop gate is verified and the PO issues a written run-release decision.** Next: a separately authorized,
 resource-capped representative non-January day measuring typed and silver
 bytes, replication, spill and runtime, with an explicit storage/spend decision
 before multi-day or annual work.
@@ -129,7 +129,7 @@ seasonal typed/silver/gold/coverage layouts, replication, spill and checkpoints
 with explicit per-run byte/time limits; (5) recompute worst-case per-owner and
 cluster-wide peaks **including previous snapshots** and keep 30% reserves;
 (6) obtain each participant's consent and record a PO release decision. GS-13
-remains `in_progress`/unapproved and GS-14 cannot bulk ingest yet.
+GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO issues a written run-release decision. Per-owner ceiling, ACL access, cleanup implementation and cluster re-measurement must all be confirmed.
 
 
 ## PO formal decisions (2026-12-14) — GS-13 completion basis
@@ -163,6 +163,17 @@ remains `in_progress`/unapproved and GS-14 cannot bulk ingest yet.
 | Shuffle spill and conversion scratch | Peak local disk, not steady state | watch one dev-month job |
 | Per-layer HDFS replication policy | Smoke files have replication 1; future layer policies still need confirmation | `hdfs dfs -stat` on actual layer outputs; GS-01/13 |
 | Throughput (download and convert) | Turns bytes into wall-clock; **one 79.97 s Spark raw-string conversion** is measured but not an annual or typed-bronze rate | timed typed-bronze pilot and representative seasonal/traffic windows, separate network time |
+
+## Runtime range (read/parse only)
+
+Using the measured Q1 dev-month rate (334,638 rows/s, runner-reported from `docs/q1_month_run.json`):
+
+| Row model | Projected rows | Read/parse time at 334,638 rows/s |
+|---|---|---|
+| Mean (mean of 4 seasonal days) | ~3.10 billion | ~2.6 hours |
+| Peak (max of 4 seasonal days) | ~3.60 billion | ~3.0 hours |
+
+This is read/parse only; it does not include network download, typed-bronze conversion, silver/gold writes, detector runs or queue/scheduling overhead. The deadline fits this range with margin. Re-measure on a non-January seasonal day to confirm.
 
 ## Projection formula (fill from the tables above)
 
@@ -206,7 +217,8 @@ cleanup policy, an old generation can remain for every day.
 
 | Scenario (peak = every day sized at the largest of 4 measured days; R = replication) | Year total | vs 1.29 TiB free |
 |---|---|---|
-| **Fresh first publish or unimplemented cleanup, peak, R1** | **939.9 GiB** | **FITS** (planner OK, 366 days) |
+| Fresh first publish or unimplemented cleanup, **mean rows**, R1 — **PO-approved scenario** | **809.9 GiB** (30% headroom → 1,157.0 GiB < 1,321.6 GiB free) | **FITS** ✓ |
+| Fresh first publish or unimplemented cleanup, peak, R1 — sensitivity only | 939.9 GiB (30% headroom → 1,342.7 GiB > 1,321.6 GiB free) | **EXCEEDS with 30%** |
 | Full retention, per-day publish, mean rows, R1 | 809.9 GiB | FITS (planner OK) |
 | No typed-bronze retention, per-day publish, peak, R1 | 632.0 GiB | FITS (planner OK) |
 | One old generation retained per day (current code permits), peak, R1 | 1,480.6 GiB | **EXCEEDS** |
@@ -215,13 +227,11 @@ cleanup policy, an old generation can remain for every day.
 (Cross-check: the measured raw compressed total is 83.69 GiB across 366 files; the
 peak row-model raw projection over-provisions above that, as intended for a worst case.)
 
-**Finding (corrected per review #64):** for a **fresh first publish, or
-unimplemented per-day cleanup**, the modelled 2024 lake **fits** the dated
-cluster-free snapshot at R1 (~940 GiB steady-state + one-day transient +
-100 GiB reserve). It does **not** fit with one old generation retained per
-day under current no-cleanup code, or at R3. Neither fit authorizes a run.
+**Finding:** For a **fresh first publish or per-day cleanup** (cleanup not yet implemented), the **mean-rows scenario** (809.9 GiB) **fits** the dated cluster-free snapshot at R1 when the 30% headroom formula is applied (required 1,157.0 GiB < 1,321.6 GiB free). The peak scenario (939.9 GiB) requires 1,342.7 GiB with 30% headroom, which **exceeds** the measured cluster-free snapshot — it is a sensitivity case only. One retained old generation per day (~1,481 GiB) and R3 do not fit under any model. Neither fit authorises a run.
 
-**Approval blockers (GS-13 stays open until the PO resolves these):** full 366-day
+The **GS-13 approval finding** (see the PO decisions section above): the mean-rows scenario passes the 30% headroom formula and GS-13 is **completed**. GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO issues a written run-release decision.
+
+The items below were the approval blockers; they are now resolved by the PO decisions above:
 row counts or a defensible seasonal model (only 4 days measured); the **remaining
 three** owners' measured home quota/free/used (sn4272 directly measured;
 ak12486 author-reported 13.9 G of 500 G on 2026-12-11, approximated as GiB
