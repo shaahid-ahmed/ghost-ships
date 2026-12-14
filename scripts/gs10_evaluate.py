@@ -36,8 +36,10 @@ def main(argv=None) -> int:
         print(f"not written: {exc!r}", file=sys.stderr)
         return 1
     print(json.dumps({"mode": report["mode"], "gate": report["gate"],
-                      "adjudicable": report["weighted"]["adjudicable"],
-                      "interval_width": report["interval_width"]}, sort_keys=True))
+                      "flagged": {"gate": report["flagged"]["gate"],
+                                  "interval_width": report["flagged"]["interval_width"]},
+                      "unflagged": {"gate": report["unflagged"]["gate"],
+                                    "interval_width": report["unflagged"]["interval_width"]}}, sort_keys=True))
     return 0
 
 

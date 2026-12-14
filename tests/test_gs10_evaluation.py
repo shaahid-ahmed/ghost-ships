@@ -6,7 +6,7 @@ import unittest
 from ghost_ships.validation import evaluate as ev
 
 
-def _merged(*, mode="holdout", status="resolved", adjudicable=40, interval=(0.6, 0.8)):
+def _merged(*, mode="holdout", status="resolved", adjudicable=40, interval=(0.6, 0.8), strata=None):
     weighted = None
     if status == "resolved":
         weighted = {
@@ -18,6 +18,13 @@ def _merged(*, mode="holdout", status="resolved", adjudicable=40, interval=(0.6,
             "unknown_fraction": 0.1,
             "confidence": 0.95,
         }
+    if strata is None:
+        strata = {
+            "flagged:s1": {"population": 50, "probability": 1.0, "weight": 1.0,
+                           "labels": ["pattern_supported"] * 40 + ["pattern_not_supported"] * 5 + ["insufficient_evidence"] * 5},
+            "unflagged:u1": {"population": 50, "probability": 1.0, "weight": 1.0,
+                             "labels": ["pattern_not_supported"] * 45 + ["insufficient_evidence"] * 5},
+        }
     return {
         "schema": "gs17-u2-merge-v1",
         "mode": mode,
@@ -27,7 +34,7 @@ def _merged(*, mode="holdout", status="resolved", adjudicable=40, interval=(0.6,
         "unresolved": [] if status == "resolved" else ["u1"],
         "agreement_rate": 0.9,
         "units": [],
-        "strata": {},
+        "strata": strata,
         "weighted": weighted,
     }
 
@@ -61,9 +68,22 @@ class TestEvaluateMerge(unittest.TestCase):
         self.assertEqual(rep["gate"], "blocked")
 
     def test_sufficient_when_holdout_resolved_and_within_thresholds(self):
-        rep = ev.evaluate_merge(_merged(adjudicable=40, interval=(0.6, 0.8)), _config(minimum=30, max_width=0.25))
+        rep = ev.evaluate_merge(_merged(), _config(minimum=40, max_width=0.30))
         self.assertEqual(rep["gate"], "sufficient")
-        self.assertAlmostEqual(rep["interval_width"], 0.2)
+        self.assertEqual(rep["flagged"]["gate"], "sufficient")
+        self.assertEqual(rep["unflagged"]["gate"], "sufficient")
+
+    def test_blocks_when_flagged_fails_even_if_combined_passes(self):
+        strata = {
+            "flagged:a": {"population": 100, "probability": 0.5, "weight": 2.0,
+                          "labels": ["pattern_supported"] * 28 + ["pattern_not_supported"] * 2 + ["insufficient_evidence"] * 20},
+            "unflagged:b": {"population": 100, "probability": 0.5, "weight": 2.0,
+                            "labels": ["pattern_not_supported"] * 50},
+        }
+        rep = ev.evaluate_merge(_merged(strata=strata), _config(minimum=40, max_width=0.30))
+        self.assertEqual(rep["flagged"]["gate"], "blocked")
+        self.assertEqual(rep["unflagged"]["gate"], "sufficient")
+        self.assertEqual(rep["gate"], "blocked")
 
     def test_refuses_calibration_unless_explicitly_allowed(self):
         with self.assertRaises(ValueError):
