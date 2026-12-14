@@ -135,6 +135,21 @@ PYTHONPATH=src python -m ghost_ships.benchmark.q2 python PRIVATE_FIX_PACKET.json
   --repetitions 3 --cores 1 --memory-mb 1024
 ```
 
+## Actual GS-08 identity-evidence benchmark adapter
+
+`ghost_ships.benchmark.q3` runs the merged GS-08 Python-reference
+(`identity_evidence.check_identity_evidence`) over a bounded silver-position
+packet (`population` in `{"synthetic", "development"}`, never `holdout`). It
+checks full output repeatability (`self_consistency_parity=true`) and sets
+`independent_oracle=false` (the Spark identity-evidence path is not wired into
+this runner yet).
+
+```bash
+PYTHONPATH=src python -m ghost_ships.benchmark.q3 python PRIVATE_SILVER_PACKET.json \
+  --config configs/config.yaml --max-rows APPROVED_CAP --max-bytes APPROVED_BYTES \
+  --repetitions 3 --cores 1 --memory-mb 1024
+```
+
 ## Coordinator refresh 2026-12-13
 
 - Live `main` remains `fb2d84b636a16932438699bc7e3a27ae92c373c2`.
