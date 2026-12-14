@@ -1,0 +1,61 @@
+{
+ "caveats": [
+  "One event-time window of one day; not a full-day run, live feed, GS-10 baseline or production throughput measurement.",
+  "available_days={'2024-01-02'}: no baseline days supplied, so all finalized events have coverage_status='unknown'. This is correct and expected for a single-day bounded run.",
+  "Acquisition time includes PyArrow Parquet read + schema validation + HeardRow/Receipt construction; not a network or HDFS measurement.",
+  "Processing time is the in-memory per-MMSI replay state machine; not a Spark/YARN run.",
+  "Finalization time is the pure-Python seam adapter; not a cluster run.",
+  "finalization_seconds in Transition objects stays None by design (file replay; replay.state does not set it)."
+ ],
+ "checks": {
+  "batch_parity_matches_independent_recompute": true,
+  "finalization_balance": true,
+  "identifier_free": true,
+  "no_final_or_censored_from_replay": true
+ },
+ "finalization": {
+  "by_coverage": {
+   "coverage_drop": 0,
+   "supported": 0,
+   "unknown": 2998
+  },
+  "censored": 143,
+  "closed_gaps": 3150,
+  "finalized": 2998,
+  "held": 152,
+  "refused": 0
+ },
+ "finalization_error": null,
+ "kind": "gs09_file_replay_seam_run",
+ "metrics": {
+  "acquisition_seconds": 0.488,
+  "finalization_seconds": 2.924,
+  "processing_seconds": 0.499
+ },
+ "replay": {
+  "batch_parity_matches_independent_recompute": true,
+  "by_status": {
+   "provisional": 143,
+   "unknown": 2998
+  },
+  "transitions_total": 3141
+ },
+ "rows": {
+  "clean": 18917,
+  "conflict_mmsis_deferred": 0,
+  "conflict_rows_deferred": 0,
+  "total": 18917
+ },
+ "scope": "GS-09 T4: end-to-end bounded file replay \u2192 GS-06 seam finalization",
+ "source": {
+  "day": "2024-01-02",
+  "observed_max_event_time": "2024-01-02T23:59:56+00:00",
+  "observed_min_event_time": "2024-01-02T00:00:01+00:00",
+  "slice": "gs09-gapsubset.parquet",
+  "source_generation": "silver-2024-01-02",
+  "source_snapshot": "99d28685210d94b39ff74b4ac003fd4aa7b195e752061bef5c71ce25a7c00f70",
+  "window_end": "2024-01-03T00:00:00+00:00",
+  "window_start": "2024-01-02T00:00:00+00:00"
+ },
+ "status": "passed"
+}
