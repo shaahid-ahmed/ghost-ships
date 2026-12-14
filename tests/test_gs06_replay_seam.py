@@ -1,13 +1,13 @@
 """GS-06 side of the GS-09 seam: real file replay -> adapter, exact parity with coverage_gaps.detect.
 
-Synthetic fixtures only. Until the reviewed T4 change lands, merged replay gives a closed
-``unknown`` alert_id=None; ``t4_stand_in`` fills it with the PO-decided recipe so the GS-06 side
-can be tested now. ``test_until_t4_merged_replay_closed_gaps_are_refused`` pins the dependency:
-it starts failing when T4 lands, and the stand-in should then be removed.
+Synthetic fixtures only. The T4 alert-ID change (closed unknown gets a scope-bound episode_id
+from the gap-start observation rather than None) is now on main; the former stand-in and its
+signal test have been removed.
 """
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -96,22 +96,10 @@ def replay(rows, lateness=0, snapshot=SNAP):
     return list(result.alerts)
 
 
-def t4_stand_in(alerts, rows, s):
-    """Stand-in for the reviewed T4 change: closed unknown gets the PO-decided alert ID."""
-    key = {(r.mmsi, r.t): r.row_key for r in rows}
-    out = []
-    for a in alerts:
-        if a.status == "unknown" and a.alert_id is None:
-            obs = Observation(a.window_start, key[(a.mmsi, int(a.window_start.timestamp()))])
-            a = dataclasses.replace(a, alert_id=episode_id(s, (a.mmsi,), (obs,), kind="alert"))
-        out.append(a)
-    return out
-
-
 def adapt(rows, alerts=None, *, lateness=0, days=ALL_DAYS, snapshot=SNAP, cfg=CFG):
     s = scope(snapshot)
     if alerts is None:
-        alerts = t4_stand_in(replay(rows, lateness, snapshot), rows, s)
+        alerts = list(replay(rows, lateness, snapshot))
     return seam.finalize_replay(s, cfg, rows, alerts, window_start=WIN[0], window_end=WIN[1],
                                 available_days=days, allowed_lateness_seconds=lateness)
 
@@ -193,7 +181,7 @@ class TestIdentity(unittest.TestCase):
     def test_canonical_id_comes_from_finalize_window_and_maps_the_replay_alert(self):
         rows = heard(scenario())
         s = scope()
-        alerts = {(a.mmsi, a.window_start): a for a in t4_stand_in(replay(rows), rows, s)}
+        alerts = {(a.mmsi, a.window_start): a for a in replay(rows)}
         key = {(r.mmsi, r.t): r.row_key for r in rows}
         for e in (x for x in adapt(rows)["events"] if x["status"] == "final"):
             mmsi, t = e["participants"][0], int(datetime.fromisoformat(e["window_start"].replace("Z", "+00:00")).timestamp())
@@ -220,10 +208,21 @@ class TestIdentity(unittest.TestCase):
 
 
 class TestDependencyAndRelease(unittest.TestCase):
-    def test_until_t4_merged_replay_closed_gaps_are_refused(self):
+    def test_replay_closed_gaps_carry_the_po_alert_id(self):
         rows = heard(scenario())
-        with self.assertRaisesRegex(SeamError, "T4"):
-            adapt(rows, alerts=replay(rows))
+        s = scope()
+        key = {(r.mmsi, r.t): r.row_key for r in rows}
+        closed = [a for a in replay(rows) if a.status == "unknown"]
+        self.assertTrue(closed)
+        for a in closed:
+            obs = Observation(a.window_start, key[(a.mmsi, int(a.window_start.timestamp()))])
+            self.assertEqual(a.alert_id, episode_id(s, (a.mmsi,), (obs,), kind="alert"))
+
+    def test_closed_gap_without_alert_id_is_still_refused(self):
+        rows = heard(scenario())
+        alerts = [dataclasses.replace(a, alert_id=None) if a.status == "unknown" else a for a in replay(rows)]
+        with self.assertRaisesRegex(SeamError, "no alert_id"):
+            adapt(rows, alerts=alerts)
 
     def test_lateness_holds_are_accounted_not_lost(self):
         rows = heard(scenario())
@@ -240,7 +239,7 @@ class TestDependencyAndRelease(unittest.TestCase):
 class TestFailsClosed(unittest.TestCase):
     def setUp(self):
         self.rows = heard(with_quiet(scenario()))
-        self.alerts = t4_stand_in(replay(self.rows), self.rows, scope())
+        self.alerts = list(replay(self.rows))
         self.closed = next(i for i, a in enumerate(self.alerts) if a.status == "unknown" and a.mmsi == FOCAL)
 
     def refused(self, alerts=None, rows=None, msg="", **kw):
@@ -252,7 +251,7 @@ class TestFailsClosed(unittest.TestCase):
         alerts[self.closed] = dataclasses.replace(alerts[self.closed], **changes)
         return alerts
 
-    def test_baseline_accepts_the_stand_in(self):
+    def test_baseline_accepts_live_replay_alerts(self):
         self.assertTrue(adapt(self.rows, self.alerts)["events"])
 
     def test_wrong_alert_id(self):
@@ -294,6 +293,49 @@ class TestFailsClosed(unittest.TestCase):
         alerts = list(self.alerts)
         alerts[i] = dataclasses.replace(alerts[i], alert_id="d" * 64)
         self.refused(alerts, msg="provisional")
+
+
+class TestMetrics(unittest.TestCase):
+    def expected(self, rows, days=ALL_DAYS):
+        events = detect(rows, days)
+        finals = [e for e in events if e["status"] == "final"]
+        by = {s: sum(e["coverage_status"] == s for e in finals) for s in cg.COVERAGE_STATES}
+        return finals, by, sum(e["status"] == "censored" for e in events)
+
+    def test_counts_match_detect_and_balance(self):
+        for rows in (heard(scenario()), heard(scenario(now=1)), heard(with_quiet(scenario(now=4, base=4)))):
+            finals, by, censored = self.expected(rows)
+            m = adapt(rows)["metrics"]
+            self.assertEqual(m, {"closed_gaps": len(finals), "finalized": len(finals), "held": 0,
+                                 "refused": 0, "censored": censored, "by_coverage": by})
+            self.assertEqual(sum(m["by_coverage"].values()), m["finalized"])
+
+    def test_every_coverage_state_is_reported_even_when_zero(self):
+        m = adapt(heard(scenario()))["metrics"]
+        self.assertEqual(set(m["by_coverage"]), set(cg.COVERAGE_STATES))
+        self.assertEqual(m["by_coverage"]["coverage_drop"], 0)
+
+    def test_lateness_holds_are_counted(self):
+        rows = heard(scenario())
+        got = adapt(rows, lateness=3 * 3600)
+        m = got["metrics"]
+        finals, _, _ = self.expected(rows)
+        self.assertGreater(m["held"], 0)
+        self.assertEqual((m["closed_gaps"], m["finalized"] + m["held"], m["held"]),
+                         (len(finals), len(finals), len(got["held"])))
+        self.assertEqual(sum(m["by_coverage"].values()), m["finalized"])
+
+    def test_missing_day_finals_count_as_unknown(self):
+        missing = cg._day(T0 - WEEK)
+        rows = [r for r in heard(scenario()) if cg._day(r.t) != missing]
+        m = adapt(rows, days=ALL_DAYS - {missing})["metrics"]
+        _, by, _ = self.expected(rows, ALL_DAYS - {missing})
+        self.assertEqual(m["by_coverage"], by)
+        self.assertGreater(by["unknown"], 0)
+
+    def test_metrics_hold_no_vessel_identifiers(self):
+        text = json.dumps(adapt(heard(scenario()))["metrics"])
+        self.assertIsNone(re.search(r"[0-9]{9}", text))
 
 
 class TestSeparation(unittest.TestCase):

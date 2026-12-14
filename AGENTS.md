@@ -95,13 +95,16 @@ See docs/implementation_progress.md for measured evidence, unfinished work and o
 Do not bypass a missing gate by making a stub print success.
 GS-09 is `in_progress`: the in-memory state, source-bound file driver, durable
 checkpoint, bounded real one-day replay slice and exact eligible-batch parity
-have merged through #61 and this PR. Provisional/retracted/unknown transitions
-are **not** GS-06 final or censored events; replay clocks are not
-sink-acknowledgement latency. `batch_alerts` recomputes the expected alert set
-independently of the state machine and must stay equal to `replay_day`. Keep
-GS-09 short of `completed` until GS-06 coverage/baseline integration, canonical
-final IDs, finalization metrics and deployed replay land.
-Reject same-time or late unsupported evidence visibly.
+are merged through #71. The T4 alert-ID slice mints/reuses a stable alert ID for a closed
+`unknown` under the verified scope; it does not finalize it. Provisional,
+retracted and unknown transitions are **not** GS-06 final or censored events;
+replay clocks are not sink-acknowledgement latency. `batch_alerts` recomputes
+the expected alert set independently of the state machine and must stay equal
+to `replay_day`. Keep GS-09 short of `completed` until GS-08 is completed and
+the GS-06/T1 coverage/baseline seam, canonical final IDs, finalization metrics
+and a runnable file-replay entrypoint land. GS-17/T2's deployed UI console
+depends on GS-09; do not make GS-09 completion depend on GS-17 and create
+a dependency cycle. Reject same-time or late unsupported evidence visibly.
 
 ## Verified cluster environment
 

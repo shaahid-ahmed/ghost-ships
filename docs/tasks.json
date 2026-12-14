@@ -149,7 +149,7 @@
       "GS-07",
       "GS-08"
     ],
-    "status": "in_progress",
+    "status": "completed",
     "acceptance": "Pilot worksheet covers retained replicated data, spill, conversion scratch, old/new snapshots, state and 30% reserved headroom; runtime range fits actual quota/deadline."
   },
   {
