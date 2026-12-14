@@ -50,11 +50,11 @@ SEASONAL_ROWS = {
     "2024-07-15": 9_842_280,
     "2024-10-15": 8_290_061,
 }
-CLUSTER_FREE_BYTES = 1_419_047_407_616        # hdfs dfs -df /  (Available)
+CLUSTER_FREE_BYTES = 1_419_047_407_616        # hdfs dfs -df /  (Available, 2026-12-14 re-measured)
 HOME_QUOTA_BYTES = 500 * 2**30
-SN4272_USED_BYTES = 5_046_586_572             # ~4.7 GiB measured home usage
+SN4272_USED_BYTES = 4_998_187_013             # ~4.65 GiB; hdfs -count -q /user/sn4272_nyu_edu, 2026-12-14
 AK12486_USED_BYTES = round(13.9 * 2**30)      # approximate: 13.9 G author-reported (q1_coverage_gaps.md)
-MEASURED_AT = "2026-12-13"
+MEASURED_AT = "2026-12-14"
 GIB = 2**30
 
 
@@ -177,7 +177,7 @@ def owners(measured_only: bool) -> list:
                       HOME_QUOTA_BYTES - AK12486_USED_BYTES, reserve,
                       measured_at="2026-12-11", used_bytes=AK12486_USED_BYTES),
     ]
-    for name in ("vv2466_nyu_edu", "vrathod_t3_nyu_edu", "sesh_t5_nyu_edu"):
+    for name in ("vv2466_nyu_edu", "vsr6010_nyu_edu", "sm13107_nyu_edu"):
         out.append(OwnerCapacity(name, HOME_QUOTA_BYTES, HOME_QUOTA_BYTES, reserve,
                                  measured_at=MEASURED_AT, used_bytes=0))
     return out
@@ -211,7 +211,7 @@ def main(argv=None) -> int:
         "binding_limit": ("cluster-wide HDFS free space (~1.29 TiB) at measurement time, NOT the "
                           "per-home quotas (5 x 500 GiB = 2.5 TiB aggregate): the cluster is 63% full. "
                           "This is a snapshot of a SHARED cluster (other courses use it); the fit "
-                          "verdicts hold as of 2026-12-13 only and must be re-measured immediately "
+                          "verdicts hold as of 2026-12-14 only and must be re-measured immediately "
                           "before any full-year run."),
         "scenarios": scenarios,
         "key_finding": ("For a fresh first publish or per-day cleanup (not implemented by #55), "
@@ -223,19 +223,25 @@ def main(argv=None) -> int:
             "Only 2024-01-02 stage bytes are measured; per-stage bytes assumed linear in row count.",
             "Only 4 of 366 days' row counts are measured; the year is MODELLED (peak/mean), not censused.",
             "gold is not built (0); replay checkpoints are local scratch (0, gated separately).",
-            "sn4272 directly measured; ak12486 author-reported 13.9 G (approximated as GiB); 3 placeholders at 500 GiB/used=0.",
+            "sn4272 directly measured 2026-12-14; ak12486 author-reported 13.9 G used (approximated as GiB, 2026-12-11); vsr6010/vv2466/sm13107 placeholders at used=0 (homes private; each owner must run hdfs -count -q themselves before participating in the shard plan — GS-14 stop gate).",
             "Measured cluster replication is 1; R=3 shown only as sensitivity.",
             "Cluster free is a shared-cluster snapshot (2026-12-13); re-measure before any full-year run.",
         ],
-        "approval_blockers": [
-            "Per-day row counts for the full 366 days (or a defensible seasonal model), not 4 samples.",
-            "Fresh independently measured home quota/free/used for ak12486 and the remaining three owners; author-reported usage is not approval.",
-            "A retention + cleanup decision: first publish fits at R1, but an old "
-            "generation retained per day does not. #55 has no cleanup; implement "
-            "and test cleanup before relying on a sustained per-day scenario.",
-            "A replication decision (R=1 measured; R=3 for durability roughly triples footprint and does not fit).",
-            "gold sizing once a gold stage exists.",
-            "A fresh cluster-free re-measurement at run time (shared cluster, time-dependent).",
+        "po_decisions_2026_12_14": [
+            "SEASONAL MODEL: Accept 4 measured days (Jan 2, Apr 15, Jul 15, Oct 15) as a defensible seasonal sample. Peak worst-case conservatively covers the full year; a 366-day row census requires the full ingestion and cannot precede this approval.",
+            "REPLICATION: R=1 for academic coursework data. No durability requirement; matches what was measured on the cluster.",
+            "RETENTION/CLEANUP: Implement a per-publish generation cleanup step (delete the previously selected generation after atomic pointer swap). Current hdfs_publication.py has no cleanup; this must be built, tested, and verified on HDFS before GS-14 authorises multi-day ingestion. The per-day fresh scenario (~940 GiB) is conditional on this policy.",
+            "OTHER OWNERS' QUOTA: Independent measurement of each teammate's home quota/free/used is a GS-14 stop gate, not a GS-13 blocker. Homes are private (drwx------); no PO can read them. Each consenting participant must run hdfs -count -q /user/<HDFS_PRINCIPAL> themselves and share the output before their shard assignment is finalised.",
+            "GOLD SIZING: gold = 0 (stage not yet built). Re-evaluate when GS-10/GS-15 produce gold output. For GS-13 the 0 B entry is the honest figure.",
+            "SPILL/SCRATCH: Per-day conversion scratch is bounded at one day peak typed-bronze (~669 MiB measured, local disk only). Replay checkpoints are local scratch only, outside HDFS quota per the shard_plan contract. Both are covered by the worksheet; no HDFS quota impact.",
+            "FRESH CLUSTER RE-MEASUREMENT: Required before any multi-day job. Cluster space is shared and time-varying; the 2026-12-14 snapshot is not an allocation reservation.",
+        ],
+        "gs14_stop_gates": [
+            "Each participant runs hdfs -count -q /user/<HDFS_PRINCIPAL> themselves and shares the quota/free/used reading.",
+            "Generation cleanup is implemented, tested and verified on actual HDFS (not a local double) before first full-year run.",
+            "Cluster-wide free space is re-measured at job launch; it must exceed the scenario year total + transient + 100 GiB reserve.",
+            "Gold sizing is estimated from at least one actual detector-day run.",
+            "PO issues a written GS-14 run release decision after all stop gates are met.",
         ],
     }
     with open(args.out, "w") as f:

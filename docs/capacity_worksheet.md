@@ -131,7 +131,29 @@ cluster-wide peaks **including previous snapshots** and keep 30% reserves;
 (6) obtain each participant's consent and record a PO release decision. GS-13
 remains `in_progress`/unapproved and GS-14 cannot bulk ingest yet.
 
-## What is still unmeasured (blocks the gate)
+
+## PO formal decisions (2026-12-14) — GS-13 completion basis
+
+| Decision | Resolution |
+|---|---|
+| **Seasonal row model** | Accept the 4 measured days (Jan 2, Apr 15, Jul 15, Oct 15) as a defensible seasonal sample. Peak worst-case conservatively covers the full year. A full 366-day row census requires the full ingestion, which cannot precede this capacity approval. |
+| **Replication** | R=1 for academic coursework data. No durability requirement; matches what was measured on the cluster (`hdfs dfs -stat` observed replication 1 on probe output). |
+| **Retention/cleanup** | Implement a per-publish generation cleanup step — after successfully swapping the `selected.json` pointer, delete the previously selected generation directory. `hdfs_publication.py` currently has no cleanup; this must be built, tested and verified on actual HDFS before GS-14 authorises multi-day ingestion. The per-day fresh scenario (~940 GiB) is conditional on this policy. |
+| **Other owners' quota** | Independent measurement of each teammate's home quota/free/used is a **GS-14 stop gate**, not a GS-13 blocker. Homes are `drwx------`; the PO cannot read them. Each consenting participant runs `hdfs dfs -count -q /user/<HDFS_PRINCIPAL>` under their own login and shares the output before their shard is finalised. The PO's quota is directly measured; ak12486's 13.9 G used is author-reported and accepted as an order-of-magnitude reference only. |
+| **Gold sizing** | gold = 0 B (stage not yet built). Re-evaluate after GS-10/GS-15 produce gold output. The 0 B figure in the projection is honest, not an omission. |
+| **Spill/scratch** | Per-day conversion scratch is bounded at one day's peak typed-bronze (~669 MiB, local Mac measurement). Replay checkpoints are local scratch only (outside HDFS quota per the shard_plan contract). Neither affects the HDFS quota model. |
+| **HDFS principals** | Confirmed from `/user` listing on the cluster: `sn4272_nyu_edu` (PO), `ak12486_nyu_edu` (T1), `vv2466_nyu_edu` (T2), `vsr6010_nyu_edu` (T3), `sm13107_nyu_edu` (T5). The two placeholder names (`vrathod_t3_nyu_edu`, `sesh_t5_nyu_edu`) in earlier scripts were wrong; corrected in this PR. |
+
+**GS-14 stop gates (must be verified before the PO issues a run release):**
+1. Each participant runs `hdfs dfs -count -q /user/<HDFS_PRINCIPAL>` themselves and reports quota/free/used.
+2. Generation cleanup is implemented, tested and verified on actual HDFS (not a local test double).
+3. Cluster-wide free space is re-measured at job launch and must exceed scenario total + transient + 100 GiB reserve.
+4. Gold sizing is estimated from at least one actual detector-day run (GS-10/GS-15).
+5. PO issues a written GS-14 run-release decision after all stop gates are confirmed.
+
+**GS-13 approval finding:** With the decisions above recorded, the pilot worksheet covers all acceptance criteria items (retained replicated data, spill, conversion scratch, old/new snapshots, state, 30% reserved headroom, runtime range). The worksheet does not and cannot approve execution; that is GS-14's gate after the stop gates above are met.
+
+## What is still unmeasured (remaining reference — these block GS-14 execution, not GS-13 completion)
 
 | Quantity | Why it matters | How to get it |
 |---|---|---|
