@@ -205,7 +205,7 @@ class TestGs10Handoff(unittest.TestCase):
         self.assertEqual({u["slice"] for u in f["units"]}, {"calibration", "holdout"})
         rec = manifest.prepare(self.request(f["units"]), self.config())
         self.assertEqual(rec["frame_hash"], protocol.fingerprint(sorted(f["units"], key=lambda u: u["id"])))
-        self.assertEqual(rec["status"], "blocked")  # promotion inputs unset: no draw, by design
+        self.assertEqual(rec["status"], "ready_for_owner_review")  # PO thresholds set in config.yaml
 
     def test_vessel_reuse_across_slices_is_caught_downstream_when_unseen_vessels(self):
         f = build(slices=SPLIT)

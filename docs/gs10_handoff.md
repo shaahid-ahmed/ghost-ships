@@ -37,10 +37,31 @@ new owner-readable JSON file and prints only status, missing criteria and the
 manifest fingerprint. Use private ignored storage: frames can identify vessels.
 It never overwrites an existing manifest, even a blocked one.
 
-`promotion_min_adjudicable` and `promotion_max_interval_width` remain unset in
-the shared config. With these inputs, status is `blocked`, exit code is 1 and
-`draw` is null. Once policy inputs are explicitly supplied, the greatest status
-is `ready_for_owner_review`; this does not authorize opening holdout evidence.
+`promotion_min_adjudicable` (`40`) and `promotion_max_interval_width` (`0.30`) are
+now set in the shared config by PO decision on #11, so `manifest.prepare` returns
+`ready_for_owner_review` for valid inputs; if either policy input is unset
+(`null`), status is `blocked`, exit code is 1 and `draw` is null. Reaching `ready_for_owner_review` still does not authorize opening holdout
+evidence without explicit fingerprint approval in
+`docs/gs10_approved_manifests.json` via a reviewed PR (PO delegation on #11).
+
+Per the PO's dependency-loop decision on #11 (items 1–4 and 7):
+1. **Fixed Mar–Dec days (decision 1):** Only the 10 Mar–Dec days in
+   `docs/gs14_pilot_days_2024.json` (`gs14-pilot-v1`, seed `6513`; the file
+   also lists Jan 9 and Feb 5 for calibration) are authorized as holdout frame
+   inputs, not full month runs.
+2. **Detector-only outputs (decision 2):** Generating silver/positions and detector outputs
+   on those days is permitted before protocol freeze, with no labels, review
+   votes, GFW comparison, ranking, or threshold/rubric changes informed by them.
+3. **GS-10 owns the draw (decision 3):** Frames still pass through `manifest.prepare`, and
+   no review page opens holdout evidence until the manifest fingerprint is
+   approved in `docs/gs10_approved_manifests.json`.
+4. **GS-13 stop gates bind (decision 4):** Published-generation cleanup, per-owner quota
+   probes, cluster re-measurement, gold sizing, and written run-release still
+   gate any multi-day Mar–Dec run.
+5. **Sub-threshold controls, 30–60 min silences (decision 7):** Approved as a separate T1
+   slice from the same receipts at a 30-min extraction threshold, with
+   `dark_gap_min_minutes: 60` unchanged, tests first, no relabelling of flagged
+   units, and predeclared U2 strata.
 Shortfalls stay in their original strata and do not trigger replacements.
 
 The record binds the parsed config, complete supplied frame, protocol and draw

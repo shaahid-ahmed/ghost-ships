@@ -618,6 +618,28 @@ A measured but modelled full-year projection **merged in #64** (details below):
 its cluster-free input is a dated reading of a shared filesystem, not durable
 headroom. A fresh first publish or unimplemented per-day cleanup may fit at R1;
 retaining one old generation per day (#55 has no cleanup) exceeds that snapshot.
+The cleanup step now exists in code: `hdfs_publication.publish_hdfs_snapshot(...,
+cleanup_previous=True)` deletes only the generation the previous pointer named, after
+that pointer has been replaced and read back, and reports the outcome through
+`cleanup_report` (`requested`, `previous`, `removed`, `reason`, `error`). It cannot touch
+the selected generation, an older unselected directory, staging or anything behind a
+link; a failed delete leaves the old directory as a reported orphan instead of undoing
+the selection. Every exception is caught and reported, including py4j's `Py4JJavaError`, which
+is what a real HDFS delete failure raises (it is an `Exception`, not an `OSError`); a report for a
+run that stopped before the swap says `not reached`. Ten synthetic tests were observed failing
+first.
+
+**Verified on real HDFS 2026-12-14** (GS-14 stop gate 2). `scripts/gs13_cleanup_smoke.py`
+published two 4 KiB generations into one new root
+(`/user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z`) through the real
+`HdfsBackend` against `hdfs://nyu-dataproc-m`: the first with `cleanup_previous=False`, the
+second with `cleanup_previous=True`. Result `status: passed`: the first generation is gone,
+the second is selected and read back by `read_hdfs_selected`, staging is consumed, and the
+second report is `previous: gen-a, removed: true, reason: removed`. Receipt (aggregate, no
+credentials): `docs/gs13_cleanup_smoke_run.json`; six local tests cover the script itself.
+Not proven by it: concurrent or multi-host writers, a crash between the pointer swap and the
+delete, and any multi-day or annual ingest. The un-cleaned scenario is no longer the only
+planning case, but no ingest is approved.
 GS-13 stays `in_progress` and unapproved pending the PO's capacity decisions.
 Full-year execution is **not approved**; no annual download was started.
 
@@ -1191,6 +1213,90 @@ Seshank (T5) agreed on #11 to the GS-06 grouping proposed there; this is the GS-
   receipts; no frozen calibration/holdout windows, rubric or reviewers (GS-10); nothing
   labelled. The shared key `review_stationary_max_km` (0.1) was approved by the PO on #97.
 
+### GS-06 sub-threshold controls, U2 (T1 slice; PO item 7 and strata declared on #11)
+
+The PO approved 30-60 min silences as a separate T1 slice on #11 (item 7): tests first, no change
+to the 60-min detector default, strata declared before counting. The declaration was posted on
+#11 before any count; this slice implements it as written.
+- `coverage_gaps_review.build_subthreshold_frame` reads a GS-10 inventory of a GS-06 run whose
+  only config change is `dark_gap_min_minutes: 30`. Silences of 30 to under 60 min are
+  candidates; a silence under 30 min means it is not such a run, and nothing is built.
+- Eligibility is the frame's own: `final`, both endpoint positions in the core box. Censored,
+  position-less and outside-core silences are counted at event level and never reviewed.
+- One vessel's eligible sub-threshold silences and all its silences of 60 min or more (censored
+  ones block from their start) are grouped by `review_unit_gap_minutes` (60). Slices come first
+  (`outside_slices`, `straddles_slice`, from the sub-threshold silences' own extent); then a unit
+  holding any silence of 60 min or more is excluded as `touches_60min_gap`, so no vessel-time is
+  reviewed in both frames.
+- Strata (4): `unflagged:subthreshold|{stationary|moving}|{dur_30-45m|dur_45-60m}`, stationary
+  when every member's endpoints are at most `review_stationary_max_km` (0.1 km) apart, band by the
+  longest member. Coverage status is not a stratum and no flagged unit is relabelled.
+- `scripts/gs06_review_frame.py --subthreshold` checks the events against the 30-min run's own
+  record and refuses one whose `config_hash` is not the shared config's with only
+  `dark_gap_min_minutes` at 30 (`103f1a7a9ad134a5`). The shared default stays 60
+  (`00172a02a29e41bf`).
+- Tests (`tests/test_coverage_gaps_review.py`, 11, observed failing first): declared strata,
+  joining regardless of coverage, exclusion by a 60-min or censored silence, event-level
+  accounting, manifest-shaped units with inventory refs, slices first, refusal of a non-30-min
+  run, bad rules, identifier-free summary, unchanged default, and a CLI refusal of the 60-min
+  record. 15 planted bugs, all caught.
+- Not done: no real counts. The February 30-min re-run was released on #11 (next section) and has
+  not run yet. Calibration slice only.
+
+### GS-06 U2 re-run tooling (T1; PO release on #11, 2026-12-14)
+
+The PO released one February 2024 re-run at `dark_gap_min_minutes: 30`, calibration slice only
+([#11 release](https://github.com/shaahid-ahmed/ghost-ships/issues/11#issuecomment-7709778613)): reuse the reviewed February inputs byte by byte, do not re-stage raw,
+write a new record and never `docs/q1_month_run.json`, and keep it refused as a GS-14 month. The
+existing tools could not do that (the runner always staged raw into its new root; the only record
+writer was `--write-doc`), so this slice adds:
+- `q1_month.py respec --spec docs/q1_month_spec_2024-02.json --dark-gap-min-minutes 30 --out S`:
+  the reviewed spec with only the threshold and its hash changed (`103f1a7a9ad134a5`); same days,
+  files, SHA-256s and snapshot; nothing downloaded. The reviewed spec must still match its own
+  config hash and snapshot; `provenance.derived_from` names it and its SHA-256.
+  Before it writes anything (#113 review: check before the 11.7 GB re-hash and the YARN job), it
+  refuses a threshold that is not below the reviewed default (only a sub-threshold control is
+  released) and any source but the committed `docs/q1_month_spec_<month>.json`, byte for byte,
+  whose SHA-256 is the `receipt.spec_sha256` of the passed month record `docs/q1_month_run.json`.
+- `run_q1_spark_yarn.sh --reuse-raw hdfs://.../month-202402a/raw`: nothing fetched from NOAA and
+  nothing uploaded, but a real read: every file is streamed from HDFS to the client and re-hashed
+  against the spec before Spark starts (February: 57 files, 11,744,318,085 bytes; `hdfs dfs
+  -checksum` is not SHA-256), and the Spark job reads and hashes the same bytes again. A missing
+  file stops the run as "blocked" and any byte difference stops it to be reported. The runner now
+  runs on bash 3.2 (macOS): `mapfile` is replaced by a read loop over a listed-days file, and a
+  spec that cannot be listed stops the run. The runner record says `raw_reused_from` and lists each day's
+  `read_from` with the check it really ran; `q1_yarn_parity` accepts that form only (another run's
+  HDFS raw, not under the new root, no `uploaded_as`).
+- `q1_month.py report --record-out R --spec-out S`: only for a derived spec; writes the report as
+  a new write-once record labelled `record_kind: threshold_rerun`, `gs14_month: false`, with
+  `derived_from`, plus the exact spec. It refuses the reviewed record and spec paths (even if
+  absent), existing files and any failed check. Inside `docs/` it writes only the canonical
+  `q1_month_run_<month>_dark_gap_<m>.json` / `q1_month_spec_<month>_dark_gap_<m>.json`. With no 30-min pilot run the record is
+  `incomplete` by design; `--write-doc` refuses a derived spec. The spec it came from must be the
+  committed `docs/q1_month_spec_<month>.json` with the SHA-256 `derived_from` names, and the
+  derived spec must equal it except the threshold, its hash and provenance (#113 review). The spec
+  and the record are written together: if the record cannot be written, the spec is removed.
+- `gs14_completeness.check_run` refuses a `threshold_rerun` record by its kind, on top of the
+  status and config-hash reasons.
+- Tests (`tests/test_q1_threshold_rerun.py`, 24, observed failing first; the runner runs against
+  stand-in `hdfs` and `spark-submit` with `mapfile`/`readarray` disabled, as on macOS bash 3.2, and
+  a scan refuses bash-4-only constructs): respec changes only the threshold and refuses bad
+  requests; write-once CLI; reused-raw runner records accepted and eight wrong claims refused;
+  staged runs unchanged; the record is written once, labelled, beside the exact spec, never over the
+  reviewed files, never after a failed check, never from a spec that is not the committed reviewed
+  one with only the threshold changed (eleven cases), and never leaving a spec without its record;
+  GS-14 refuses it; the runner reads in place, stages nothing, stops on a byte difference, a
+  missing file or an unreadable spec and refuses bad `--reuse-raw` paths; respec refuses a
+  non-lower threshold and every source but the committed reviewed spec (six cases), and inside
+  `docs/` only the canonical names are written. 35 planted bugs, all caught. The first version (a371fd6) failed four runner tests on macOS bash 3.2 (`mapfile`), which
+  CI's bash 5 did not show; caught in review.
+- Capacity before launch (#11 item 5), measured 2026-12-14: `hdfs dfs -count -q /user/ak12486_nyu_edu`
+  15,156,088,449 bytes used of a 536,870,912,000-byte quota; `hdfs dfs -df /` 1,412,694,687,744
+  bytes available (63% used). The February raw (`month-202402a/raw`) holds its 57 files,
+  11,744,318,085 bytes. Re-checked at launch.
+- Not done: the run, its record and the identifier-free U2 summary (next PR). Not capacity
+  evidence for the full year and not a release for any other month (#11 items 7-8).
+
 ### U2 labelling workspace (GS-17; format and PO decisions on #11)
 
 PO answers on #11 (2026-12-14), with T5 aligned: a calibration mode with its own seed; reason
@@ -1424,6 +1530,68 @@ and 2024; `download.file_url` returns the per-year URL); this slice is the `q1_m
   PO decision on #15: every evaluation month needs one preselected, independently run and
   reviewed pilot day inside that month. The 2024-02-05 pilot applies only to February; January
   without its own pilot is `incomplete`.
+
+### Pilot days preselected (T1; PO rule on #15)
+
+The PO decided on #15 that every evaluation month needs one preselected, independently run and
+reviewed pilot day inside it; the 2024-02-05 pilot applies only to February. A pilot day only
+counts as preselected if it is fixed before any month output exists, so:
+- `scripts/gs14_pilot_days.py` reads the calendar and a seed only (no AIS data, detector output
+  or run record). February keeps 2024-02-05; every other month's day is
+  `month_days[int(sha256("gs14-pilot-v1|<seed>|<YYYY-MM>"), 16) % len(month_days)]`.
+- Seed 6513 gives `docs/gs14_pilot_days_2024.json`: 2024-01-09, 02-05, 03-17, 04-17, 05-09,
+  06-28, 07-16, 08-06, 09-02, 10-24, 11-14, 12-19. The file is written once (`O_EXCL`);
+  `--check` recomputes it from its own seed and exits 1 on any difference.
+- Tests (`tests/test_gs14_pilot_days.py`, 8, observed failing first): one day inside each month,
+  February fixed, deterministic and seed-dependent, every day of a month reachable (incl.
+  2024-02-29), no file read during selection, bad seeds refused, the committed file recomputes,
+  edits caught by `--check`, write-once CLI. 7 planted bugs, all caught.
+- Signed off by the PO on #15 (2026-12-14); see "Pilot days signed off" below. No pilot or month
+  run yet (GS-14 gates). Enforcement: next section.
+
+### Pilot-day enforcement (T1; PO gate on #103)
+
+The PO asked on #103 that the selection be a gate before any month run counts as complete.
+- `q1_month report` adds `pilot_is_preselected`: the pilot run's evaluation day must equal the
+  month's day in `docs/gs14_pilot_days_2024.json` (`--pilot-days`), so a month with a
+  substitute pilot reports `failed`. Follow-up to the #107 review: a missing selection file is
+  evidence not available, so the month is `incomplete` with `pilot_days` in `missing_evidence`;
+  an unreadable, wrong-kind or month-less file is `failed`. `pilot_day_check.preselected_problem`
+  names which (`missing`, `unreadable: <error>`, `not a gs14_pilot_days record`,
+  `no pilot day listed for <month>`), and is null when the day was read.
+- `gs14_completeness.check_year` takes the selection as a required argument (CLI `--pilot-days`,
+  default the committed file), validates its shape (2024, one day inside each month) and rejects
+  any month whose recorded `pilot_day_check.day` is not its preselected day. Because it reads the
+  pilot day already in each month record, records written before the new report check are held
+  to the rule as well. The verdict records the rule, seed and days it checked against.
+- Re-running the checker on the committed February record: still accepted (pilot 2024-02-05),
+  29 of 366 days, `incomplete`; `docs/gs14_completeness_2024.json` changes only by the new
+  `pilot_days` block.
+- Tests (observed failing first): report passes with the preselected pilot and fails for another
+  preselected day, a missing record and a wrong-kind record; the year rejects a month with another
+  pilot day or without a pilot check, records the days, refuses five unusable selections, and the
+  committed February record meets the rule. 9 planted bugs, all caught.
+- The days it enforces are signed off (next section); seed recomputation stays in
+  `gs14_pilot_days.py --check`.
+
+### Pilot days signed off (PO, #15, 2026-12-14)
+
+The PO approved `docs/gs14_pilot_days_2024.json` as the preselected pilot days
+([#15 comment](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7709688397)).
+Anchor: sha256 `4f0041527db5785622bdcfbe64728cf6df16e3d708c74fe285634b6709c5296b` (file
+introduced in `777e604`). The PO checked it independently: the hash recomputed on `origin/main`,
+the 11 seeded days recomputed without calling `gs14_pilot_days.py`, `--check` returning
+`{"ok": true, "problems": []}`, and February kept at 2024-02-05 (`method: fixed`) with
+`docs/gs14_completeness_2024.json` still `incomplete`, 29/366. The sign-off is bounded:
+1. It fixes the days, nothing more. It authorizes no pilot run and no month run. Silver exists
+   for 2024-01-02 only, so the January pilot (2024-01-09) cannot run today, and the GS-13 stop
+   gates still bind every multi-day Mar–Dec run.
+2. No re-picking after data. If a preselected day is missing, damaged or unusable in the source,
+   its month stays `incomplete`; no day is substituted because of what a day shows.
+3. A change is a new sign-off. Any byte change to the file, including its `decision` text,
+   invalidates this approval. A replacement needs the new sha256 and a reason that does not
+   depend on that month's output, proposed before any run on that month.
+4. The February rule stands: 2024-02-05 is the February pilot only and counts for no other month.
 
 ## Other gates
 

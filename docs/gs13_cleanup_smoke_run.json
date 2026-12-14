@@ -1,0 +1,30 @@
+{
+  "kind": "gs13_generation_cleanup_smoke",
+  "scope": "two tiny publishes into one new root on real HDFS; generation cleanup only; not a lake, benchmark or capacity approval",
+  "measured_at_utc": "2026-12-14T20:01:24Z",
+  "cluster": "nyu-dataproc-m (Spark 3.5.3, Hadoop 3.3.6)",
+  "command": "spark-submit --master local[1] --deploy-mode client gs13_cleanup_smoke.py --src ~/gs13smoke/src --authority hdfs://nyu-dataproc-m --root hdfs:///user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z",
+  "root": "hdfs://nyu-dataproc-m/user/sn4272_nyu_edu/ghost-ships/gs13-cleanup-smoke-20261214T200124Z",
+  "first_generation": "gen-a",
+  "second_generation": "gen-b",
+  "first_publish_report": {"requested": false, "previous": null, "removed": false, "reason": "not requested", "error": null},
+  "second_publish_report": {"requested": true, "previous": "gen-a", "removed": true, "reason": "removed", "error": null},
+  "first_manifest_sha256": "ecff8d7918f81a9d5db470f52d34edba6640c07dfb446fe058e111bfee9e5fcb",
+  "second_manifest_sha256": "9561c26ff4d7495a3189acfa3b55acd66e90bcfc0ddc929db45386d170545d2f",
+  "checks": {
+    "first_selected": true,
+    "second_selected": true,
+    "first_absent": true,
+    "second_present": true,
+    "staging_consumed": true,
+    "first_report_untouched": true,
+    "cleanup_reported_removed": true
+  },
+  "status": "passed",
+  "not_proven": [
+    "concurrent or multi-host writers",
+    "a crash between the pointer swap and the delete",
+    "cleanup of an orphan left by such a crash",
+    "any multi-day or annual ingest"
+  ]
+}

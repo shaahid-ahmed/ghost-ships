@@ -116,6 +116,10 @@ class HdfsBackend:
         """Atomic same-filesystem rename that overwrites an existing dst."""
         self._ops.rename(self._ops.path(src), self._ops.path(dst), overwrite=True)
 
+    def delete_tree(self, uri) -> None:
+        """Recursively delete one path; the protocol checks it is not a link first."""
+        self._ops.delete(self._ops.path(uri), recursive=True)
+
     @contextmanager
     def locked(self, root):
         """Namenode-arbitrated mutex via atomic exclusive-create of a lock file.
