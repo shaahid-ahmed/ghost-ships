@@ -65,8 +65,10 @@ python3 scripts/build_u3_snapshot.py --synthetic   # then /u3_replay.html (parti
 separate records, linked only by equal alert IDs; the three metrics as **per-run phase
 runtimes** (not event-to-alert delays or sink acknowledgement); "eviction not modeled in this
 bounded file replay"; and a per-day panel that reads `docs/gs14_completeness_2024.json` (headline
-"INCOMPLETE: 29 of 366 days evaluated", with its rule) and GS-05 publication receipts as separate
-sources. The per-alert export is T4's (`--transitions-out`, proposed format `gs09-transitions-v1`
+"INCOMPLETE: 29 of 366 days evaluated", with its rule; faults on anything it does not recognise)
+and supplied GS-05 publication receipts as separate sources ("no publication in supplied
+receipts" otherwise). The export must open with an envelope equal to its receipt's source,
+config and rows. The per-alert export is T4's (`--transitions-out`, proposed format `gs09-transitions-v1`
 in `ghost_ships.ui.replay_u3`); until a reviewed paired export exists the page runs on a labelled
 `SYNTHETIC_FIXTURE`. **Not U3 acceptance:** eviction is not modelled, and no real paired export
 has been reviewed.

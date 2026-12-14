@@ -69,7 +69,8 @@ class TestExportPairing(unittest.TestCase):
             fn(ls)
             b = "".join(json.dumps(x, sort_keys=True) + "\n" for x in ls).encode()
             r = copy.deepcopy(receipt)
-            r["transitions_export"].update(sha256=hashlib.sha256(b).hexdigest(), count=len(ls))
+            r["transitions_export"].update(sha256=hashlib.sha256(b).hexdigest(), count=len(ls),
+                                           by_record=dict(Counter_(x.get("record") for x in ls)))
             if patch:
                 patch(r)
             return r, b
@@ -80,7 +81,7 @@ class TestExportPairing(unittest.TestCase):
             "replay status count": (lambda ls: first(ls, status="provisional").__setitem__("status", "retracted"), None, "replay transitions by status"),
             "unknown disposition": (lambda ls: first(ls, disposition="held").__setitem__("disposition", "refused"), None, "not displayable"),
             "evicted": (lambda ls: first(ls, status="provisional").__setitem__("status", "evicted"), evicted_counts, "not emitted by the file replay"),
-            "mmsi": (lambda ls: ls[0].__setitem__("mmsi", "12"), None, "nine-digit"),
+            "mmsi": (lambda ls: first(ls, record="replay").__setitem__("mmsi", "12"), None, "nine-digit"),
             "final without replay": (lambda ls: first(ls, disposition="final").__setitem__("alert_id", "f" * 32), None, "no replay closed-gap"),
             "held with alert": (lambda ls: first(ls, disposition="held").__setitem__("alert_id", "a" * 32), None, "held gaps have no alert_id"),
             "two outcomes": (lambda ls: ls.append(dict(first(ls, disposition="censored"))), None, "two seam outcomes"),
@@ -88,6 +89,89 @@ class TestExportPairing(unittest.TestCase):
         for name, (fn, patch, msg) in cases.items():
             with self.subTest(name), self.assertRaisesRegex(ValueError, msg):
                 u3.build_snapshot(*rewrite(fn, patch), synthetic=True)
+
+
+def rewrite(receipt, blob, fn, patch=None):
+    """Edit export lines (and optionally the receipt), then re-pair digest and counts."""
+    ls = [json.loads(x) for x in blob.decode().splitlines()]
+    fn(ls)
+    b = "".join(json.dumps(x, sort_keys=True) + "\n" for x in ls).encode()
+    r = copy.deepcopy(receipt)
+    by = Counter_(x.get("record") for x in ls)
+    r["transitions_export"].update(sha256=hashlib.sha256(b).hexdigest(), count=len(ls), by_record=dict(by))
+    if patch:
+        patch(r)
+    return r, b
+
+
+def Counter_(it):
+    from collections import Counter
+    return Counter(it)
+
+
+def first(ls, **kw):
+    return next(x for x in ls if all(x.get(k) == v for k, v in kw.items()))
+
+
+class TestReviewFixes(unittest.TestCase):
+    """#100 review counterexamples (Shaahid and Aleena), one isolated case each."""
+
+    def setUp(self):
+        self.receipt, self.blob = fixture()
+
+    def refuse(self, pair, msg):
+        with self.assertRaisesRegex(ValueError, msg):
+            u3.build_snapshot(*pair, synthetic=False)
+
+    def test_receipt_source_must_match_the_export_envelope(self):
+        for name, patch in {
+            "day": lambda r: r["source"].__setitem__("day", "2023-12-31"),
+            "window": lambda r: r["source"].__setitem__("window_start", "2023-12-31T00:00:00+00:00"),
+            "snapshot": lambda r: r["source"].__setitem__("source_snapshot", "1" * 64),
+            "rows": lambda r: r["rows"].__setitem__("total", 999),
+            "config": lambda r: r.__setitem__("config_hash", "e" * 16),
+        }.items():
+            with self.subTest(name):
+                r = copy.deepcopy(self.receipt)
+                patch(r)
+                self.refuse((r, self.blob), "envelope")
+
+    def test_envelope_must_be_the_single_first_line(self):
+        self.refuse(rewrite(self.receipt, self.blob, lambda ls: ls.pop(0)), "envelope")
+        self.refuse(rewrite(self.receipt, self.blob, lambda ls: ls.append(ls.pop(0))), "envelope")
+        self.refuse(rewrite(self.receipt, self.blob, lambda ls: ls.insert(1, dict(ls[0]))), "envelope")
+
+    def test_every_record_falls_inside_the_bound_window(self):
+        def outside(ls):
+            first(ls, status="retracted")["at"] = "2024-01-03T00:30:00+00:00"
+        self.refuse(rewrite(self.receipt, self.blob, outside), "outside the export window")
+
+    def test_a_linked_seam_outcome_must_be_the_same_vessel(self):
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, disposition="censored").__setitem__("mmsi", "123456789")), "vessel")
+
+    def test_coverage_must_be_canonical_and_complete(self):
+        def invented(ls):
+            first(ls, disposition="final")["coverage_status"] = "invented"
+        def patch(r):
+            r["finalization"]["by_coverage"]["unknown"] -= 1
+        self.refuse(rewrite(self.receipt, self.blob, invented, patch), "coverage")
+
+    def test_by_record_must_match_the_actual_records(self):
+        r = copy.deepcopy(self.receipt)
+        r["transitions_export"]["by_record"] = {"envelope": 1, "replay": 999, "seam": 0}
+        self.refuse((r, self.blob), "by_record")
+
+    def test_event_ids_follow_the_disposition(self):
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, disposition="final").__setitem__("event_id", None)), "event_id")
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, disposition="censored").__setitem__("event_id", "e" * 32)), "event_id")
+
+    def test_timestamps_must_be_real_utc_calendar_times(self):
+        self.refuse(rewrite(self.receipt, self.blob,
+                            lambda ls: first(ls, status="retracted").__setitem__("at", "2024-02-30T00:00:00+00:00")),
+                    "UTC timestamp")
 
 
 class TestFeed(unittest.TestCase):
@@ -138,16 +222,33 @@ class TestDayPanel(unittest.TestCase):
         days = {d["day"]: d for d in panel["days"]}
         self.assertEqual(len(days), 366)
         self.assertEqual(days["2024-01-02"], {"day": "2024-01-02", "gs14": "no accepted run", "gs05": "published"})
-        self.assertEqual(days["2024-02-05"], {"day": "2024-02-05", "gs14": "evaluated", "gs05": "not published"})
+        self.assertEqual(days["2024-02-05"], {"day": "2024-02-05", "gs14": "evaluated",
+                                              "gs05": "no publication in supplied receipts"})
         self.assertNotIn("PARTIAL", json.dumps(panel))
         self.assertNotIn("absent", json.dumps(panel).lower())
 
     def test_unrecognised_gs14_files_become_a_fault_not_a_guess(self):
         base = json.loads(GS14.read_text())
+        m = base["missing_days"]
+        dup_missing = dict(base, missing_days=m[:-1] + [m[0]])
+        bad_date = dict(base, missing_days=m[:-1] + ["2024-13-45"])
+        no_rule = {k: v for k, v in base.items() if k != "rule"}
+        no_hash = {k: v for k, v in base.items() if k != "config_hash"}
         for name, change in (("kind", {"kind": "other"}), ("year", {"year": 2023}),
-                             ("sum", {"days_expected": 365})):
+                             ("sum", {"days_expected": 365}),
+                             ("expected not 366", {"days_expected": 365, "days_evaluated_once": 28}),
+                             ("duplicate missing day", dup_missing), ("invalid date", bad_date),
+                             ("complete with missing", {"status": "complete"}),
+                             ("status word", {"status": "mostly"}),
+                             ("missing rule", None), ("missing config_hash", None)):
+            if name == "missing rule":
+                change, base_ = {}, no_rule
+            elif name == "missing config_hash":
+                change, base_ = {}, no_hash
+            else:
+                base_ = base
             with self.subTest(name):
-                panel = u3.day_panel(dict(base, **change), [])
+                panel = u3.day_panel(dict(base_, **change), [])
                 self.assertIn("fault", panel["gs14"])
                 self.assertNotIn("headline", panel["gs14"])
                 self.assertEqual(panel["days"], [])
@@ -158,6 +259,29 @@ class TestDayPanel(unittest.TestCase):
             with self.subTest(bad):
                 panel = u3.day_panel(json.loads(GS14.read_text()), [dict(run, **bad)])
                 self.assertEqual(panel["gs05"]["published"], [])
+
+    def test_a_valid_checker_output_with_a_duplicated_day_is_shown_not_faulted(self):
+        base = json.loads(GS14.read_text())
+        dup = "2024-02-10"
+        g = dict(base, days_evaluated_once=base["days_evaluated_once"] - 1,
+                 duplicated_days={dup: ["q1_month_run.json", "other_run.json"]})
+        panel = u3.day_panel(g, [])
+        self.assertNotIn("fault", panel["gs14"])
+        days = {d["day"]: d for d in panel["days"]}
+        self.assertEqual(days[dup]["gs14"], "evaluated by more than one run")
+        self.assertEqual(sum(d["gs14"] == "evaluated" for d in panel["days"]), g["days_evaluated_once"])
+        self.assertEqual(panel["gs14"]["duplicated"], 1)
+
+    def test_problems_and_rejected_runs_are_shown(self):
+        base = json.loads(GS14.read_text())
+        panel = u3.day_panel(dict(base, problems=["one problem"], runs_rejected={"x.json": "bad spec"}), [])
+        self.assertEqual(panel["gs14"]["problems"], ["one problem"])
+        self.assertEqual(panel["gs14"]["runs_rejected"], {"x.json": "bad spec"})
+
+    def test_one_receipt_proves_one_published_day_not_the_rest(self):
+        panel = u3.day_panel(json.loads(GS14.read_text()), [json.loads(GS05.read_text())])
+        self.assertEqual({d["gs05"] for d in panel["days"]}, {"published", "no publication in supplied receipts"})
+        self.assertNotIn("not published", json.dumps(panel))
 
     def test_december_baseline_days_never_count(self):
         panel = u3.day_panel(json.loads(GS14.read_text()), [])
@@ -204,6 +328,26 @@ class TestCli(unittest.TestCase):
             with mock.patch.object(u3, "ANCHOR", "0" * 64):
                 cli.main(["--receipt", str(rp), "--export", str(ep), "--out", str(Path(d) / "b.json")])
             self.assertEqual(json.loads((Path(d) / "b.json").read_text())["data_provenance"], "UNVERIFIED_RUN")
+
+    def test_snapshot_is_owner_only_from_creation_and_never_silently_replaced(self):
+        from unittest import mock
+        import os as os_
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_u3_snapshot as cli
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "u3.json"
+            with mock.patch.object(os_, "chmod", lambda *a, **k: None):  # no after-the-fact chmod
+                self.assertEqual(cli.main(["--synthetic", "--out", str(out)]), 0)
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            other = Path(d) / "race.json"
+            other.write_text("someone else")  # created by another writer
+            # Even if an existence check were fooled (a race), exclusive creation must refuse.
+            with mock.patch.object(Path, "exists", lambda self_: False):
+                self.assertEqual(cli.main(["--synthetic", "--out", str(other)]), 1)
+            self.assertEqual(other.read_text(), "someone else")
+            self.assertEqual(cli.main(["--synthetic", "--out", str(out), "--overwrite"]), 0)
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            self.assertIn("SYNTHETIC_FIXTURE", out.read_text())
 
     def test_default_snapshot_path_is_git_ignored(self):
         import subprocess

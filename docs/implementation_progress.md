@@ -1234,10 +1234,21 @@ checker's headline and rule, and fail closed on an unrecognised file.
 - Real inputs today: the per-day panel from the committed GS-14 file (29 of 366 evaluated, 337
   without an accepted run) and the GS-05 publication receipt (2024-01-02). The feed runs on a
   labelled synthetic fixture until T4's reviewed export exists.
-- Tests: `tests/test_u3_replay.py`, 19, observed failing first (each fail-closed case asserts
-  its own message); 24 mutations, all caught.
+- Review on #100 (Shaahid, Aleena) found accepted counterexamples; fixed test-first, one test
+  each: an export **envelope** (source, config hash, rows) must equal the receipt and bound every
+  record's times (a digest alone did not bind the run); linked seam outcomes must be the same
+  vessel; the full coverage set and `by_record` must reconcile; disposition-specific event IDs;
+  calendar-valid UTC times; the snapshot is created owner-only and exclusively; the day panel
+  faults on missing keys, non-366 years, duplicate/invalid/overlapping dates, the identity
+  once + missing + duplicated = 366, or a `status` that contradicts the file, shows duplicated
+  days, problems and rejected runs, and says "no publication in supplied receipts".
+- Tests: `tests/test_u3_replay.py`, 31, observed failing first (each fail-closed case asserts
+  its own message); 40 mutations: 37 caught, 3 equivalent (the build-level coverage-set check
+  behind the per-record coverage check; the 366 and once+missing+duplicated checks behind the
+  final evaluated-days reconciliation).
 - Not done: T4's export and its review (then pin `ANCHOR`); eviction (stays open in U3's
-  acceptance unless a scope change is approved). Not U3 acceptance.
+  acceptance unless a scope change is approved). Not U3 acceptance; the PR stays a draft until
+  T4's exporter and contract are reviewed.
 
 ## GS-12 — completed (T2)
 

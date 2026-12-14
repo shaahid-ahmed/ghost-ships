@@ -38,6 +38,7 @@
   .cells{display:grid;grid-template-columns:repeat(7,14px);gap:2px}
   .cell{width:14px;height:14px;border-radius:2px;background:var(--none);position:relative}
   .cell.eval{background:var(--ok)}
+  .cell.dup{background:var(--amber)}
   .cell.pub::after{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--accent)}
   .fault{color:var(--warn);font-weight:600}
   footer{color:var(--dim);font-size:12px;padding:0 16px 24px}
@@ -152,15 +153,20 @@ function days(){
   const byMonth = {};
   for (const x of d.days) (byMonth[x.day.slice(5, 7)] ||= []).push(x);
   const grid = Object.keys(byMonth).sort().map(m => `<div class="month"><b>${MONTHS[+m - 1]} 2024</b><div class="cells">${
-    byMonth[m].map(x => `<span class="cell ${x.gs14 === 'evaluated' ? 'eval' : ''} ${x.gs05 === 'published' ? 'pub' : ''}"
+    byMonth[m].map(x => `<span class="cell ${x.gs14 === 'evaluated' ? 'eval' : x.gs14 === 'evaluated by more than one run' ? 'dup' : ''} ${x.gs05 === 'published' ? 'pub' : ''}"
       data-day="${esc(x.day)}" title="${esc(x.day)}: GS-14 ${esc(x.gs14)}; GS-05 ${esc(x.gs05)}"></span>`).join('')}</div></div>`).join('');
   const pubs = d.gs05.published.map(p => `${esc(p.day)} (${esc(p.generation)}, snapshot ${esc(p.source_snapshot.slice(0, 12))}…)`).join('; ') || 'none';
+  const issues = [...g.problems.map(p => `problem: ${esc(p)}`),
+                  ...Object.entries(g.runs_rejected).map(([k, v]) => `rejected run ${esc(k)}: ${esc(v)}`)];
   $('day-panel').innerHTML = `
-    <dl><dt>Source 1</dt><dd>${esc(g.source)}: ${esc(g.evaluated)} evaluated, ${esc(g.missing)} without an accepted run (config ${esc(g.config_hash)})</dd>
+    <dl><dt>Source 1</dt><dd>${esc(g.source)}: ${esc(g.evaluated)} evaluated once, ${esc(g.duplicated)} evaluated by more than one run, ${esc(g.missing)} without an accepted run (config ${esc(g.config_hash)})</dd>
         <dt>Rule</dt><dd>${esc(g.rule)}</dd>
+        <dt>Problems</dt><dd>${issues.length ? `${issues.length}: ${issues.join('<br>')}` : 'none reported'}</dd>
         <dt>Source 2</dt><dd>${esc(d.gs05.source)}: ${pubs}</dd></dl>
-    <div class="note">${esc(g.note)} Green = evaluated by an accepted GS-14 run; blue dot = published
-      GS-05 generation; grey = neither. The two sources are different facts and are never added together.</div>
+    <div class="note">${esc(g.note)} ${esc(d.gs05.note)} Green = evaluated once by an accepted GS-14 run;
+      amber = evaluated by more than one run; blue dot = a published GS-05 generation in the supplied
+      receipts; grey = no accepted run and no publication in the supplied receipts. The two sources are
+      different facts and are never added together.</div>
     <div class="months">${grid}</div>`;
 }
 fetch(URL_)

@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -37,8 +38,6 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     out = Path(args.out)
     try:
-        if out.exists() and not args.overwrite:
-            raise FileExistsError(f"{out} exists; pass --overwrite to replace it")
         if args.synthetic:
             receipt, text = u3.synthetic_fixture()
             doc = u3.build_snapshot(receipt, text.encode(), synthetic=True)
@@ -51,9 +50,21 @@ def main(argv=None) -> int:
     except (ValueError, KeyError, FileExistsError, FileNotFoundError) as exc:
         print(f"snapshot not written: {exc!r}", file=sys.stderr)
         return 1
+    text = json.dumps(doc, sort_keys=True)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(doc, sort_keys=True))
-    os.chmod(out, 0o600)
+    try:
+        if args.overwrite:  # owner-only temp file in the same directory, then an atomic replace
+            fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=".u3-", suffix=".json")
+            with os.fdopen(fd, "w") as fh:
+                fh.write(text)
+            os.replace(tmp, out)
+        else:  # exclusive, owner-only creation: never replaces a file, even one created meanwhile
+            fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as fh:
+                fh.write(text)
+    except FileExistsError as exc:
+        print(f"snapshot not written: {exc!r} (pass --overwrite to replace it)", file=sys.stderr)
+        return 1
     print(json.dumps({"provenance": doc["data_provenance"], "alerts": len(doc["feed"]), "held": len(doc["held"]),
                       "days": doc["days"]["gs14"].get("headline") or doc["days"]["gs14"].get("fault")},
                      sort_keys=True))
