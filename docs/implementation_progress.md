@@ -1070,6 +1070,9 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   of gap-detector events with loaded dispositions, and gives it its own banner ("Q1 gaps:
   2024-02-05 (pilot day; close pairs: 2024-01-02) — …"). Not used: 2024-01-02 gaps, whose four-week
   baseline (December 2023) is outside the data, so every gap would be `unknown`.
+  `build_close_pair_snapshot.py` picks, by default, the pilot run whose events match U1's
+  reviewed `PILOT_ANCHOR`; if none does, it uses the newest run with a warning, and that layer
+  builds as `UNVERIFIED_RUN`.
 - `dashboard/u2_close_pairs.html`: one layer at a time, chosen with the Detector filter; the other
   layer is never drawn, and the banner always names the active layer's day and provenance.
   Close pairs: candidate view by default, all four statuses selectable and counted, separation
@@ -1078,10 +1081,8 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   escaped.
 - Tests: `tests/test_ui_close_pairs.py` (display records, snapshot reconciliation and tamper
   cases, CLI, page copy, headless-browser default view/paging/escaping) and three Spark tests in
-  `tests/test_close_pairs_silver.py`. Each of 29 deliberate mutations made them fail. Three
-  survivors are not defects: an unbounded "next page" (the button is disabled on the last page),
-  a page-side close-pair detector filter that the builder already guarantees, and a wording change
-  in the not-loaded note.
+  `tests/test_close_pairs_silver.py`, plus a board status-line guard in `tests/test_doc_sync.py`.
+  Mutation check: 34 deliberate mutations, re-run against the final code: 31 caught, 3 survivors judged not to be defects (an unbounded "next page", unreachable because the button is disabled on the last page; a page-side close-pair filter the builder already guarantees; a wording change in the not-loaded note).
 
 **YARN display run, 2024-01-02 (2026-12-14).** Run by T2 from code `54cfde2` as
 `application_1788279331828_16667` (`master=yarn`, Spark 3.5.3; saved status FINISHED/SUCCEEDED;
@@ -1096,7 +1097,7 @@ GS-17 completion stays gated on the full U2–U4 ladder (GS-09 and GS-10 include
   `docs/gs07_display_extract_yarn_status.txt` (verbatim), pinned in `close_pair_snapshot.ANCHOR`
   and by `TestCommittedDisplayRun`.
 - Built locally with the reviewed U1 pilot run as the gap layer, both layers are `PILOT_SAMPLE`.
-  In headless Chrome the default view drew 494 candidate markers (cap 500); "all statuses" pages
+  In headless Chrome, on that verified build, the default view drew 494 candidate markers (cap 500); "all statuses" pages
   as 39 pages of at most 500; the gap layer drew 217 rows and 119 markers, as in U1.
 - The real run exposed one builder mistake, fixed test-first: the builder required the extract's
   code sha to equal the GS-07 run's, but the extract necessarily runs newer code. The events

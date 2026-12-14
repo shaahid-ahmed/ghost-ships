@@ -453,6 +453,26 @@ class TestBuildCli(unittest.TestCase):
             self.assertEqual(layer["data_provenance"], "UNVERIFIED_RUN")  # hermetic: no raw files
             self.assertIn("gap layer", r.stdout)
 
+    def test_default_gap_run_prefers_the_reviewed_pilot_over_a_newer_run(self):
+        from unittest import mock
+        from ghost_ships.ui import snapshot as u1
+        from test_ui_snapshot import standard_events, write_run
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_close_pair_snapshot as cli
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "q1_pilot"
+            pilot = write_run(root, standard_events())
+            newer = root / "run-99991231T000000Z"
+            newer.mkdir()
+            (newer / "events.jsonl").write_text((pilot / "events.jsonl").read_text() + "\n")
+            anchor = dict(u1.PILOT_ANCHOR, events_sha256=sha(pilot / "events.jsonl"))
+            with mock.patch.object(u1, "PILOT_ANCHOR", anchor):
+                self.assertEqual(cli.pick_gap_run(root), (pilot, None))
+            run, warning = cli.pick_gap_run(root)  # no run carries the reviewed digest
+            self.assertEqual(run, newer)
+            self.assertIn("not the reviewed pilot", warning)
+            self.assertEqual(cli.pick_gap_run(Path(tmp) / "none")[0], None)
+
     def test_fails_nonzero_without_writing_on_inconsistent_inputs(self):
         import subprocess
         with tempfile.TemporaryDirectory() as tmp:
