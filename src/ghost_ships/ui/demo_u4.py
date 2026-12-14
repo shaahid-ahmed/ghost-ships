@@ -181,6 +181,80 @@ def _scalar(value, where: str):
     raise ValueError(f"{where} is not a scalar")
 
 
+def _eq(name: str, what: str, left, right) -> None:
+    if left != right:
+        raise ValueError(f"{name}: {what} does not balance ({left} != {right})")
+
+
+def _q1(d, n):
+    st, acc = d["in_study"], d["event_accounting"]
+    by = st["final_by_coverage"]
+    _eq(n, "counted gaps vs final_by_coverage", st["counted_gaps"], sum(by.values()))
+    for k in by:
+        _eq(n, f"per_day {k} vs final_by_coverage", sum(day.get(k, 0) for day in st["per_day"].values()), by[k])
+    _eq(n, "event_accounting buckets vs total", sum(acc["buckets"].values()), acc["total"])
+    _eq(n, "event_accounting total vs events_total", acc["total"], d["events_total"])
+    _eq(n, "censored_on_eval_days", st["censored_on_eval_days"], acc["buckets"]["censored_on_eval_days"])
+    _eq(n, "counted bucket", st["counted_gaps"], acc["buckets"]["counted"])
+    _eq(n, "unknown_fraction", round(by["unknown"] / st["counted_gaps"], 4), st["unknown_fraction"])
+
+
+def _controls(d, n):
+    for k, c in d["controls"].items():
+        if "passed" in c and not 0 <= c["passed"] <= c["cases"]:
+            raise ValueError(f"{n}: controls.{k}.passed out of range")
+
+
+def _gs07(d, n):
+    sm, sel, dp = d["summary"], d["selection"], d["day_parity"]
+    _eq(n, "segments vs events.count", sm["segments"], d["events"]["count"])
+    _eq(n, "segments vs segments_by_status", sum(sm["segments_by_status"].values()), sm["segments"])
+    _eq(n, "segments vs segments_by_evidence", sum(sm["segments_by_evidence"].values()), sm["segments"])
+    if not sel["selected"] <= sel["in_box"] <= sel["input_rows"]:
+        raise ValueError(f"{n}: selection counts do not balance")
+    if dp["equal"] is not True or (dp["missing"], dp["extra"], dp["duplicates"]) != (0, 0, 0):
+        raise ValueError(f"{n}: day parity does not balance")
+    _eq(n, "day parity contacts", dp["oracle_contacts"], sm["exact_contacts"])
+
+
+def _frame07(d, n):
+    _eq(n, "flagged + unflagged vs frame_units", d["flagged"] + d["unflagged"], d["frame_units"])
+    _eq(n, "strata vs frame_units", sum(d["by_slice_and_stratum"].values()), d["frame_units"])
+    if d["frame_units"] > d["counts"]["units"]:
+        raise ValueError(f"{n}: frame units do not balance")
+
+
+def _gs08(d, n):
+    _eq(n, "rows vs selection.input_rows", d["counts"]["rows"], d["selection"]["input_rows"])
+
+
+def _gs09(d, n):
+    f, r = d["finalization"], d["replay"]
+    _eq(n, "by_coverage vs finalized", sum(f["by_coverage"].values()), f["finalized"])
+    _eq(n, "finalized + held vs closed_gaps", f["finalized"] + f["held"], f["closed_gaps"])
+    _eq(n, "transitions vs by_status", sum(r["by_status"].values()), r["transitions_total"])
+    _eq(n, "censored vs provisional transitions", f["censored"], r["by_status"]["provisional"])
+
+
+def _gs14(d, n):
+    _eq(n, "evaluated + missing vs expected", d["days_evaluated_once"] + d["days_missing"], d["days_expected"])
+    _eq(n, "missing_days list", len(d["missing_days"]), d["days_missing"])
+
+
+def _gfw(d, n):
+    for k in ("gaps", "encounters"):
+        ds = d["datasets"][k]
+        if not 0 <= ds["fetched"] <= ds["total_reported"]:
+            raise ValueError(f"{n}: datasets.{k}.fetched out of range")
+
+
+# Cross-field accounting checked before any value from these receipts is shown.
+INVARIANTS = {"q1_month_run.json": _q1, "q1_injected_controls.json": _controls,
+              "gs07_silver_day_parity_yarn_run.json": _gs07, "gs07_review_frame_2024-01-02.json": _frame07,
+              "gs08_silver_day_yarn_run.json": _gs08, "gs09_file_replay_seam_run.json": _gs09,
+              "gs14_completeness_2024.json": _gs14, "gfw_probe_acceptance_summary.json": _gfw}
+
+
 class _Receipts:
     def __init__(self, docs: Path):
         self.docs, self.cache = docs, {}
@@ -188,7 +262,14 @@ class _Receipts:
     def load(self, name: str):
         if name not in self.cache:
             raw = (self.docs / name).read_bytes()
-            self.cache[name] = (json.loads(raw), hashlib.sha256(raw).hexdigest())
+            doc = json.loads(raw)
+            check = INVARIANTS.get(name)
+            if check is not None:
+                try:
+                    check(doc, name)
+                except (KeyError, TypeError, ZeroDivisionError) as exc:
+                    raise ValueError(f"{name}: accounting fields missing, so it does not balance ({exc!r})")
+            self.cache[name] = (doc, hashlib.sha256(raw).hexdigest())
         return self.cache[name]
 
 
@@ -200,12 +281,16 @@ def _metric(rc: _Receipts, spec) -> dict:
         n, d = vals(num), vals(den)
         if not all(type(x) in (int, float) for x in n + d) or sum(d) <= 0:
             raise ValueError(f"{name}: ratio inputs must be numbers with a positive denominator")
+        if not 0 <= sum(n) <= sum(d):
+            raise ValueError(f"{name}: share {num} / {den} out of range [0, 1]")
         return {"label": label, "value": round(sum(n) / sum(d), 4), "kind": "ratio",
                 "receipt": f"docs/{name}", "receipt_sha256": sha, "numerator": num, "denominator": den}
     label, name, path, *fmt = spec
     doc, sha = rc.load(name)
     out = {"label": label, "value": _scalar(_get(doc, path), f"{name}:{path}"),
            "receipt": f"docs/{name}", "receipt_sha256": sha, "path": path}
+    if type(out["value"]) in (int, float) and out["value"] < 0:
+        raise ValueError(f"{name}:{path} out of range (negative)")
     if fmt:
         if fmt != ["fraction"] or type(out["value"]) not in (int, float) or not 0 <= out["value"] <= 1:
             raise ValueError(f"{name}:{path} is not a fraction in [0, 1]")
@@ -240,45 +325,113 @@ def build(root: Path) -> dict:
             "views": views, "gfw": gfw}
 
 
+SUMMARY_KIND = "gs17_u2_calibration_summary"
+SUMMARY_FIELDS = ("kind", "mode", "protocol_id", "reviewers", "review_fingerprint", "evidence_bundle_sha256",
+                  "merged_sha256", "status", "units", "unresolved", "agreement_rate", "labels_by_stratum_kind",
+                  "weighted", "weighted_note")
+LABELS = ("pattern_supported", "pattern_not_supported", "insufficient_evidence", "unresolved")
+STRATUM_KINDS = ("flagged", "unflagged")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HANDLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$")
+
+
+def _check_summary(doc: dict) -> None:
+    """Strict schema for the public calibration summary: exact fields, types and internal consistency."""
+    if not isinstance(doc, dict) or set(doc) != set(SUMMARY_FIELDS):
+        extra = sorted(set(doc) - set(SUMMARY_FIELDS)) if isinstance(doc, dict) else []
+        raise ValueError(f"calibration summary has unexpected or missing fields {extra}")
+    if doc["kind"] != SUMMARY_KIND or doc["mode"] != "calibration":
+        raise ValueError("not a calibration summary")
+    for k in ("review_fingerprint", "evidence_bundle_sha256", "merged_sha256"):
+        if not isinstance(doc[k], str) or not HEX64.match(doc[k]):
+            raise ValueError(f"calibration summary {k} is not a sha256")
+    if not isinstance(doc["protocol_id"], str) or not re.match(r"^[A-Za-z0-9._-]{1,80}$", doc["protocol_id"]):
+        raise ValueError("calibration summary protocol_id is malformed")
+    rv = doc["reviewers"]
+    if not (isinstance(rv, list) and len(rv) == 2 and len(set(rv)) == 2
+            and all(isinstance(r, str) and HANDLE.match(r) for r in rv)):
+        raise ValueError("calibration summary needs two distinct reviewer handles")
+    units, unresolved, rate = doc["units"], doc["unresolved"], doc["agreement_rate"]
+    if type(units) is not int or units <= 0 or type(unresolved) is not int or not 0 <= unresolved <= units:
+        raise ValueError("calibration summary unit counts out of range")
+    if type(rate) not in (int, float) or not 0 <= rate <= 1:
+        raise ValueError("calibration summary agreement_rate out of range")
+    by = doc["labels_by_stratum_kind"]
+    if not isinstance(by, dict) or not set(by) <= set(STRATUM_KINDS) or not by:
+        raise ValueError("calibration summary stratum kinds are unexpected")
+    total = 0
+    for counts in by.values():
+        if not isinstance(counts, dict) or not set(counts) <= set(LABELS):
+            raise ValueError("calibration summary labels are unexpected")
+        if not all(type(c) is int and c > 0 for c in counts.values()):
+            raise ValueError("calibration summary label counts out of range")
+        total += sum(counts.values())
+    _eq("calibration summary", "label counts vs units", total, units)
+    _eq("calibration summary", "unresolved vs unresolved labels",
+        sum(c.get("unresolved", 0) for c in by.values()), unresolved)
+    if doc["status"] != ("needs_adjudication" if unresolved else "resolved"):
+        raise ValueError("calibration summary status does not balance with unresolved")
+    if (doc["weighted"] is None) != bool(unresolved):
+        raise ValueError("calibration summary weighted estimate does not balance with unresolved")
+    if doc["weighted"] is not None and not (isinstance(doc["weighted"], dict) and all(
+            isinstance(k, str) and (v is None or type(v) in (int, float)) for k, v in doc["weighted"].items())):
+        raise ValueError("calibration summary weighted estimate is not a flat numeric record")
+    if not isinstance(doc["weighted_note"], str) or len(doc["weighted_note"]) > 200:
+        raise ValueError("calibration summary weighted_note is malformed")
+
+
 def _calibration(docs: Path, name: str) -> dict:
     path = docs / name
     if not path.exists():
         return {"status": "pending", "text": "Two-reviewer calibration labels not merged yet."}
     raw = path.read_bytes()
     doc = json.loads(raw)
-    if doc.get("kind") != "gs17_u2_calibration_summary":
-        raise ValueError(f"{name} is not a U2 calibration summary")
     text = json.dumps(doc)
     if NINE_DIGITS.search(text) or "gs07-artifact:" in text or "gs06:" in text:
         raise ValueError(f"{name} must be identifier-free (no refs, no MMSIs)")
+    _check_summary(doc)
     return {"status": "merged", "receipt": f"docs/{name}", "receipt_sha256": hashlib.sha256(raw).hexdigest(),
-            "summary": doc}
+            "summary": {k: doc[k] for k in SUMMARY_FIELDS}}
 
 
 MERGE_SCHEMA = "gs17-u2-merge-v1"
 
 
-def calibration_summary(merged: dict, *, protocol_id: str, reviewers: list) -> dict:
-    """Identifier-free summary of a private U2 calibration merge: counts only, no unit refs or votes."""
+def calibration_summary(merged: dict, *, protocol_id: str, reviewers: list, merged_sha256: str = "0" * 64) -> dict:
+    """Identifier-free summary of a private U2 calibration merge: counts only, no unit refs or votes.
+
+    The merge is checked against itself first (non-empty, agreement recomputed from each unit's
+    ``agreed`` flag, unresolved list equal to the units without a label). ``merged_sha256`` names the
+    private merged file, so the summary can be re-derived from preserved evidence.
+    """
     if merged.get("schema") != MERGE_SCHEMA or merged.get("mode") != "calibration":
         raise ValueError("only a U2 calibration merge can be summarised here")
+    units = merged["units"]
+    if not units:
+        raise ValueError("an empty merge cannot be summarised")
+    if merged["agreement_rate"] != sum(bool(u["agreed"]) for u in units) / len(units):
+        raise ValueError("merge agreement_rate does not match its units")
+    if sorted(merged["unresolved"]) != sorted(u["unit"] for u in units if u["label"] is None):
+        raise ValueError("merge unresolved list does not match its units")
     by_kind = {}
-    for u in merged["units"]:
+    for u in units:
         kind = u["stratum"].split(":", 1)[0]
         label = u["label"] if u["label"] is not None else "unresolved"
         by_kind.setdefault(kind, {}).setdefault(label, 0)
         by_kind[kind][label] += 1
     unresolved = len(merged["unresolved"])
-    return {"kind": "gs17_u2_calibration_summary", "mode": "calibration", "protocol_id": protocol_id,
-            "reviewers": list(reviewers), "review_fingerprint": merged["review_fingerprint"],
-            "evidence_bundle_sha256": merged["evidence_bundle_sha256"], "status": merged["status"],
-            "units": len(merged["units"]), "unresolved": unresolved,
-            "agreement_rate": merged["agreement_rate"],
-            "labels_by_stratum_kind": {k: dict(sorted(v.items())) for k, v in sorted(by_kind.items())},
-            "weighted": merged["weighted"],
-            "weighted_note": ("not computed: GS-10 weights only fully resolved sets; "
-                              f"{unresolved} unit(s) await adjudication") if unresolved else
-                             "GS-10 weighted estimate over the calibration draw (not an evaluation result)"}
+    out = {"kind": SUMMARY_KIND, "mode": "calibration", "protocol_id": protocol_id,
+           "reviewers": list(reviewers), "review_fingerprint": merged["review_fingerprint"],
+           "evidence_bundle_sha256": merged["evidence_bundle_sha256"], "merged_sha256": merged_sha256,
+           "status": merged["status"], "units": len(units), "unresolved": unresolved,
+           "agreement_rate": merged["agreement_rate"],
+           "labels_by_stratum_kind": {k: dict(sorted(v.items())) for k, v in sorted(by_kind.items())},
+           "weighted": merged["weighted"],
+           "weighted_note": ("not computed: GS-10 weights only fully resolved sets; "
+                             f"{unresolved} unit(s) await adjudication") if unresolved else
+                            "GS-10 weighted estimate over the calibration draw (not an evaluation result)"}
+    _check_summary(out)
+    return out
 
 
 BANNED = ("smuggl", "illegal", "guilty", "crime", "criminal", "spoof", "dark fleet", "evad", "suspicious")
@@ -288,7 +441,7 @@ def page_problems(html: str) -> list:
     """Honesty checks for the static page (the data's limits text is checked in build tests)."""
     low = html.lower()
     out = [f"intent wording {w!r}" for w in BANNED if w in low]
-    for need in ("Global Fishing Watch", "not a full year", "receipt", "unknown"):
+    for need in ("Global Fishing Watch", "not a full year", "receipt", "unknown", "local-only"):
         if need.lower() not in low:
             out.append(f"page lacks {need!r}")
     if NINE_DIGITS.search(html):

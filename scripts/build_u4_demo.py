@@ -6,12 +6,14 @@
 
 Every value is read from a named path in a receipt under docs/ and carries that receipt's
 sha256 (see ghost_ships.ui.demo_u4). A missing path, a non-scalar value, an identifier-like
-string or a zero denominator refuses the build; nothing is filled in by hand. Scope is one
-development month and single days, not a full year.
+string, a zero denominator or a receipt whose own accounting does not balance refuses the build;
+nothing is filled in by hand. Scope is one development month and single days, not a full year.
+LOCAL-ONLY: this page is not part of the public presentation build (scripts/build_presentation_site.py).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -31,12 +33,14 @@ def main(argv=None) -> int:
     if args.calibration_merged:
         if not args.calibration_record:
             ap.error("--calibration-merged needs --calibration-record")
-        merged = json.loads(args.calibration_merged.read_text())
+        merged_raw = args.calibration_merged.read_bytes()
+        merged = json.loads(merged_raw)
         rec = json.loads(args.calibration_record.read_text())
         if rec.get("fingerprint") != merged.get("review_fingerprint"):
             raise SystemExit("merge and calibration record are for different review sets")
         summary = u4.calibration_summary(merged, protocol_id=rec["protocol"]["id"],
-                                         reviewers=rec["protocol"]["reviewers"])
+                                         reviewers=rec["protocol"]["reviewers"],
+                                         merged_sha256=hashlib.sha256(merged_raw).hexdigest())
         out = ROOT / "docs" / "u2_calibration_gs07_summary.json"
         out.write_text(json.dumps(summary, indent=1, sort_keys=True) + "\n")
         print(f"wrote {out} (status {summary['status']}, {summary['unresolved']} unresolved)")

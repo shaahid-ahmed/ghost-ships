@@ -52,7 +52,8 @@
 this directory with make ui. Nothing below is data.</div>
 <header>
   <h1>Ghost Ships — bounded demo</h1>
-  <div class="sub">UI iteration <strong>U4</strong> (GS-17), bounded build: one view per research
+  <div class="sub">UI iteration <strong>U4</strong> (GS-17), <strong>local-only</strong> bounded build, served from a
+  team member's checkout and not published: one view per research
   question, built from what has actually run. This is <strong>not a full year</strong>. Every number
   is read from a committed receipt; hover or read the line under it for the receipt file and path.
   Results are candidates for human review; unknown and censored outcomes are shown, never hidden.</div>
@@ -152,7 +153,7 @@ fetch("data/u4_demo.json").then(r => { if (!r.ok) throw new Error(r.status); ret
   DATA = d;
   const banner = document.getElementById("scope-banner");
   banner.className = "banner";
-  banner.textContent = "BOUNDED DEMO — " + d.scope + ". Every number links to its receipt.";
+  banner.textContent = "LOCAL-ONLY BOUNDED DEMO — " + d.scope + ". Not part of the public presentation build. Every number links to its receipt.";
   const nav = document.getElementById("tabs");
   const names = d.views.map(v => v.question.split(" ")[0]).concat(["GFW"]);
   names.forEach((n, i) => {
