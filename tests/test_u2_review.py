@@ -463,6 +463,16 @@ class TestCli(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn('"status": "resolved"', r.stdout)
             self.assertEqual(json.loads((d / "merged.json").read_text())["mode"], "calibration")
+            # A disagreement leaves a unit unresolved (label None); the CLI summary must still print.
+            first = sorted(i for s_ in rs["draw"].values() for i in s_["ids"])[0]
+            (d / "reviewer-b2.json").write_text(json.dumps(vote_doc(
+                rs, sha, "reviewer-b", lambda i: "insufficient_evidence" if i == first else "pattern_supported")))
+            r = self.run_cli("merge", "--review-set", str(d / "cal.json"), "--votes", str(d / "reviewer-a.json"),
+                             "--votes", str(d / "reviewer-b2.json"), "--out", str(d / "merged2.json"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            summary = json.loads(r.stdout)
+            self.assertEqual((summary["status"], summary["unresolved"]), ("needs_adjudication", 1))
+            self.assertEqual(summary["labels"]["unresolved"], 1)
 
     def test_events_that_are_not_the_reviewed_file_are_refused(self):
         w = world()
