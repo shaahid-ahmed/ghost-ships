@@ -1128,32 +1128,6 @@ Not done yet:
 - Not U2 acceptance: no two-reviewer labelling or label export with sampling weights (GS-10), no
   dev-month output, one day and region only.
 
-### GS-07 review units for GS-10 (T2 slice of GS-17; rules agreed on #11)
-
-Seshank (T5) agreed on #11 to the GS-07 grouping proposed there (and Aleena's matching GS-06 one).
-- `ghost_ships.detectors.close_pairs_review` consumes GS-10's `validation.development` inventory
-  of a reviewed GS-07 segment file and returns manifest-ready units (`id`, `group`, `vessels`,
-  `slice`, `stratum`) plus a private member list. Rules: one unordered pair's segments join while
-  each next starts within `validation.review_unit_gap_minutes` (60) of the run's latest end;
-  flagged = any `candidate` (`all_candidate`/`mixed` × span band × cluster degree); N1 = all
-  `below_min_span` with grouped extent >= `encounter_min_hours`; excluded and counted:
-  `abstention_only`, `censored_open`, `contains_abstention`, `short_proximity`,
-  `outside_slices`, `straddles_slice`.
-- `scripts/gs07_review_frame.py` checks the segment file against the reviewed receipt (through
-  GS-10's inventory), then writes the frame once, owner-only, and an identifier-free summary.
-- Reviewed 2024-01-02 day (`docs/gs07_review_frame_2024-01-02.json`, one `development` window):
-  19,168 segments -> 4,556 units; 410 flagged (211 all-candidate, 199 mixed; span 211 / 147 / 52;
-  degree 11 / 43 / 356) and 385 N1 in the frame; 3,473 short proximity, 195 containing an
-  abstention, 55 censored and 38 abstention-only excluded. Sensitivity: 30 min -> 5,402 units
-  (415 flagged), 120 min -> 3,682 (407).
-- Correction: the counts first posted on #11 came from an ad-hoc script that measured the gap
-  from the last-sorted segment's end, not the run's latest end. Overlapping segments of one pair
-  (confident and unknown evidence are stitched separately) made it split more: 4,573 units and
-  411 flagged instead of 4,556 and 410. The committed code is the rule as stated; #11 is corrected.
-- Not done: N2 threshold near-misses (needs a detector re-run on the fix packet); no frozen
-  calibration/holdout windows, rubric or reviewers (GS-10); nothing labelled. The shared key
-  `review_unit_gap_minutes` needs the PO's approval.
-
 ## GS-12 — completed (T2)
 
 Completed on the product owner's decision on #13 (2026-12-12): the one-day pilot map meets
