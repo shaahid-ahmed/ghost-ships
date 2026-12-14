@@ -51,14 +51,19 @@ def main(argv=None) -> int:
     d.add_argument("--flagged", type=int, required=True)
     d.add_argument("--unflagged", type=int, required=True)
     d.add_argument("--seed", type=int, required=True, help="must differ from validation.sampling_seed")
+    d.add_argument("--allocation", choices=sorted(u2.ALLOCATIONS), default="proportional",
+                   help="floor1 = at least one unit per non-empty stratum (GS-10 on #11)")
     d.add_argument("--config", default=str(ROOT / "configs/config.yaml"))
     d.add_argument("--out", required=True)
     b = sub.add_parser("bundle")
     b.add_argument("--review-set", required=True)
     b.add_argument("--frame", required=True)
-    b.add_argument("--events", required=True, help="PRIVATE reviewed GS-07 events.jsonl")
-    b.add_argument("--receipt", default=str(ROOT / "docs/gs07_silver_day_parity_yarn_run.json"))
-    b.add_argument("--display", required=True, help="PRIVATE display.jsonl from gs07_display_extract.py")
+    b.add_argument("--events", required=True, help="PRIVATE reviewed events.jsonl (GS-07 segments or GS-06 gaps)")
+    b.add_argument("--receipt", default=str(ROOT / "docs/gs07_silver_day_parity_yarn_run.json"),
+                   help="GS-07: the reviewed day receipt")
+    b.add_argument("--display", help="GS-07 only: PRIVATE display.jsonl from gs07_display_extract.py")
+    b.add_argument("--record", default=str(ROOT / "docs/q1_month_run.json"),
+                   help="GS-06: the reviewed month record (canonical events digest)")
     b.add_argument("--approved", default=str(u2.APPROVED))
     b.add_argument("--out", default=str(ROOT / "dashboard/data/u2_review_bundle.json"))
     b.add_argument("--overwrite", action="store_true")
@@ -74,21 +79,33 @@ def main(argv=None) -> int:
             import yaml
             seed = yaml.safe_load(Path(args.config).read_text())["validation"]["sampling_seed"]
             rec = u2.calibration_draw(_read(args.frame), _read(args.protocol), flagged=args.flagged,
-                                      unflagged=args.unflagged, seed=args.seed, config_seed=seed)
+                                      unflagged=args.unflagged, seed=args.seed, config_seed=seed,
+                                      allocation=args.allocation)
             _write_once(args.out, rec)
             print(json.dumps({"mode": rec["mode"], "fingerprint": rec["fingerprint"],
                               "drawn": {s: len(v["ids"]) for s, v in rec["draw"].items()},
                               "not_drawn": rec["not_drawn"]}, indent=1, sort_keys=True))
         elif args.cmd == "bundle":
             rs = u2.load_review_set(args.review_set, approved_path=args.approved)
-            receipt = _read(args.receipt)
-            inv = development.inventory(Path(args.events).read_bytes(), detector="gs07",
-                                        source_snapshot=receipt["selection"]["source_snapshot"],
-                                        config_hash=receipt["config_hash"],
-                                        expected_sha256=receipt["events"]["sha256"],
-                                        max_records=receipt["events"]["count"])
-            display = [json.loads(x) for x in Path(args.display).read_text().splitlines() if x.strip()]
-            bundle = u2.build_bundle(rs, _read(args.frame), inv, display)
+            frame = _read(args.frame)
+            if frame.get("kind") == "gs06_review_frame":
+                rec = _read(args.record)
+                inv = development.inventory(Path(args.events).read_bytes(), detector="gs06",
+                                            source_snapshot=rec["source_snapshot"], config_hash=rec["config_hash"],
+                                            expected_sha256=rec["events_sha256"], max_records=rec["events_total"],
+                                            digest_mode="gs06-canonical")
+                display = None
+            else:
+                receipt = _read(args.receipt)
+                inv = development.inventory(Path(args.events).read_bytes(), detector="gs07",
+                                            source_snapshot=receipt["selection"]["source_snapshot"],
+                                            config_hash=receipt["config_hash"],
+                                            expected_sha256=receipt["events"]["sha256"],
+                                            max_records=receipt["events"]["count"])
+                if not args.display:
+                    raise ValueError("--display is required for a GS-07 frame")
+                display = [json.loads(x) for x in Path(args.display).read_text().splitlines() if x.strip()]
+            bundle = u2.build_bundle(rs, frame, inv, display)
             out = Path(args.out)
             if out.exists() and not args.overwrite:
                 raise FileExistsError(f"{out} exists; pass --overwrite to replace it")
@@ -96,8 +113,9 @@ def main(argv=None) -> int:
             out.write_text(json.dumps(bundle, sort_keys=True))
             os.chmod(out, 0o600)
             print(json.dumps({"mode": bundle["mode"], "review_fingerprint": bundle["review_fingerprint"],
-                              "units": len(bundle["units"]),
-                              "segments": sum(len(u["segments"]) for u in bundle["units"])}, sort_keys=True))
+                              "detector": bundle["detector"], "units": len(bundle["units"]),
+                              "members": sum(len(u.get("segments") or u.get("gaps")) for u in bundle["units"])},
+                             sort_keys=True))
         else:
             rs = u2.load_review_set(args.review_set, approved_path=args.approved)
             merged = u2.merge(rs, [_read(p) for p in args.votes],

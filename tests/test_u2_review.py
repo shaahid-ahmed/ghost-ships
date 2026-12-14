@@ -108,6 +108,88 @@ class TestCalibrationDraw(unittest.TestCase):
                                     seed=7, config_seed=2024)
 
 
+def many_strata_frame():
+    """18 flagged strata of uneven size (one large, many singletons) plus one unflagged stratum."""
+    units, n = [], 0
+    sizes = [40] + [1] * 8 + [3] * 9
+    for k, size in enumerate(sizes):
+        for _ in range(size):
+            units.append({"id": f"u{n:04d}", "group": f"u{n:04d}", "vessels": [f"36720{n:04d}"],
+                          "slice": "development", "stratum": f"flagged:s{k:02d}"})
+            n += 1
+    for _ in range(25):
+        units.append({"id": f"u{n:04d}", "group": f"u{n:04d}", "vessels": [f"36720{n:04d}"],
+                      "slice": "development", "stratum": "unflagged:n1_fragmented"})
+        n += 1
+    return {"units": sorted(units, key=lambda u: u["id"]), "receipt_sha256": "r" * 64,
+            "source_snapshot": SNAP, "config_hash": CFG, "rules": {}}
+
+
+class TestFloorOneAllocation(unittest.TestCase):
+    """Seshank on #11: floor-1 largest remainder, at least one unit per non-empty stratum."""
+
+    def test_every_non_empty_stratum_gets_at_least_one_and_totals_hold(self):
+        f = many_strata_frame()
+        rec = u2.calibration_draw(f, PROTOCOL, flagged=30, unflagged=20, seed=7, config_seed=2024,
+                                  allocation="floor1")
+        flagged = {s: q for s, q in rec["quotas"].items() if s.startswith("flagged:")}
+        self.assertEqual(len(flagged), 18)
+        self.assertTrue(all(q >= 1 for q in flagged.values()))
+        self.assertEqual(sum(flagged.values()), 30)
+        self.assertEqual(rec["quotas"]["unflagged:n1_fragmented"], 20)
+        self.assertEqual(rec["not_drawn"], {})
+        self.assertEqual(rec["allocation"], "floor1")
+        # the 12 units beyond the floor follow the strata's remaining size: the big one gets most
+        self.assertGreater(flagged["flagged:s00"], 5)
+        self.assertTrue(all(q <= p for s, q in flagged.items()
+                            for p in [sum(u["stratum"] == s for u in f["units"])]))
+
+    def test_floor_one_never_allocates_more_than_a_stratum_holds(self):
+        self.assertEqual(u2._allocate_floor1({"a": 1, "b": 1}, 4), {"a": 1, "b": 1})
+        self.assertEqual(u2._allocate_floor1({"a": 1, "b": 3, "c": 0}, 4), {"a": 1, "b": 3, "c": 0})
+
+    def test_proportional_allocation_leaves_small_strata_undrawn(self):
+        rec = u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=30, unflagged=20, seed=7,
+                                  config_seed=2024)
+        self.assertEqual(rec["allocation"], "proportional")
+        self.assertTrue(rec["not_drawn"])
+
+    def test_floor_one_needs_room_for_every_stratum_and_a_known_method(self):
+        with self.assertRaisesRegex(ValueError, "floor-1"):
+            u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=10, unflagged=20, seed=7,
+                                config_seed=2024, allocation="floor1")
+        with self.assertRaisesRegex(ValueError, "allocation"):
+            u2.calibration_draw(many_strata_frame(), PROTOCOL, flagged=30, unflagged=20, seed=7,
+                                config_seed=2024, allocation="other")
+
+    def test_census_takes_every_unit_of_a_small_unflagged_stratum(self):
+        f = many_strata_frame()
+        rec = u2.calibration_draw(f, PROTOCOL, flagged=30, unflagged=25, seed=7, config_seed=2024,
+                                  allocation="floor1")
+        self.assertEqual(len(rec["draw"]["unflagged:n1_fragmented"]["ids"]), 25)
+        self.assertEqual(rec["draw"]["unflagged:n1_fragmented"]["weight"], 1.0)
+
+
+class TestCommittedCalibrationProtocols(unittest.TestCase):
+    """Seshank's GS-10 settings for the calibration round (#11), committed verbatim."""
+
+    def test_protocols_carry_the_agreed_codes_reviewers_and_sizes(self):
+        g7 = json.loads((ROOT / "docs/u2_calibration_protocol_gs07.json").read_text())
+        g6 = json.loads((ROOT / "docs/u2_calibration_protocol_gs06.json").read_text())
+        self.assertEqual(g7["reason_codes"], ["side_by_side_slow", "passing_or_crossing", "berth_or_anchorage_context",
+                                              "separation_varies", "sparse_or_gappy_reports", "speed_unknown", "other"])
+        self.assertEqual(g6["reason_codes"], ["unexplained_silence", "reception_or_coverage_drop", "harbour_or_anchorage",
+                                              "normal_transit_across_gap", "sparse_baseline", "other"])
+        for g in (g6, g7):
+            self.assertEqual(g["reviewers"], ["seshxnk14", "vidnyu"])
+            self.assertEqual(g["adjudicator"], "shaahid-ahmed")
+            self.assertEqual((g["calibration"]["seed"], g["calibration"]["allocation"]), (7, "floor1"))
+            u2._protocol(g)  # loads as a protocol
+        self.assertEqual((g7["calibration"]["flagged"], g7["calibration"]["unflagged"]), (30, 20))
+        self.assertEqual((g6["calibration"]["flagged"], g6["calibration"]["unflagged"]), (30, 17))
+        self.assertIn("Never judge intent", g6["rubric"])
+
+
 class TestReviewSetGate(unittest.TestCase):
     def setUp(self):
         self.w = world()
@@ -368,10 +450,113 @@ class TestCli(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
 
 
+# ---- GS-06 bundles (gap units from coverage_gaps_review, #97) -----------------------------------
+
+CORE06 = {"south": 40.0, "north": 41.0, "west": -74.5, "east": -73.0}
+DEV06 = {"development": {"start": "2024-02-01T00:00:00Z", "end": "2024-03-01T00:00:00Z", "region": "test"}}
+PROTOCOL06 = dict(PROTOCOL, id="cal-gs06", reason_codes=["silence_observed", "peers_present", "few_peers_nearby", "other"])
+
+
+def gap06(v, day, start_h, end_h, cov="supported", sep_km=0.02):
+    t = lambda h: f"2024-02-{day:02d}T{int(h):02d}:{int(round((h % 1) * 60)):02d}:00Z"
+    ident = hashlib.sha256(f"{v}{day}{start_h}".encode()).hexdigest()[:32]
+    bins = max(1, int((end_h - start_h) * 4))
+    return {"participants": [v], "status": "final", "coverage_status": cov, "event_id": ident, "alert_id": None,
+            "source_snapshot": SNAP, "config_hash": CFG, "window_start": t(start_h), "window_end": t(end_h),
+            "geometry": {"type": "MultiPoint", "coordinates": [[-74.0, 40.5], [-74.0 + sep_km / 85, 40.5]]},
+            "evidence": {"duration_minutes": (end_h - start_h) * 60, "endpoint_separation_km": sep_km,
+                         "bin_minutes": 15, "peer_rule": "min_over_endpoints_inside_silence",
+                         "peer_counts": [7] * bins, "supported_bins": bins if cov == "supported" else 0,
+                         "supported_fraction": 1.0 if cov == "supported" else 0.0,
+                         "observed_mean_peers": 7.0, "baseline_mean_peers": 8.0, "baseline_windows": 4,
+                         "observed_to_baseline": 0.875 if cov == "supported" else 0.2,
+                         "reasons": []}}
+
+
+def world06():
+    from ghost_ships.detectors import coverage_gaps as cg
+    from ghost_ships.detectors import coverage_gaps_review as grv
+    rows = [gap06("367100001", 3, 2, 4), gap06("367100001", 3, 4.5, 6, "coverage_drop"),
+            gap06("367100002", 4, 1, 14, sep_km=3.0), gap06("367100003", 5, 1, 3, "coverage_drop"),
+            gap06("367100004", 6, 1, 2), gap06("367100005", 7, 2, 9)]
+    canon = "".join(json.dumps(r, sort_keys=True, allow_nan=False) + "\n" for r in sorted(rows, key=cg.event_sort_key))
+    blob = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows).encode()
+    inv = development.inventory(blob, detector="gs06", source_snapshot=SNAP, config_hash=CFG,
+                                expected_sha256=hashlib.sha256(canon.encode()).hexdigest(), max_records=1000,
+                                digest_mode="gs06-canonical")
+    in_core = lambda lat, lon: CORE06["south"] <= lat <= CORE06["north"] and CORE06["west"] <= lon <= CORE06["east"]
+    frame = grv.build_frame(inv, gap_minutes=60, stationary_max_km=0.1, slices=DEV06, in_core=in_core)
+    return {"inventory": inv, "frame": frame, "events": blob, "canonical_sha": hashlib.sha256(canon.encode()).hexdigest()}
+
+
+class TestGs06Bundle(unittest.TestCase):
+    def setUp(self):
+        self.w = world06()
+        self.rec = u2.calibration_draw(self.w["frame"], PROTOCOL06, flagged=2, unflagged=1, seed=7, config_seed=2024)
+        self.rs = u2.review_set_from_calibration(self.rec)
+        self.b = u2.build_bundle(self.rs, self.w["frame"], self.w["inventory"])
+
+    def test_bundle_holds_the_drawn_gap_units_with_their_observations(self):
+        drawn = sorted(i for s in self.rec["draw"].values() for i in s["ids"])
+        self.assertEqual(sorted(u["unit"] for u in self.b["units"]), drawn)
+        self.assertEqual(self.b["detector"], "gs06")
+        members = self.w["frame"]["members"]
+        for u in self.b["units"]:
+            self.assertEqual(len(u["gaps"]), len(members[u["unit"]]))
+            for g in u["gaps"]:
+                self.assertEqual(set(g), set(u2.GAP_FIELDS))
+                self.assertEqual(set(g["endpoints"]), {"before", "after"})
+                self.assertEqual(len(g["peer_counts"]), max(1, round(g["duration_minutes"] / 15)))
+
+    def test_gap_bundle_is_blinded_to_the_detectors_classification(self):
+        text = json.dumps(self.b)
+        for leak in ('"coverage_status"', '"reasons"', '"supported_fraction"', '"supported_bins"',
+                     '"observed_to_baseline"', '"status"', '"stratum"', "coverage_drop", "flagged",
+                     "all_supported", "sparse_peers"):
+            self.assertNotIn(leak, text)
+        self.assertNotIn("candidate", text.lower())
+
+    def test_close_pair_bundles_still_need_their_display_records(self):
+        w = world()
+        rs = u2.review_set_from_calibration(draw(w))
+        with self.assertRaisesRegex(ValueError, "display"):
+            u2.build_bundle(rs, w["frame"], w["inventory"])
+
+    def test_unknown_frame_kinds_and_detector_mismatches_are_refused(self):
+        f = dict(self.w["frame"], kind="other_frame")
+        with self.assertRaisesRegex(ValueError, "frame kind"):
+            u2.build_bundle(self.rs, f, self.w["inventory"])
+        inv = dict(self.w["inventory"], detector="gs07")
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            u2.build_bundle(self.rs, self.w["frame"], inv)
+
+    def test_cli_builds_a_gs06_bundle_from_the_reviewed_record(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "cal.json").write_text(json.dumps(self.rec))
+            (d / "frame.json").write_text(json.dumps(self.w["frame"]))
+            (d / "events.jsonl").write_bytes(self.w["events"])
+            (d / "record.json").write_text(json.dumps({
+                "source_snapshot": SNAP, "config_hash": CFG, "events_sha256": self.w["canonical_sha"],
+                "events_total": self.w["inventory"]["count"]}))
+            args = [sys.executable, str(ROOT / "scripts/u2_review.py"), "bundle", "--review-set", str(d / "cal.json"),
+                    "--frame", str(d / "frame.json"), "--events", str(d / "events.jsonl"),
+                    "--record", str(d / "record.json"), "--out", str(d / "b.json")]
+            r = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads((d / "b.json").read_text())["detector"], "gs06")
+            # Not the reviewed file: GS-06 binds a canonical digest of the events, so edit one event
+            # (a blank line would not change it).
+            (d / "events.jsonl").write_bytes(self.w["events"].replace(b'"duration_minutes": 120', b'"duration_minutes": 121', 1))
+            r = subprocess.run(args[:-1] + [str(d / "b2.json")], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(r.returncode, 1)
+
+
 # ---- page --------------------------------------------------------------------------------------
 
 def check_page(html):
-    for needed in ("provenance-banner", "NO REVIEW BUNDLE LOADED", "data/u2_review_bundle.json",
+    for needed in ("provenance-banner", "NO REVIEW BUNDLE LOADED", "data/u2_review_bundle.json", "peer-chart",
                    "CALIBRATION", "HOLDOUT", "reviewer-select", "rubric", "reason-codes",
                    "pattern_supported", "pattern_not_supported", "insufficient_evidence",
                    "export-votes", "gs17-u2-votes-v1", "crypto.subtle.digest", "separation-chart",
@@ -386,7 +571,8 @@ def check_page(html):
         if stem in low:
             raise ValueError(f"page uses accusatory language: {stem}")
     script = html[html.index("<script>"):]
-    for leak in ("stratum", "flagged", ".status", "candidate", "below_min_span", "degree"):
+    for leak in ("stratum", "flagged", ".status", "candidate", "below_min_span", "degree",
+                 "coverage_status", ".reasons", "supported_fraction", "observed_to_baseline", "coverage_drop"):
         if leak in script:
             raise ValueError(f"page script refers to a blinded field: {leak}")
     return True
@@ -429,13 +615,14 @@ SELFTEST = r"""
     for (let i = 0; i < bundle.units.length; i++) {
       document.dispatchEvent(new KeyboardEvent('keydown', {key: i % 2 ? '2' : '1'}));
       document.querySelector('#reason-codes input').click();
-      out.dots = document.querySelectorAll('#separation-chart circle.dot').length;
+      out.dots = document.querySelectorAll('#separation-chart circle.dot, #peer-chart circle.dot').length;
+      out.peer_chart = !!document.getElementById('peer-chart');
       document.dispatchEvent(new KeyboardEvent('keydown', {key: 'n'}));
     }
     out.progress = document.getElementById('progress').textContent;
     const doc = await buildExport();
     out.export = doc;
-    out.text_has_blinded = /stratum|flagged|candidate|below_min_span/.test(document.body.innerText);
+    out.text_has_blinded = /stratum|flagged|candidate|below_min_span|coverage_drop|all_supported|sparse_peers/.test(document.body.innerText);
     const pre = document.createElement('pre'); pre.id = 'selftest'; pre.textContent = JSON.stringify(out);
     document.body.appendChild(pre);
   }
@@ -452,6 +639,51 @@ def find_chrome():
 
 @unittest.skipUnless(find_chrome(), "no headless Chrome/Chromium available")
 class TestBrowser(unittest.TestCase):
+    def serve(self, bundle):
+        import functools
+        import http.server
+        import subprocess
+        import threading
+        with tempfile.TemporaryDirectory() as d:
+            site = Path(d) / "site"
+            (site / "data").mkdir(parents=True)
+            (site / "u2_review.html").write_text(PAGE.read_text().replace("</body>", SELFTEST + "</body>"))
+            text = json.dumps(bundle, sort_keys=True)
+            (site / "data/u2_review_bundle.json").write_text(text)
+            handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site))
+            handler.log_message = lambda *a: None
+            srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            self.addCleanup(srv.server_close)
+            self.addCleanup(srv.shutdown)
+            r = subprocess.run([find_chrome(), "--headless=new", "--disable-gpu", "--no-sandbox",
+                                f"--user-data-dir={d}/profile", "--virtual-time-budget=8000", "--dump-dom",
+                                f"http://127.0.0.1:{srv.server_address[1]}/u2_review.html"],
+                               capture_output=True, text=True, timeout=90)
+            m = re.search(r'<pre id="selftest">(.*?)</pre>', r.stdout, re.S)
+            self.assertIsNotNone(m, r.stderr[-2000:])
+            import html as h
+            return json.loads(h.unescape(m.group(1))), text
+
+    def test_a_reviewer_labels_every_gs06_gap_unit_and_exports_a_valid_vote_file(self):
+        w = world06()
+        rs = u2.review_set_from_calibration(u2.calibration_draw(w["frame"], PROTOCOL06, flagged=2, unflagged=1,
+                                                                seed=7, config_seed=2024))
+        bundle = u2.build_bundle(rs, w["frame"], w["inventory"])
+        bundle["units"][0]["participants"][0] = "<b>BENIGN-MARKUP</b>"  # a hand-edited bundle
+        out, text = self.serve(bundle)
+        self.assertEqual(out["inject_nodes"], 0)
+        self.assertTrue(out["inject_text"])
+        self.assertTrue(out["peer_chart"])
+        self.assertGreater(out["dots"], 0)
+        self.assertFalse(out["text_has_blinded"])
+        self.assertEqual(out["progress"], f"{out['n_units']} of {out['n_units']} labelled")
+        doc = out["export"]
+        self.assertEqual(doc["evidence_bundle_sha256"], hashlib.sha256(text.encode()).hexdigest())
+        other = vote_doc(rs, doc["evidence_bundle_sha256"], "reviewer-a" if doc["reviewer"] == "reviewer-b"
+                         else "reviewer-b", lambda i: "pattern_supported", codes=("silence_observed",))
+        self.assertIn(u2.merge(rs, [doc, other])["status"], ("resolved", "needs_adjudication"))
+
     def test_a_reviewer_labels_every_unit_and_exports_a_valid_vote_file(self):
         import functools
         import http.server
