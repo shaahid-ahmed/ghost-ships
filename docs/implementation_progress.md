@@ -1440,8 +1440,27 @@ counts as preselected if it is fixed before any month output exists, so:
   February fixed, deterministic and seed-dependent, every day of a month reachable (incl.
   2024-02-29), no file read during selection, bad seeds refused, the committed file recomputes,
   edits caught by `--check`, write-once CLI. 7 planted bugs, all caught.
-- Not done: PO approval on #15; no pilot or month run (GS-14 gates). `q1_month report` does not
-  yet check that a month's pilot is its preselected day.
+- Not done: PO approval on #15; no pilot or month run (GS-14 gates). Enforcement: next section.
+
+### Pilot-day enforcement (T1; PO gate on #103)
+
+The PO asked on #103 that the selection be a gate before any month run counts as complete.
+- `q1_month report` adds `pilot_is_preselected`: the pilot run's evaluation day must equal the
+  month's day in `docs/gs14_pilot_days_2024.json` (`--pilot-days`). A missing or wrong-kind
+  record fails the check, so a month with a substitute pilot reports `failed`.
+- `gs14_completeness.check_year` takes the selection as a required argument (CLI `--pilot-days`,
+  default the committed file), validates its shape (2024, one day inside each month) and rejects
+  any month whose recorded `pilot_day_check.day` is not its preselected day. Because it reads the
+  pilot day already in each month record, records written before the new report check are held
+  to the rule as well. The verdict records the rule, seed and days it checked against.
+- Re-running the checker on the committed February record: still accepted (pilot 2024-02-05),
+  29 of 366 days, `incomplete`; `docs/gs14_completeness_2024.json` changes only by the new
+  `pilot_days` block.
+- Tests (observed failing first): report passes with the preselected pilot and fails for another
+  preselected day, a missing record and a wrong-kind record; the year rejects a month with another
+  pilot day or without a pilot check, records the days, refuses five unusable selections, and the
+  committed February record meets the rule. 9 planted bugs, all caught.
+- Not done: PO sign-off of the days (#15); seed recomputation stays in `gs14_pilot_days.py --check`.
 
 ## Other gates
 

@@ -334,8 +334,22 @@ def yarn_application_report(text: str) -> dict:
     return out
 
 
+PILOT_DAYS = ROOT / "docs/gs14_pilot_days_2024.json"
+
+
+def preselected_pilot(month: str, pilot_days_path=PILOT_DAYS) -> str | None:
+    """The month's preselected pilot day (PO rule, #15), or None if the record is absent/unusable."""
+    try:
+        record = json.loads(pathlib.Path(pilot_days_path).read_text())
+        if record.get("kind") != "gs14_pilot_days":
+            return None
+        return record["pilots"][month]["day"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def report(spec_path, events_path, summary_path, runner_path, *, mode: str = "yarn_month",
-           pilot_run=None, application_status=None) -> dict:
+           pilot_run=None, application_status=None, pilot_days=PILOT_DAYS) -> dict:
     """Check a fetched month run.
 
     ``yarn_month`` (the default, and the only mode the CLI uses) is a claimed YARN dev-month
@@ -409,6 +423,9 @@ def report(spec_path, events_path, summary_path, runner_path, *, mode: str = "ya
                      and psum["config_hash"] == spec["config_hash"])
         checks["pilot_day_reproduced"] = (pday in spec["eval_dates"] and pilot["same_source_bytes"]
                                           and pilot["same_detector_and_config"] and pilot["holds"])
+        preselected = preselected_pilot(spec.get("month"), pilot_days)
+        pilot["preselected_day"] = preselected
+        checks["pilot_is_preselected"] = preselected is not None and pday == preselected
     missing = [] if allow_local else [name for name, value in (("application_status", application_status),
                                                                ("pilot_run", pilot_run)) if value is None]
     if missing:
@@ -470,6 +487,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("report")
     for name in ("--spec", "--events", "--summary", "--runner"):
         r.add_argument(name, required=True)
+    r.add_argument("--pilot-days", default=str(PILOT_DAYS),
+                   help="preselected pilot days (PO rule, #15); the pilot must be the month's day")
     r.add_argument("--pilot-run", default=None, metavar="RUN_DIR",
                    help="required: earlier one-day oracle run of a day in this month; its counted gaps must be "
                         "reproduced (without it the result is incomplete)")
@@ -501,6 +520,7 @@ def main(argv=None) -> int:
               f"{len(prov['known_days_matched'])} days matched earlier validated hashes")
         return 0
     rep = report(args.spec, args.events, args.summary, args.runner, pilot_run=args.pilot_run,
+                     pilot_days=args.pilot_days,
                  application_status=args.application_status)
     if args.write_doc:
         if rep["ok"]:

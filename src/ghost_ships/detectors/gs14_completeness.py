@@ -53,8 +53,28 @@ def snapshot_id(source_sha256: dict) -> str:
     return hashlib.sha256(json.dumps(sorted(source_sha256.items())).encode()).hexdigest()
 
 
+def pilot_days_map(selection: dict, year: int = YEAR) -> dict:
+    """Month -> preselected pilot day from a ``gs14_pilot_days`` record (PO rule, #15).
+
+    Shape only: the seed recomputation is ``scripts/gs14_pilot_days.py --check``, and the PO
+    sign-off on #15 is what anchors the committed selection."""
+    if not isinstance(selection, dict) or selection.get("kind") != "gs14_pilot_days" or selection.get("year") != year:
+        raise ValueError(f"not a {year} gs14_pilot_days record")
+    pilots = selection.get("pilots")
+    months = [f"{year}-{m:02d}" for m in range(1, 13)]
+    if not isinstance(pilots, dict) or sorted(pilots) != months:
+        raise ValueError("pilot selection must name exactly one day for each month of the year")
+    out = {}
+    for month in months:
+        day = pilots[month].get("day") if isinstance(pilots[month], dict) else None
+        if day not in month_days(month):
+            raise ValueError(f"pilot day {day!r} is not a day of {month}")
+        out[month] = day
+    return out
+
+
 def check_run(record: dict, spec: dict, spec_bytes: bytes, *, baseline_days: int,
-              config_hash: str) -> list[str]:
+              config_hash: str, pilot_days: dict) -> list[str]:
     """Reasons this (record, spec) pair cannot count toward the year; empty if accepted.
 
     ``spec`` must be ``json.loads(spec_bytes)``; ``check_year`` parses it so the two cannot differ."""
@@ -75,6 +95,10 @@ def check_run(record: dict, spec: dict, spec_bytes: bytes, *, baseline_days: int
         return bad + ["spec month is not YYYY-MM"]
     if record.get("month") != month:
         bad.append("record and spec months differ")
+    pilot = record.get("pilot_day_check") if isinstance(record.get("pilot_day_check"), dict) else {}
+    if pilot.get("day") != pilot_days.get(month):
+        bad.append(f"pilot day {pilot.get('day')!r} is not the preselected day {pilot_days.get(month)!r} "
+                   f"for {month} (PO rule, #15)")
     receipt = record.get("receipt") or {}
     if receipt.get("spec_sha256") != hashlib.sha256(spec_bytes).hexdigest():
         bad.append("record is not bound to this spec file (receipt.spec_sha256)")
@@ -101,17 +125,20 @@ def check_run(record: dict, spec: dict, spec_bytes: bytes, *, baseline_days: int
     return bad
 
 
-def check_year(runs, *, cfg: dict, source_manifest: dict | None = None, year: int = YEAR) -> dict:
+def check_year(runs, *, cfg: dict, pilot_days: dict, source_manifest: dict | None = None,
+               year: int = YEAR) -> dict:
     """``runs``: iterable of (name, record dict, spec file bytes). Returns the verdict.
 
     The spec is parsed here from the exact bytes whose SHA-256 the record must carry. ``cfg`` is
     the GS-06 config (``configs/config.yaml``): the baseline length is its
-    ``coverage_baseline_days``, and every run must carry its config hash."""
+    ``coverage_baseline_days``, and every run must carry its config hash. ``pilot_days`` is the
+    ``gs14_pilot_days`` record: a run counts only if its pilot is its month's preselected day."""
     params = cg._params(cfg)
     baseline_days = params["coverage_baseline_days"]
     if type(baseline_days) is not int or baseline_days <= 0:
         raise ValueError("coverage_baseline_days must be a positive whole number of days")
     config_hash = cg.config_hash(params)
+    pilots = pilot_days_map(pilot_days, year)
     days = year_days(year)
     accepted, rejected = [], {}
     for name, record, spec_bytes in runs:
@@ -123,7 +150,8 @@ def check_year(runs, *, cfg: dict, source_manifest: dict | None = None, year: in
         if not isinstance(spec, dict) or not isinstance(record, dict):
             rejected[name] = ["record or spec is not a JSON object"]
             continue
-        reasons = check_run(record, spec, spec_bytes, baseline_days=baseline_days, config_hash=config_hash)
+        reasons = check_run(record, spec, spec_bytes, baseline_days=baseline_days, config_hash=config_hash,
+                            pilot_days=pilots)
         if reasons:
             rejected[name] = reasons
         else:
@@ -181,6 +209,7 @@ def check_year(runs, *, cfg: dict, source_manifest: dict | None = None, year: in
         "days_missing": len(missing), "missing_days": missing, "duplicated_days": duplicated,
         "runs_accepted": sorted(n for n, _, _ in accepted), "runs_rejected": rejected,
         "problems": problems,
+        "pilot_days": {"rule": pilot_days.get("rule"), "seed": pilot_days.get("seed"), "days": pilots},
         "boundary": {
             "out_of_year_baseline_days": out_of_year_baseline,
             "note": f"January's {baseline_days}-day baseline lies in December {year - 1}; "
