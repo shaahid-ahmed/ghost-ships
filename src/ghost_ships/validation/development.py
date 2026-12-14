@@ -8,14 +8,15 @@ from pathlib import Path
 import re
 
 
-_GS08_KINDS = {
-    "duplicate", "duplicates",
-    "conflict", "conflicts",
-    "speed_edge", "speed_edges",
-    "isolated_jump", "isolated_jumps",
-    "multi_track",
-    "split_pattern", "split_patterns",
+_GS08_STATUSES = {
+    "duplicates": (),
+    "conflicts": (),
+    "speed_edges": ("exceeds_review_threshold", "clock_sensitive"),
+    "isolated_jumps": ("isolated_jump",),
+    "multi_track": ("persistent_multi_track_candidate", "transient_multi_track"),
+    "split_patterns": ("censored_by_episode_gap",),
 }
+_GS08_KINDS = set(_GS08_STATUSES)
 
 
 def inventory(blob, *, detector, source_snapshot, config_hash, expected_sha256, max_records,
@@ -25,6 +26,9 @@ def inventory(blob, *, detector, source_snapshot, config_hash, expected_sha256, 
     A digest provided by the same untrusted producer is not authentication.
     GS-07 segments have no canonical event ID: their scoped content references
     are private inventory keys only, never substitutes for published IDs.
+    GS-08 ``event_id`` values are GS-08-local (not the versioned GS-05 schema);
+    statusless ``duplicates``/``conflicts`` records are bucketed by ``evidence_kind``
+    in ``by_status``.
     """
     if detector not in {"gs06", "gs07", "gs08"} or type(max_records) is not int or max_records < 1:
         raise ValueError("Choose a supported detector and positive record cap")
@@ -81,11 +85,20 @@ def inventory(blob, *, detector, source_snapshot, config_hash, expected_sha256, 
             kind = row.get("evidence_kind")
             if kind not in _GS08_KINDS:
                 raise ValueError("Unsupported GS-08 evidence_kind")
+            allowed_statuses = _GS08_STATUSES[kind]
+            raw_status = row.get("status")
+            if allowed_statuses:
+                if raw_status not in allowed_statuses:
+                    raise ValueError("Unsupported GS-08 status")
+                status_label = raw_status
+            else:
+                if raw_status is not None:
+                    raise ValueError("Unexpected status on statusless GS-08 evidence_kind")
+                status_label = kind
             canonical = row.get("event_id")
             if not isinstance(canonical, str) or not canonical:
                 raise ValueError("Missing GS-08 event_id")
             ref = "gs08:" + canonical
-            status_label = row.get("status") or kind
         if ref in seen:
             raise ValueError("Duplicate review reference; reconcile upstream, do not silently deduplicate")
         seen.add(ref)
