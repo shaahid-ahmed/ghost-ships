@@ -1,4 +1,10 @@
-"""Build a deliberately allowlisted, synthetic-only public presentation site."""
+"""Build a deliberately allowlisted public presentation site.
+
+The landing page shows synthetic interface examples and identifier-free status receipts. The
+``overview/`` page is the GS-17 U4 overview in public mode: real figures read from committed,
+identifier-free receipts (``ghost_ships.ui.demo_u4``), with no private snapshot, map data, vessel
+identifier or link to a private page.
+"""
 
 from __future__ import annotations
 
@@ -8,9 +14,36 @@ import json
 from pathlib import Path
 import re
 import shutil
+import sys
 
 
 SOURCE_FILES = ("index.html", "styles.css", "app.js")
+OVERVIEW_PAGE = "dashboard/u4_demo.html"
+ID_IN_STRING = re.compile(r"(?<![0-9A-Za-z])\d{9}(?![0-9A-Za-z])")
+
+
+def _strings(value) -> list:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [x for v in value.values() for x in _strings(v)]
+    if isinstance(value, list):
+        return [x for v in value for x in _strings(v)]
+    return []
+
+
+def _overview(root: Path) -> tuple[str, dict]:
+    """The real-receipt overview page and its public data; refuses identifiers or private paths."""
+    sys.path.insert(0, str(root / "src"))
+    from ghost_ships.ui import demo_u4
+    data = json.loads(json.dumps(demo_u4.build(root, public=True)))
+    page = (root / OVERVIEW_PAGE).read_text(encoding="utf-8")
+    strings = _strings(data)
+    if any(ID_IN_STRING.search(v) or "hdfs://" in v for v in strings):
+        raise ValueError("identifier or private storage path in public overview data")
+    if re.search(r"(?<!\d)\d{9}(?!\d)|hdfs://", page):
+        raise ValueError("identifier or private storage path in public overview page")
+    return page, data
 
 
 def _load(path: Path) -> dict:
@@ -110,8 +143,12 @@ def build(root: Path, output: Path) -> None:
     public_text += "\n" + "\n".join((root / "presentation-site" / name).read_text(encoding="utf-8") for name in SOURCE_FILES)
     if re.search(r"(?<!\d)\d{9}(?!\d)|hdfs://|silver/heard_at/date=|-----BEGIN PRIVATE KEY-----|ghp_[A-Za-z0-9]+", public_text):
         raise ValueError("identifier or private storage path in public payload")
+    overview_page, overview_data = _overview(root)
     output.mkdir(parents=True)
     (output / "data").mkdir()
+    (output / "overview" / "data").mkdir(parents=True)
+    (output / "overview" / "index.html").write_text(overview_page, encoding="utf-8")
+    (output / "overview" / "data" / "u4_demo.json").write_text(json.dumps(overview_data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     for name in SOURCE_FILES:
         shutil.copyfile(root / "presentation-site" / name, output / name)
     (output / "data/status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")

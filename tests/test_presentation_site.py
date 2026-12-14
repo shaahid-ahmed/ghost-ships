@@ -16,15 +16,48 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 
+def _strings(value):
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [x for v in value.values() for x in _strings(v)]
+    if isinstance(value, list):
+        return [x for v in value for x in _strings(v)]
+    return []
+
+
 class PresentationBuildTests(unittest.TestCase):
+    def test_public_overview_is_the_real_receipt_page_without_private_data(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "src"))
+        from ghost_ships.ui import demo_u4
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "site"
+            MODULE.build(ROOT, output)
+            page = (output / "overview/index.html").read_text()
+            self.assertEqual(page, (ROOT / "dashboard/u4_demo.html").read_text())
+            data = json.loads((output / "overview/data/u4_demo.json").read_text())
+            self.assertIs(data["public"], True)
+            local = json.loads(json.dumps(demo_u4.build(ROOT)))
+            self.assertEqual({k: v for k, v in data.items() if k != "public"}, local)
+            names = {p.name for p in output.rglob("*")}
+            for private in ("u1_snapshot.json", "u2_close_pairs.json", "u2_review_bundle.json", "u3_replay.json", "maplibre-gl.js"):
+                self.assertNotIn(private, names)
+            self.assertIn('href="overview/"', (output / "index.html").read_text())
+
     def test_public_build_is_an_allowlist_with_no_vessel_identifiers(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "site"
             MODULE.build(ROOT, output)
             files = {p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()}
-            self.assertEqual(files, {"index.html", "styles.css", "app.js", "data/status.json", "data/examples.json"})
-            all_text = "\n".join(p.read_text() for p in output.rglob("*") if p.is_file())
+            self.assertEqual(files, {"index.html", "styles.css", "app.js", "data/status.json", "data/examples.json",
+                                     "overview/index.html", "overview/data/u4_demo.json"})
+            overview = output / "overview/data/u4_demo.json"
+            all_text = "\n".join(p.read_text() for p in output.rglob("*") if p.is_file() and p != overview)
             self.assertNotRegex(all_text, r"(?<!\d)\d{9}(?!\d)")
+            # Receipt counts are integers (e.g. 425,692,758 positions); every *string* stays identifier-free.
+            strings = _strings(json.loads(overview.read_text()))
+            self.assertFalse([v for v in strings if re.search(r"(?<![0-9A-Za-z])\d{9}(?![0-9A-Za-z])", v)])
             self.assertNotIn("hdfs://", all_text)
             self.assertNotIn("silver/heard_at/date=", all_text)
             examples = json.loads((output / "data/examples.json").read_text())
