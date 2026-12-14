@@ -337,15 +337,27 @@ def yarn_application_report(text: str) -> dict:
 PILOT_DAYS = ROOT / "docs/gs14_pilot_days_2024.json"
 
 
-def preselected_pilot(month: str, pilot_days_path=PILOT_DAYS) -> str | None:
-    """The month's preselected pilot day (PO rule, #15), or None if the record is absent/unusable."""
+def preselected_pilot(month: str, pilot_days_path=PILOT_DAYS) -> tuple[str | None, str | None]:
+    """(day, problem) for the month's preselected pilot day (PO rule, #15).
+
+    ``problem`` is None when the day was read, ``"missing"`` when the selection file does not exist
+    (evidence not available: the month is ``incomplete``), and otherwise names what is wrong with
+    the file (the month is ``failed``).
+    """
+    path = pathlib.Path(pilot_days_path)
+    if not path.exists():
+        return None, "missing"
     try:
-        record = json.loads(pathlib.Path(pilot_days_path).read_text())
-        if record.get("kind") != "gs14_pilot_days":
-            return None
-        return record["pilots"][month]["day"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+        record = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        return None, f"unreadable: {type(exc).__name__}"
+    if not isinstance(record, dict) or record.get("kind") != "gs14_pilot_days":
+        return None, "not a gs14_pilot_days record"
+    entry = (record.get("pilots") or {}).get(month) if isinstance(record.get("pilots"), dict) else None
+    day = entry.get("day") if isinstance(entry, dict) else None
+    if not isinstance(day, str):
+        return None, f"no pilot day listed for {month}"
+    return day, None
 
 
 def report(spec_path, events_path, summary_path, runner_path, *, mode: str = "yarn_month",
@@ -423,11 +435,13 @@ def report(spec_path, events_path, summary_path, runner_path, *, mode: str = "ya
                      and psum["config_hash"] == spec["config_hash"])
         checks["pilot_day_reproduced"] = (pday in spec["eval_dates"] and pilot["same_source_bytes"]
                                           and pilot["same_detector_and_config"] and pilot["holds"])
-        preselected = preselected_pilot(spec.get("month"), pilot_days)
-        pilot["preselected_day"] = preselected
-        checks["pilot_is_preselected"] = preselected is not None and pday == preselected
+        preselected, problem = preselected_pilot(spec.get("month"), pilot_days)
+        pilot.update(preselected_day=preselected, preselected_problem=problem)
+        checks["pilot_is_preselected"] = problem is None and pday == preselected
     missing = [] if allow_local else [name for name, value in (("application_status", application_status),
                                                                ("pilot_run", pilot_run)) if value is None]
+    if not allow_local and pilot is not None and pilot["preselected_problem"] == "missing":
+        missing.append("pilot_days")  # evidence not available: incomplete, not failed
     if missing:
         status = "incomplete"
     elif not all(checks.values()):

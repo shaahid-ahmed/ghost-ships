@@ -1446,8 +1446,12 @@ counts as preselected if it is fixed before any month output exists, so:
 
 The PO asked on #103 that the selection be a gate before any month run counts as complete.
 - `q1_month report` adds `pilot_is_preselected`: the pilot run's evaluation day must equal the
-  month's day in `docs/gs14_pilot_days_2024.json` (`--pilot-days`). A missing or wrong-kind
-  record fails the check, so a month with a substitute pilot reports `failed`.
+  month's day in `docs/gs14_pilot_days_2024.json` (`--pilot-days`), so a month with a
+  substitute pilot reports `failed`. Follow-up to the #107 review: a missing selection file is
+  evidence not available, so the month is `incomplete` with `pilot_days` in `missing_evidence`;
+  an unreadable, wrong-kind or month-less file is `failed`. `pilot_day_check.preselected_problem`
+  names which (`missing`, `unreadable: <error>`, `not a gs14_pilot_days record`,
+  `no pilot day listed for <month>`), and is null when the day was read.
 - `gs14_completeness.check_year` takes the selection as a required argument (CLI `--pilot-days`,
   default the committed file), validates its shape (2024, one day inside each month) and rejects
   any month whose recorded `pilot_day_check.day` is not its preselected day. Because it reads the
