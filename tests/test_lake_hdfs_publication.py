@@ -327,6 +327,38 @@ class GenerationCleanupTests(unittest.TestCase):
         self.assertEqual((target / "keep.txt").read_bytes(), b"keep")
         self.assertEqual(module._remove_generation(self.fs, ROOT, "gen-1")["reason"], "failed")
 
+    def test_a_java_error_from_delete_is_reported_and_not_raised(self):
+        # A real HDFS failure arrives as py4j's Py4JJavaError: an Exception, not an OSError
+        # (py4j.protocol.Py4JJavaError -> Py4JError -> Exception).
+        from ghost_ships.lake.hdfs_publication import read_hdfs_selected
+        self.publish("gen-1")
+        report = {}
+        with patch.object(self.fs, "delete_tree",
+                          side_effect=RuntimeError("java.io.IOException: Permission denied")):
+            item = self.publish("gen-2", cleanup_previous=True, cleanup_report=report)
+        self.assertEqual(item["generation"], "gen-2")
+        self.assertEqual(read_hdfs_selected(self.fs, ROOT, self.verify), item)
+        self.assertEqual(self.generations(), ["gen-1", "gen-2"])
+        self.assertEqual((report["removed"], report["reason"]), (False, "failed"))
+        self.assertIn("RuntimeError: java.io.IOException: Permission denied", report["error"])
+
+    def test_report_says_not_reached_when_the_swap_never_happened(self):
+        from ghost_ships.lake import hdfs_publication as module
+        self.publish("gen-1")
+        staged = ROOT + "/staging/gen-2"
+        self.fs.path(staged).mkdir()
+        (self.fs.path(staged) / "manifest.json").write_bytes(b"verified fixture")
+        report = {}
+        with patch.object(module, "_checkpoint",
+                          side_effect=lambda name: (_ for _ in ()).throw(RuntimeError(name))
+                          if name == "before_pointer" else None):
+            with self.assertRaisesRegex(RuntimeError, "before_pointer"):
+                self.publish("gen-2", staged=staged, cleanup_previous=True, cleanup_report=report)
+        self.assertEqual(report, {"requested": True, "previous": None, "removed": False,
+                                  "reason": "not reached", "error": None})
+        # The moved generation is kept for recovery; only the previous one was ever a delete target.
+        self.assertEqual(self.generations(), ["gen-1", "gen-2"])
+
     def test_same_name_with_changed_digest_never_deletes_the_selection(self):
         # Unreachable through a real verifier (a changed digest is refused), so the guard is
         # exercised directly: a previous pointer that reuses the new generation's name.

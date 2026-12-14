@@ -624,7 +624,10 @@ that pointer has been replaced and read back, and reports the outcome through
 `cleanup_report` (`requested`, `previous`, `removed`, `reason`, `error`). It cannot touch
 the selected generation, an older unselected directory, staging or anything behind a
 link; a failed delete leaves the old directory as a reported orphan instead of undoing
-the selection. Eight synthetic tests were observed failing first. **The step is still
+the selection. Every exception is caught and reported, including py4j's `Py4JJavaError`, which
+is what a real HDFS delete failure raises (it is an `Exception`, not an `OSError`); a report for a
+run that stopped before the swap says `not reached`. Ten synthetic tests were observed failing
+first. **The step is still
 unverified on real HDFS**, and the one-day publish script always starts from a fresh
 root, so no cluster run has exercised it: GS-14 stop gate 2 stays open and the
 un-cleaned scenario remains the planning case.

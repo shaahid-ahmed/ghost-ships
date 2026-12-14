@@ -86,7 +86,13 @@ def _locations(staged: str, root: str, generation: str) -> tuple[str, str]:
 
 
 def _remove_generation(fs, root: str, name: str) -> dict:
-    """Delete one generation directory without following a link; report the outcome."""
+    """Delete one generation directory without following a link; report the outcome.
+
+    Every failure is reported, never raised: the pointer swap is already committed, and a real
+    HDFS delete error arrives as py4j's ``Py4JJavaError``, which is an ``Exception`` but not an
+    ``OSError``. Catching only ``(ValueError, OSError)`` would turn a cleanup failure into a
+    reported failed publish while the new generation is selected.
+    """
     uri = root + "/generations/" + name
     try:
         if not _entry(fs, uri, "directory"):
@@ -94,7 +100,7 @@ def _remove_generation(fs, root: str, name: str) -> dict:
         fs.delete_tree(uri)
         if _entry(fs, uri, "directory"):
             raise ValueError("previous generation still present after delete")
-    except (ValueError, OSError) as exc:
+    except Exception as exc:  # noqa: BLE001 - reported, not raised (see above)
         return {"removed": False, "reason": "failed", "error": f"{type(exc).__name__}: {exc}"}
     return {"removed": True, "reason": "removed", "error": None}
 
@@ -157,8 +163,8 @@ def publish_hdfs_snapshot(fs, staged: str, root: str, generation: str, *,
         raise ValueError("cleanup_report must be a dict")
     report = cleanup_report if cleanup_report is not None else {}
     report.clear()
-    report.update({"requested": cleanup_previous, "previous": None,
-                   "removed": False, "reason": "not requested", "error": None})
+    report.update({"requested": cleanup_previous, "previous": None, "removed": False,
+                   "reason": "not reached" if cleanup_previous else "not requested", "error": None})
     if (getattr(fs, "atomic_overwrite", False) is not True or
             not callable(getattr(fs, "locked", None)) or
             not callable(getattr(fs, "lstat", None))):
