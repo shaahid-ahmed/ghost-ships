@@ -9,7 +9,16 @@ be excluded by this protocol. A local test double cannot establish cluster guara
 ``verify_generation(uri, source_snapshot)`` MUST independently read back and validate *all* remote
 files, counts, schemas, source binding and readiness, returning the lowercase
 SHA-256 digest of its manifest bytes. It must not trust a caller's manifest alone.
-No cleanup of staging, generations, previous pointers or crash artifacts is done.
+
+Optionally (``cleanup_previous=True``) the previously selected generation directory is
+deleted **after** the new pointer has been confirmed, so the disk cost of one day stays
+one generation. The deletion is narrow by design: it never touches the generation just
+selected, an older unselected directory, staging, or a pending-pointer artifact, and it
+never follows a link. A failed deletion does not undo the selection (the swap is already
+the committed act); it is reported in ``cleanup_report`` and leaves an orphan directory.
+A crash between the pointer swap and the deletion leaves the same orphan, and a rerun of
+the same item does not remove it. Staging, other generations and crash artifacts are
+still not cleaned up.
 """
 from __future__ import annotations
 
@@ -76,6 +85,26 @@ def _locations(staged: str, root: str, generation: str) -> tuple[str, str]:
     return staged, root
 
 
+def _remove_generation(fs, root: str, name: str) -> dict:
+    """Delete one generation directory without following a link; report the outcome.
+
+    Every failure is reported, never raised: the pointer swap is already committed, and a real
+    HDFS delete error arrives as py4j's ``Py4JJavaError``, which is an ``Exception`` but not an
+    ``OSError``. Catching only ``(ValueError, OSError)`` would turn a cleanup failure into a
+    reported failed publish while the new generation is selected.
+    """
+    uri = root + "/generations/" + name
+    try:
+        if not _entry(fs, uri, "directory"):
+            return {"removed": False, "reason": "absent", "error": None}
+        fs.delete_tree(uri)
+        if _entry(fs, uri, "directory"):
+            raise ValueError("previous generation still present after delete")
+    except Exception as exc:  # noqa: BLE001 - reported, not raised (see above)
+        return {"removed": False, "reason": "failed", "error": f"{type(exc).__name__}: {exc}"}
+    return {"removed": True, "reason": "removed", "error": None}
+
+
 def _verified(verify_generation, path: str, source_snapshot: str) -> str:
     digest = verify_generation(path, source_snapshot)
     if not isinstance(digest, str) or not _SHA.fullmatch(digest):
@@ -107,7 +136,9 @@ def read_hdfs_selected(fs, root: str, verify_generation) -> dict | None:
 
 
 def publish_hdfs_snapshot(fs, staged: str, root: str, generation: str, *,
-                          source_snapshot: str, verify_generation) -> dict:
+                          source_snapshot: str, verify_generation,
+                          cleanup_previous: bool = False,
+                          cleanup_report: dict | None = None) -> dict:
     """Select a verified generation via atomic overwrite rename, with rerun recovery.
 
     The caller must supply a trustworthy remote verifier and a namespace backend
@@ -115,15 +146,31 @@ def publish_hdfs_snapshot(fs, staged: str, root: str, generation: str, *,
     with no uncoordinated mutators of the publication namespace.
     A crash after moving staging but before the pointer can resume from the fully
     verified generation. Incomplete/conflicting generations fail closed, untouched.
-    No routine here approves quota or runs a cluster job.
+
+    ``cleanup_previous=True`` deletes the generation the previous pointer named, after
+    the new pointer is confirmed, and fills ``cleanup_report`` (keys ``requested``,
+    ``previous``, ``removed``, ``reason``, ``error``) so a run record can state what
+    happened. A failed deletion is reported, not raised; the selection stands.
+    The backend must then provide ``delete_tree(uri)``. No routine here approves quota
+    or runs a cluster job.
     """
     staged, root = _locations(staged, root, generation)
     if not isinstance(source_snapshot, str) or not _SHA.fullmatch(source_snapshot):
         raise ValueError("invalid source snapshot")
+    if type(cleanup_previous) is not bool:
+        raise ValueError("cleanup_previous must be a boolean")
+    if cleanup_report is not None and not isinstance(cleanup_report, dict):
+        raise ValueError("cleanup_report must be a dict")
+    report = cleanup_report if cleanup_report is not None else {}
+    report.clear()
+    report.update({"requested": cleanup_previous, "previous": None, "removed": False,
+                   "reason": "not reached" if cleanup_previous else "not requested", "error": None})
     if (getattr(fs, "atomic_overwrite", False) is not True or
             not callable(getattr(fs, "locked", None)) or
             not callable(getattr(fs, "lstat", None))):
         raise ValueError("backend requires atomic overwrite, inter-process lock, and link-aware lstat")
+    if cleanup_previous and not callable(getattr(fs, "delete_tree", None)):
+        raise ValueError("backend requires delete_tree when cleanup_previous is set")
     dest = root + "/generations/" + generation
     with fs.locked(root):
         old = read_hdfs_selected(fs, root, verify_generation)
@@ -147,6 +194,7 @@ def publish_hdfs_snapshot(fs, staged: str, root: str, generation: str, *,
         item = {"generation": generation, "manifest_sha256": digest,
                 "source_snapshot": source_snapshot}
         if old == item:
+            report["reason"] = "already selected"
             return item
         pending = root + "/.selected.pending-" + uuid4().hex
         fs.write_exclusive(pending, (json.dumps(item, sort_keys=True, separators=(",", ":")) + "\n").encode())
@@ -159,4 +207,14 @@ def publish_hdfs_snapshot(fs, staged: str, root: str, generation: str, *,
         _checkpoint("after_pointer")
         if read_hdfs_selected(fs, root, verify_generation) != item:
             raise ValueError("selected pointer failed read-back")
+        if old is not None:
+            report["previous"] = old["generation"]
+            if cleanup_previous:
+                if old["generation"] == generation:
+                    # The pointer changed content but kept the name: never delete the selection.
+                    report.update(reason="kept: same generation", error=None)
+                else:
+                    report.update(_remove_generation(fs, root, old["generation"]))
+        elif cleanup_previous:
+            report["reason"] = "no previous selection"
         return item
