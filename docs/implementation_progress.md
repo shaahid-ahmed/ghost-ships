@@ -1395,6 +1395,34 @@ Not covered here: running the remaining eleven months (GS-13 capacity approval c
 the release-wide source manifest that `--source-manifest` would check against, and the
 detector-output side of reconciliation beyond the per-run event accounting the record carries.
 
+### January baseline input (T1; ingest contract agreed on #15)
+
+January 2024's 28-day coverage baseline is 2023-12-04 to 2023-12-31. NOAA publishes those days
+under `csv2/csv2023/` with the 2024 naming and, checked on `ais-2023-12-04`, the same frozen
+header as 2024. On #15 T4 takes the ingest and source-manifest side (`download.file_name` accepts
+2023-12-04..2023-12-31 and 2024; `download.file_url` returns the per-year URL); this slice is the
+`q1_month.py` side.
+- `make_template` builds each file entry from `dl.file_name(day)` and `dl.file_url(day)`; the
+  evaluation month must be a literal `2024-MM`.
+- `prepare` calls `check_template_days` after the config-hash check and before any disk or
+  network work: evaluation, baseline and available days must equal those derived from the month
+  and the template's (hash-checked) config, every day must pass `dl.file_name`, there is exactly
+  one file entry per day, and each entry's name and URL equal the ingest's own. Nothing is
+  rewritten.
+- Tests (`tests/test_q1_month.py`, observed failing first): the January template (baseline from
+  `csv2023/`, evaluation from `csv2024/`); February unchanged; a 29-day baseline (Dec 3) refused;
+  months outside 2024 refused; `prepare` on January with a fake downloader, accepted by
+  `q1_spark_yarn.check_spec`; 14 refused templates (Dec 3, 2023-01-01, a 2023 evaluation day or
+  month, malformed or impossible day keys, a 2023 day at `csv2024/` and the reverse, a foreign
+  host, another day's file name, a missing or extra entry, a dropped baseline day, a 29-day
+  baseline with a recomputed hash), each with no download and no disk check; and a synthetic
+  January run whose one gap starts at 00:30 on 2024-01-01 after a track heard since 23:00 on
+  2023-12-31, counted on January 1 by the month report. 11 planted bugs: 10 caught; 1 equivalent
+  (dropping the explicit per-day `file_name` call, which the name check repeats).
+- Not done: no December files downloaded and no January run (GS-14 storage/access gates, #15).
+  The `yarn_month` report also needs an earlier one-day pilot of a day in the month; the only
+  pilot is 2024-02-05, so months other than February need their own pilot day or a GS-14 rule.
+
 ## Other gates
 
 GS-00 completed with deadline, approved scope and roster recorded; GS-16 completed in #87
