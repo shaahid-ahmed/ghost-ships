@@ -9,8 +9,8 @@
 #   POSITIONS=hdfs:///user/<you>/ghost-ships/silver-runs/<stamp>/positions \
 #   CODE_SHA=<git commit> bash run_gs08_silver_yarn.sh
 #
-# MAX_ROWS (default 8,000,000) bounds the reader; raise it if a real day ever exceeds that
-# (GS-05's published 2024-01-02 day is 7,292,731 rows, unlike GS-07's box/speed-filtered input)
+# The whole-day row cap is identity_silver_max_rows in config.yaml (not a script flag), so the
+# runner and scripts/gs08_silver_day.py cannot drift to different defaults.
 #
 # POSITIONS is the positions branch written by the GS-05 silver run; its path is recorded in
 # docs/gs05_silver_day_yarn_run.json (output_run_dir + /positions). Outputs go to a new
@@ -23,9 +23,6 @@ set -euo pipefail
 POSITIONS="${POSITIONS:?set POSITIONS to the hdfs:// silver/positions day}"
 DAY="${DAY:-2024-01-02}"
 CODE_SHA="${CODE_SHA:-unknown}"
-# GS-05's published day is 7,292,731 rows; the reader's own default (2,000,000) is sized for a
-# box/speed-filtered study day like GS-07's, not a full unfiltered day, which is what GS-08 reads.
-MAX_ROWS="${MAX_ROWS:-8000000}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="run-${STAMP}"
 
@@ -46,7 +43,7 @@ PYTHONPATH="$(pwd)/ghost_ships.zip:${PYTHONPATH:-}" spark-submit --master yarn -
   --conf spark.dynamicAllocation.enabled=false \
   gs08_silver_day.py \
     --positions "${POSITIONS}" --source-date "${DAY}" \
-    --config config.yaml --code-sha "${CODE_SHA}" --max-rows "${MAX_ROWS}" \
+    --config config.yaml --code-sha "${CODE_SHA}" \
     --receipt "${OUT}/receipt.json" --events "${OUT}/events.jsonl" || rc=$?
 
 [ -f "${OUT}/receipt.json" ] || die "no receipt written (driver exit ${rc})"

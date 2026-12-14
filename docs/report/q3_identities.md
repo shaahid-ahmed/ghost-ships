@@ -6,9 +6,10 @@ artifact or a recorded run; anything not yet run says so.
 
 > **Cluster-verified full-day run exists.** GS-08 (PR #39, #46 and the full acceptance close)
 > is complete. Beyond the prefix probe below, a real one-day run has executed end-to-end on
-> Spark/YARN against GS-05's published silver day and is the evidence of record for §5.3 (see
-> `docs/gs08_silver_day_yarn_run.json`). Dev-month and year-wide Q3 runs remain pending on
-> GS-10/GS-14.
+> Spark/YARN against a copy of GS-05's published silver day's positions, staged under `/tmp` and
+> bound to the published generation's snapshot (`99d28685…`), and is the evidence of record for
+> §5.3 (see `docs/gs08_silver_day_yarn_run.json`). Dev-month and year-wide Q3 runs remain pending
+> on GS-10/GS-14.
 
 **Question (Q3).** How many vessel identifiers (MMSIs) show position reports that jump
 implausibly fast, appear in two places at once, or keep changing static identity?
@@ -128,13 +129,16 @@ run only on calibration slices, and values are frozen before the GS-10 holdout i
 ## 5.3 Results — Q3
 
 **Status: a complete, cluster-verified one-day run exists.** GS-08 ran end-to-end on Spark/YARN
-against GS-05's real published silver day, and its output has not yet been reviewed by a second
-pass (that review is GS-10/GS-15 scope). Dev-month and year-wide Q3 results have not been run.
+against a copy of GS-05's published generation's positions under `/tmp`, bound to the published
+snapshot (`99d28685…`), and its output has not yet been reviewed by a second pass (that review is
+GS-10/GS-15 scope). Dev-month and year-wide Q3 results have not been run.
 
-### Full-day run (2024-01-02, real published silver, YARN)
+### Full-day run (2024-01-02, /tmp copy bound to the published silver snapshot, YARN)
 
-Command: `scripts/run_gs08_silver_yarn.sh` against the real GS-05 `silver/positions` generation
-for 2024-01-02 (snapshot bound, `--deploy-mode client`). YARN application
+Command: `scripts/run_gs08_silver_yarn.sh` against `hdfs:///tmp/ghost-ships-share-sn4272-vv2466-2024-01-02/positions` — a `/tmp` copy of GS-05's published `silver/positions` generation for
+2024-01-02, not the durable published path itself, but bound to that generation's snapshot
+(`99d28685…`, the same one recorded in `docs/gs05_publish_silver_day_run.json`), so its bytes are
+the reviewed day's (`--deploy-mode client`). YARN application
 `application_1788279331828_16639`, status FINISHED/SUCCEEDED (independently confirmed via
 `yarn application -status`). Receipt: `docs/gs08_silver_day_yarn_run.json`
 (code `5d66e8151b1a6fc59407e36dd90bbd0b81368857`, config hash `3679e07baafc8c21`).
@@ -157,7 +161,7 @@ bounding box), with every count reconciled by the detector's own fail-closed che
 it did not). The 22 persistent candidates and 10 split-pattern records are review items for
 GS-10's holdout process, not findings of spoofing or intent. Thresholds (`teleport_max_knots`,
 episode/clock-tolerance parameters) remain provisional and uncalibrated, as stated above — these
-counts will move once GS-10 freezes and runs a calibration pass.
+counts will move once GS-10 freezes and runs a calibration pass. The 0/0 left/right-censored counts above are a consequence of declaring no window on this run, not a property of the detector: a declared window (as the full-day script supports) would move both counts off zero wherever an episode sits near its edge.
 
 ### Prefix probe (2024-01-01, first 200,000 rows) — early sanity check, superseded
 
@@ -179,12 +183,14 @@ rate and are not directly comparable to the full-day figures above.
 
 ### Dev-window data share to T5 (GS-10/GS-11 inputs)
 
-A bounded one-hour slice of the full-day run (`[2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)`) —
-54 of 1,781 total events (1 conflict, 0 duplicates, 3 isolated jumps, 2 multi-track, 48 speed
-edges, 0 split patterns) — plus a matching GS-05 silver-position packet (299,993 rows) were
-shared privately over HDFS/ACL with T5 for GS-10/GS-11 development, per
-`docs/gs08_dev_window_share.md`. This is dev-window data for building the evaluation protocol,
-not itself a Q3 reported result.
+A bounded one-hour slice of the full-day run (`[2024-01-02T00:00:00Z, 2024-01-02T01:00:00Z)`),
+plus a matching GS-05 silver-position packet, is prepared by `scripts/gs08_dev_window_slice.py`
+and `scripts/gs11_dev_window_packet.py` for private HDFS/ACL sharing with T5, per
+`docs/gs08_dev_window_share.md`. **The specific event and position counts for that slice are not
+recorded here or anywhere else committed to the repository:** the scripts emit a receipt only
+when actually run against the private per-vessel events on the cluster, and that run has not
+been committed as a receipt, so no breakdown is reported. This is dev-window data for building
+the evaluation protocol, not itself a Q3 reported result.
 
 ### Not yet run (owed for the full Q3 deliverable)
 

@@ -40,7 +40,7 @@ from ghost_ships.detectors import q1_pilot as q1  # noqa: E402
 
 CONFIG_KEYS = ("teleport_max_knots", "identity_clock_tolerance_seconds", "clone_window_minutes",
               "clone_min_separation_meters", "clone_min_track_fixes", "clone_min_alternations",
-              "identity_episode_max_gap_minutes")
+              "identity_episode_max_gap_minutes", "identity_silver_max_rows")
 
 
 def _write_new(path: Path, text: str) -> None:
@@ -62,7 +62,6 @@ def main(argv=None) -> int:
     ap.add_argument("--receipt", required=True, help="identifier-free receipt JSON (new file)")
     ap.add_argument("--events", required=True, help="PRIVATE evidence-record JSONL with MMSIs (new file)")
     ap.add_argument("--config", default=str(ROOT / "configs/config.yaml"))
-    ap.add_argument("--max-rows", type=int, default=2_000_000, help="cap on the whole day's rows")
     ap.add_argument("--max-records-per-mmsi", type=int, default=200_000)
     ap.add_argument("--num-partitions", type=int, default=None)
     ap.add_argument("--code-sha", default=None, help="git commit of the code being run, for the receipt")
@@ -87,7 +86,7 @@ def main(argv=None) -> int:
     try:
         df, selection = ies.select_positions_day(spark.read.parquet(args.positions),
                                                   source_date=args.source_date,
-                                                  max_rows=args.max_rows)
+                                                  max_rows=cfg["identity_silver_max_rows"])
         t_read = time.monotonic() - t0
         result = iesp.check_identity_evidence_spark(
             df, params, max_records_per_mmsi=args.max_records_per_mmsi,
@@ -120,7 +119,7 @@ def main(argv=None) -> int:
         "detector": result["detector"], "detector_version": result["detector_version"],
         "config_hash": result["config_hash"],
         "thresholds": used,
-        "max_rows": args.max_rows,
+        "max_rows": cfg["identity_silver_max_rows"],
         "max_records_per_mmsi": args.max_records_per_mmsi,
         "num_partitions": args.num_partitions,
         "selection": selection,
