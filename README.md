@@ -149,6 +149,16 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory presentation-dist
 # open http://127.0.0.1:8000/ in a browser
 ```
 
+**Real-data overview in the public build (GS-17).** `presentation-dist/overview/` is the U4
+overview page in public mode: every figure is real, read from committed, identifier-free receipts
+by `ghost_ships.ui.demo_u4.build(..., public=True)`. Public mode shows only the Overview tab, a
+"Public preview · not a full year" pill, and a "local-only" note in place of the Q1/Q2 maps. It
+never fetches a snapshot or the map library and never links to the private pages. The build adds
+exactly two files (`overview/index.html`, `overview/data/u4_demo.json`). It refuses a nine-digit
+string or `hdfs://` path anywhere in the overview data and any nine-digit run in the page, so
+receipt counts such as 425,692,758 positions stay as numbers while identifiers cannot pass.
+Vessel maps, snapshots, review bundles and vote files are never published.
+
 For Render: connect this **private** GitHub repository to a Render account and
 create a **Static Site** from `main` after this PR is reviewed and merged.
 Use `python3 scripts/build_presentation_site.py` as the build command and

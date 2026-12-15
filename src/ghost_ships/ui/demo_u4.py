@@ -298,7 +298,8 @@ def _metric(rc: _Receipts, spec) -> dict:
     return out
 
 
-def build(root: Path) -> dict:
+def build(root: Path, public: bool = False) -> dict:
+    """Page data from committed receipts. ``public=True`` marks the public preview build (no private maps or links)."""
     docs = Path(root) / "docs"
     rc = _Receipts(docs)
     views = []
@@ -321,8 +322,11 @@ def build(root: Path) -> dict:
            "credit": GFW["credit"],
            "metrics": [{"label": label, "value": _scalar(_get(doc, p), p), "receipt": f"docs/{GFW['receipt']}",
                         "receipt_sha256": sha, "path": p} for label, p in GFW["metrics"]]}
-    return {"schema": SCHEMA, "scope": "bounded: one development month and single days; not a full year",
-            "views": views, "gfw": gfw}
+    out = {"schema": SCHEMA, "scope": "bounded: one development month and single days; not a full year",
+           "views": views, "gfw": gfw}
+    if public:
+        out["public"] = True
+    return out
 
 
 SUMMARY_KIND = "gs17_u2_calibration_summary"

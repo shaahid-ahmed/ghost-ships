@@ -33,6 +33,10 @@ class TestBuild(unittest.TestCase):
     def setUp(self):
         self.d = u4.build(ROOT)
 
+    def test_public_flag_only_when_asked(self):
+        self.assertNotIn("public", self.d)
+        self.assertIs(u4.build(ROOT, public=True)["public"], True)
+
     def test_five_question_views_plus_gfw_panel(self):
         self.assertEqual([v["id"] for v in self.d["views"]], ["q1", "q2", "q3", "q4", "q5"])
         self.assertIn("not a full year", self.d["scope"])
@@ -281,8 +285,10 @@ class TestPage(unittest.TestCase):
     def test_page_is_labelled_local_only_and_not_in_the_public_build(self):
         self.assertIn("local-only", self.html.lower())
         self.assertTrue(u4.page_problems(re.sub("local-only", "", self.html, flags=re.I)))
-        build = (ROOT / "scripts" / "build_presentation_site.py").read_text()
-        self.assertNotIn("u4_demo", build)
+        # The public preview carries this page in public mode only (tests/test_presentation_site.py):
+        # no private snapshot is fetched and no link to a private page is shown.
+        self.assertIn("const PUBLIC = d.public === true;", self.html)
+        self.assertIn("if (PUBLIC)", self.html)
 
     def test_checks_catch_intent_wording_and_a_missing_credit(self):
         self.assertTrue(u4.page_problems(self.html + "<p>suspicious vessel</p>"))

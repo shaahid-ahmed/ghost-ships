@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Ships — bounded demo (U4)</title>
-<!-- impeccable-disable pulsing-dot: vendored MapLibre user-location style; that control is never used here and its animation is switched off below -->
-<link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
 <style>
   :root {
     color-scheme: dark;
@@ -269,7 +267,6 @@
   </main>
 </div>
 <div class="tip" id="tip" role="tooltip"></div>
-<script src="vendor/maplibre-gl/maplibre-gl.js"></script>
 
 <script>
 "use strict";
@@ -465,7 +462,7 @@ const MAPS = {
   q2: {src: "data/u2_close_pairs.json", page: "u2_close_pairs.html", pageLabel: "Open the close-pair map",
        cats: [["candidate", "--s1", true], ["open", "--s2", false], ["below_min_span", "--s3", false], ["unknown", "--s-neutral", false]]},
 };
-let MAP = null;
+let MAP = null, PUBLIC_MODE = false;
 const cssv = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 const hhmm = t => t ? t.slice(11, 16) + " UTC" : "open / right-censored";
 function mapPanel(id) {
@@ -509,10 +506,22 @@ function popupHtml(id, p, color) {
     <p>${id === "q1" ? "Observed reports only; no route is drawn through the gap." : "Proximity only: a candidate for review, not a finding."} Vessel IDs are hidden in this view.</p>
     <a href="${esc(MAPS[id].page)}">${esc(MAPS[id].pageLabel)} →</a></div>`;
 }
+// The map library loads only when a map is shown (never in the public preview).
+let LIB = null;
+function ensureLib() {
+  if (window.maplibregl) return Promise.resolve();
+  if (!LIB) LIB = new Promise((ok, bad) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/maplibre-gl/maplibre-gl.css"; document.head.appendChild(css);
+    const js = document.createElement("script"); js.src = "vendor/maplibre-gl/maplibre-gl.js";
+    js.onload = () => ok(); js.onerror = () => { LIB = null; bad(new Error("map library not found")); }; document.head.appendChild(js);
+  });
+  return LIB;
+}
+const publicMapNote = () => `<article class="card stat"><div class="label">Interactive map: local-only</div>
+  <p class="note">It reads private snapshots with vessel positions, which are never published. Every figure below comes from the same run.</p></article>`;
 function wireMap(id) {
   const cfg = MAPS[id], box = $("glmap");
-  if (!window.maplibregl) { box.innerHTML = '<div class="mapfail">Map library not loaded (vendor/maplibre-gl).</div>'; return; }
-  fetch(cfg.src).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  ensureLib().then(() => fetch(cfg.src)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
     if ($("glmap") !== box) return;  // view changed while loading
     const feats = id === "q1" ? gapFeatures(d) : pairFeatures(d);
     const counts = {}; for (const x of (id === "q1" ? d.events.filter(e => e.geometry) : d.segments)) {
@@ -595,12 +604,12 @@ const receiptsSwitch = () => `<button type="button" class="switch" id="receipts"
 // ---- Views ----
 function renderView(v) {
   const gs = groups(v.metrics), facts = gs.filter(isFact), stats = gs.filter(g => !isFact(g));
-  const pages = v.pages.length ? `<div class="section-title"><h3>Open the detailed view</h3></div><div class="pages">${v.pages.map(([href, label]) =>
+  const pages = v.pages.length && !PUBLIC_MODE ? `<div class="section-title"><h3>Open the detailed view</h3></div><div class="pages">${v.pages.map(([href, label]) =>
     `<a class="pagelink" href="${esc(href)}">${esc(label)} ${ICON.link}</a>`).join("")}</div>` : "";
   return `<div class="hero"><div><h2>${esc(v.question)}</h2><p class="meta">${esc(v.task)}</p></div>
       <div class="hero-tools"><span class="chip">${esc(v.banner)}</span>${receiptsSwitch()}</div></div>
     <div class="limits">${ICON.warn}<div><strong>Limits.</strong> ${esc(v.limits)}</div></div>
-    ${MAPS[v.id] ? mapPanel(v.id) : ""}
+    ${MAPS[v.id] ? (PUBLIC_MODE ? publicMapNote() : mapPanel(v.id)) : ""}
     <div class="section-title"><h3>Measured</h3></div>
     <div class="grid">${stats.map(statCard).join("")}</div>
     ${facts.length ? `<div class="section-title"><h3>Run and verification</h3></div>${factsCard(facts)}` : ""}
@@ -636,7 +645,7 @@ function show(i, focus) {
   if (i < DATA.views.length) {
     view.innerHTML = renderView(DATA.views[i]);
     if (DATA.views[i].series) wireSeries(DATA.views[i].series);
-    if (MAPS[DATA.views[i].id]) wireMap(DATA.views[i].id);
+    if (MAPS[DATA.views[i].id] && !PUBLIC_MODE) wireMap(DATA.views[i].id);
   } else view.innerHTML = renderGfw(DATA.gfw);
   setReceipts(RECEIPTS);
   $("receipts").addEventListener("click", () => setReceipts(!RECEIPTS));
@@ -646,8 +655,16 @@ function show(i, focus) {
 fetch("data/u4_demo.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
   if (d.schema !== "gs17-u4-demo-v1") throw new Error("unexpected schema");
   DATA = d;
+  const PUBLIC = d.public === true;
+  PUBLIC_MODE = PUBLIC;
+  if (PUBLIC) {
+    document.querySelectorAll(".nav a:not([aria-current])").forEach(a => a.remove());
+    $("scope-pill").lastChild.textContent = "Public preview · not a full year";
+  }
   $("scope-banner").hidden = true;
-  $("scope-pill").title = `Local-only bounded demo: ${d.scope}. Not part of the public presentation build. Every number comes from a committed receipt.`;
+  $("scope-pill").title = PUBLIC
+    ? `Public preview: ${d.scope}. Figures from committed, identifier-free receipts; vessel maps and review pages are local-only.`
+    : `Local-only bounded demo: ${d.scope}. Not part of the public presentation build. Every number comes from a committed receipt.`;
   ids = d.views.map(v => v.id).concat(["gfw"]);
   const bar = $("tabs");
   const SHORT = {q1: "Gaps", q2: "Close pairs", q3: "Identity", q4: "Replay", q5: "Trust & scale", gfw: "Comparison"};
