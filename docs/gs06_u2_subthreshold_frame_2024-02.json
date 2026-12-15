@@ -1,0 +1,48 @@
+{
+  "by_slice_and_stratum": {
+    "calibration unflagged:subthreshold|moving|dur_30-45m": 46,
+    "calibration unflagged:subthreshold|moving|dur_45-60m": 32,
+    "calibration unflagged:subthreshold|stationary|dur_30-45m": 465,
+    "calibration unflagged:subthreshold|stationary|dur_45-60m": 181
+  },
+  "config_hash": "103f1a7a9ad134a5",
+  "counts": {
+    "eligible_subthreshold": 6386,
+    "events": 25651,
+    "excluded_unit_silences": 5437,
+    "silences_60_min_or_more": 14956,
+    "units": 4844
+  },
+  "excluded": {
+    "outside_slices": 3755,
+    "touches_60min_gap": 365
+  },
+  "excluded_events": {
+    "censored": 924,
+    "endpoint_outside_core": 3385
+  },
+  "flagged": 0,
+  "frame": "subthreshold",
+  "frame_units": 724,
+  "kind": "gs06_review_frame_summary",
+  "member_gaps": 949,
+  "receipt_sha256": "5155f972e33d74713dd9e995ca5a54037d71e810cec002994c0d71113b1e6390",
+  "record": "q1_month_run_2024-02_dark_gap_30.json",
+  "rules": {
+    "review_stationary_max_km": 0.1,
+    "review_unit_gap_minutes": 60,
+    "subthreshold_minutes": [
+      30,
+      60
+    ]
+  },
+  "slices": {
+    "calibration": {
+      "end": "2024-03-01T00:00:00Z",
+      "region": "ny_bight@q1-month-record",
+      "start": "2024-02-01T00:00:00Z"
+    }
+  },
+  "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877",
+  "unflagged": 724
+}

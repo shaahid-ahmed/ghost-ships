@@ -1,0 +1,620 @@
+{
+  "available_days": [
+    "2024-01-04",
+    "2024-01-05",
+    "2024-01-06",
+    "2024-01-07",
+    "2024-01-08",
+    "2024-01-09",
+    "2024-01-10",
+    "2024-01-11",
+    "2024-01-12",
+    "2024-01-13",
+    "2024-01-14",
+    "2024-01-15",
+    "2024-01-16",
+    "2024-01-17",
+    "2024-01-18",
+    "2024-01-19",
+    "2024-01-20",
+    "2024-01-21",
+    "2024-01-22",
+    "2024-01-23",
+    "2024-01-24",
+    "2024-01-25",
+    "2024-01-26",
+    "2024-01-27",
+    "2024-01-28",
+    "2024-01-29",
+    "2024-01-30",
+    "2024-01-31",
+    "2024-02-01",
+    "2024-02-02",
+    "2024-02-03",
+    "2024-02-04",
+    "2024-02-05",
+    "2024-02-06",
+    "2024-02-07",
+    "2024-02-08",
+    "2024-02-09",
+    "2024-02-10",
+    "2024-02-11",
+    "2024-02-12",
+    "2024-02-13",
+    "2024-02-14",
+    "2024-02-15",
+    "2024-02-16",
+    "2024-02-17",
+    "2024-02-18",
+    "2024-02-19",
+    "2024-02-20",
+    "2024-02-21",
+    "2024-02-22",
+    "2024-02-23",
+    "2024-02-24",
+    "2024-02-25",
+    "2024-02-26",
+    "2024-02-27",
+    "2024-02-28",
+    "2024-02-29"
+  ],
+  "baseline_dates": [
+    "2024-01-04",
+    "2024-01-05",
+    "2024-01-06",
+    "2024-01-07",
+    "2024-01-08",
+    "2024-01-09",
+    "2024-01-10",
+    "2024-01-11",
+    "2024-01-12",
+    "2024-01-13",
+    "2024-01-14",
+    "2024-01-15",
+    "2024-01-16",
+    "2024-01-17",
+    "2024-01-18",
+    "2024-01-19",
+    "2024-01-20",
+    "2024-01-21",
+    "2024-01-22",
+    "2024-01-23",
+    "2024-01-24",
+    "2024-01-25",
+    "2024-01-26",
+    "2024-01-27",
+    "2024-01-28",
+    "2024-01-29",
+    "2024-01-30",
+    "2024-01-31"
+  ],
+  "config": {
+    "coverage_baseline_days": 28,
+    "coverage_bin_minutes": 15,
+    "coverage_max_endpoint_separation_km": 10,
+    "coverage_min_baseline_ratio": 0.5,
+    "coverage_min_baseline_windows": 4,
+    "coverage_min_distinct_peers": 5,
+    "coverage_min_supported_fraction": 0.8,
+    "coverage_radius_km": 10,
+    "dark_gap_max_review_hours": 24,
+    "dark_gap_min_minutes": 30
+  },
+  "config_hash": "103f1a7a9ad134a5",
+  "detector_version": "gs06-oracle-0.2",
+  "eval_dates": [
+    "2024-02-01",
+    "2024-02-02",
+    "2024-02-03",
+    "2024-02-04",
+    "2024-02-05",
+    "2024-02-06",
+    "2024-02-07",
+    "2024-02-08",
+    "2024-02-09",
+    "2024-02-10",
+    "2024-02-11",
+    "2024-02-12",
+    "2024-02-13",
+    "2024-02-14",
+    "2024-02-15",
+    "2024-02-16",
+    "2024-02-17",
+    "2024-02-18",
+    "2024-02-19",
+    "2024-02-20",
+    "2024-02-21",
+    "2024-02-22",
+    "2024-02-23",
+    "2024-02-24",
+    "2024-02-25",
+    "2024-02-26",
+    "2024-02-27",
+    "2024-02-28",
+    "2024-02-29"
+  ],
+  "files": {
+    "2024-01-04": {
+      "bytes": 193400480,
+      "name": "ais-2024-01-04.csv.zst",
+      "sha256": "eb992aa170212de05cacd560fb051c98a22c0bf9dc369fd769914472a124fd5d",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-04.csv.zst"
+    },
+    "2024-01-05": {
+      "bytes": 202017016,
+      "name": "ais-2024-01-05.csv.zst",
+      "sha256": "d38ea2cde286afc3ef59d00352c964cad9e8ad8af28e56105ea78122b0fccbf3",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-05.csv.zst"
+    },
+    "2024-01-06": {
+      "bytes": 200133602,
+      "name": "ais-2024-01-06.csv.zst",
+      "sha256": "9379bc811da981e586b65d9caed6ae584602ec96fa0e57cfa3e9e3a49d5d1845",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-06.csv.zst"
+    },
+    "2024-01-07": {
+      "bytes": 195559568,
+      "name": "ais-2024-01-07.csv.zst",
+      "sha256": "7cc88eebafb1a85867bd2f8c72e6640fe1a4f7876083ae0c71a044c7070bca5f",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-07.csv.zst"
+    },
+    "2024-01-08": {
+      "bytes": 192560479,
+      "name": "ais-2024-01-08.csv.zst",
+      "sha256": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-08.csv.zst"
+    },
+    "2024-01-09": {
+      "bytes": 184998646,
+      "name": "ais-2024-01-09.csv.zst",
+      "sha256": "3c222a57354ef6fc04c96e11694a838a2925abeb94c12fe2852bd4c1847c5d2a",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-09.csv.zst"
+    },
+    "2024-01-10": {
+      "bytes": 191446577,
+      "name": "ais-2024-01-10.csv.zst",
+      "sha256": "17561b3cf9259b24e426d5c7d081300e6927ade6b6a6faae493aa0af21526270",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-10.csv.zst"
+    },
+    "2024-01-11": {
+      "bytes": 184488859,
+      "name": "ais-2024-01-11.csv.zst",
+      "sha256": "2e394b1edadfc6bbd388e947660738398fd6183ccb541d7936a248ed50069ec3",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-11.csv.zst"
+    },
+    "2024-01-12": {
+      "bytes": 192477912,
+      "name": "ais-2024-01-12.csv.zst",
+      "sha256": "940a0e707becb8b6a83e04d66da6980bd2d2e92045940f907c1b50cfe6d7ef57",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-12.csv.zst"
+    },
+    "2024-01-13": {
+      "bytes": 201026921,
+      "name": "ais-2024-01-13.csv.zst",
+      "sha256": "977dd902f023ab861c3c318171612c5f1be5abbbe3a0266fa18586f1809d72dd",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-13.csv.zst"
+    },
+    "2024-01-14": {
+      "bytes": 151376897,
+      "name": "ais-2024-01-14.csv.zst",
+      "sha256": "2fd0fafeeefd2c79d3318b6eda318977d568e8ec3687c966378cb99a0b60dc4b",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-14.csv.zst"
+    },
+    "2024-01-15": {
+      "bytes": 200161341,
+      "name": "ais-2024-01-15.csv.zst",
+      "sha256": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-15.csv.zst"
+    },
+    "2024-01-16": {
+      "bytes": 193881045,
+      "name": "ais-2024-01-16.csv.zst",
+      "sha256": "64be9acebc91e9bb09bcd8298b3ff34481c1ce15e95e4923344679718ad4ce72",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-16.csv.zst"
+    },
+    "2024-01-17": {
+      "bytes": 185721627,
+      "name": "ais-2024-01-17.csv.zst",
+      "sha256": "676fc17f3886b3ca0ac001148a3114f8473e0faf5db1b866b7a6eb55360b679a",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-17.csv.zst"
+    },
+    "2024-01-18": {
+      "bytes": 190440995,
+      "name": "ais-2024-01-18.csv.zst",
+      "sha256": "d40d4265d6379684e8ec101dd49ef51af42b885866056c301a21a8149cc67153",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-18.csv.zst"
+    },
+    "2024-01-19": {
+      "bytes": 201800834,
+      "name": "ais-2024-01-19.csv.zst",
+      "sha256": "53c9c4d941ce35d95d3e4717ada6015b68d0953957aac0000ec1372b02e9eb97",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-19.csv.zst"
+    },
+    "2024-01-20": {
+      "bytes": 203428143,
+      "name": "ais-2024-01-20.csv.zst",
+      "sha256": "82cdae3648af66b688a9f564ee96e73e80cf32fecbf8cc9cdc07fcac31d1d481",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-20.csv.zst"
+    },
+    "2024-01-21": {
+      "bytes": 194365263,
+      "name": "ais-2024-01-21.csv.zst",
+      "sha256": "73911d739e07d62b7c3fb01e1e79199e93e8235a746fdd522ead5dbd65ad7cbd",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-21.csv.zst"
+    },
+    "2024-01-22": {
+      "bytes": 185123763,
+      "name": "ais-2024-01-22.csv.zst",
+      "sha256": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-22.csv.zst"
+    },
+    "2024-01-23": {
+      "bytes": 192688807,
+      "name": "ais-2024-01-23.csv.zst",
+      "sha256": "e6280f92e81bf4aa4de7256eab312332258e4018a91e733e1b17af64de676b7d",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-23.csv.zst"
+    },
+    "2024-01-24": {
+      "bytes": 203141642,
+      "name": "ais-2024-01-24.csv.zst",
+      "sha256": "73a31bc8fa12992b2aab3d69328e6a1d8c150cebcb170a6511a0cd6096deff66",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-24.csv.zst"
+    },
+    "2024-01-25": {
+      "bytes": 199324623,
+      "name": "ais-2024-01-25.csv.zst",
+      "sha256": "508946118a4344796058a20d867c2c05ad1ecf60f2e107056297bcd51258f3a0",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-25.csv.zst"
+    },
+    "2024-01-26": {
+      "bytes": 190133201,
+      "name": "ais-2024-01-26.csv.zst",
+      "sha256": "2212c17ae4e6b686d169e6e0e6a18b184b53bbd2b645acc93c45231c596eff36",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-26.csv.zst"
+    },
+    "2024-01-27": {
+      "bytes": 199872904,
+      "name": "ais-2024-01-27.csv.zst",
+      "sha256": "28f2dce0ae82f858f7265913caf4a3339e1c0699f3c0772442167407e284554a",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-27.csv.zst"
+    },
+    "2024-01-28": {
+      "bytes": 201306990,
+      "name": "ais-2024-01-28.csv.zst",
+      "sha256": "2a4708d605e6fb195b38d9ffab24e2c1c724cf7656fdc185edb947fad144a69b",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-28.csv.zst"
+    },
+    "2024-01-29": {
+      "bytes": 192642041,
+      "name": "ais-2024-01-29.csv.zst",
+      "sha256": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-29.csv.zst"
+    },
+    "2024-01-30": {
+      "bytes": 210903786,
+      "name": "ais-2024-01-30.csv.zst",
+      "sha256": "add901990bc0a5348562f00e7c8c2ad71a36b9139aec8f6781f3bb31881cb6b4",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-30.csv.zst"
+    },
+    "2024-01-31": {
+      "bytes": 213721642,
+      "name": "ais-2024-01-31.csv.zst",
+      "sha256": "dead4c7819e1f36fa97c53be7c26b660a05c17d8d45c6e7549fe8e8865bd93d0",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-01-31.csv.zst"
+    },
+    "2024-02-01": {
+      "bytes": 202314194,
+      "name": "ais-2024-02-01.csv.zst",
+      "sha256": "1c4b98f2a930cc428e2e7d35367285c19a1ca2d7ee171d5736e5a517272877ef",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-01.csv.zst"
+    },
+    "2024-02-02": {
+      "bytes": 215382520,
+      "name": "ais-2024-02-02.csv.zst",
+      "sha256": "c67b24d2a6d4efd73dbb44afffde331b549f9311ac2ae617c89b859dbf21af43",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-02.csv.zst"
+    },
+    "2024-02-03": {
+      "bytes": 203174469,
+      "name": "ais-2024-02-03.csv.zst",
+      "sha256": "d25c88c454fec8b4365d5487f71aaedd6d44df60f3da1aa9e4cbc9e409add329",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-03.csv.zst"
+    },
+    "2024-02-04": {
+      "bytes": 198515806,
+      "name": "ais-2024-02-04.csv.zst",
+      "sha256": "eaec1beec65cad9d33570c8706a955b5006336b9f0f95b4af81ade85036398e8",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-04.csv.zst"
+    },
+    "2024-02-05": {
+      "bytes": 217268050,
+      "name": "ais-2024-02-05.csv.zst",
+      "sha256": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-05.csv.zst"
+    },
+    "2024-02-06": {
+      "bytes": 221949556,
+      "name": "ais-2024-02-06.csv.zst",
+      "sha256": "3e6ca42f078315b3a8fea3f284cf9f2bd32f111f451562b46658328ed8f5b570",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-06.csv.zst"
+    },
+    "2024-02-07": {
+      "bytes": 213206304,
+      "name": "ais-2024-02-07.csv.zst",
+      "sha256": "b2b50ea67e05ad4c29bfcc6856a2b4c46e9b1139497677643762977bde380240",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-07.csv.zst"
+    },
+    "2024-02-08": {
+      "bytes": 215100148,
+      "name": "ais-2024-02-08.csv.zst",
+      "sha256": "21d16c79d4ce81e3ec48bfe9f6b23c04ad5f7f383bb8d0732bae907441b6200d",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-08.csv.zst"
+    },
+    "2024-02-09": {
+      "bytes": 224807249,
+      "name": "ais-2024-02-09.csv.zst",
+      "sha256": "56e4e3412c28c1c3d03b0546fa83f57394f49536aebd51595fc171bd8851e1db",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-09.csv.zst"
+    },
+    "2024-02-10": {
+      "bytes": 232105832,
+      "name": "ais-2024-02-10.csv.zst",
+      "sha256": "710c92235f9880646cbac8894ac9c4f8c9dbab3ae3c29139d3611ecbc1c8e547",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-10.csv.zst"
+    },
+    "2024-02-11": {
+      "bytes": 216272760,
+      "name": "ais-2024-02-11.csv.zst",
+      "sha256": "66729c7c709ca2b4350a6244fdb0062acd68cbc83915576d40b158126118926c",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-11.csv.zst"
+    },
+    "2024-02-12": {
+      "bytes": 229176075,
+      "name": "ais-2024-02-12.csv.zst",
+      "sha256": "1ce5d9489ddb8af28459b92f20139018f963d1b02f6d25f87c066951f8e54934",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-12.csv.zst"
+    },
+    "2024-02-13": {
+      "bytes": 222203293,
+      "name": "ais-2024-02-13.csv.zst",
+      "sha256": "2e3ff4d57dc2bb038b924f851e290e196766176a6d4801882465ba09a6dc3ed9",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-13.csv.zst"
+    },
+    "2024-02-14": {
+      "bytes": 214296589,
+      "name": "ais-2024-02-14.csv.zst",
+      "sha256": "d68ae74dd426e1e57ffeeec33817a8ffa01b2dda4ebb31dc068da15318e28c75",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-14.csv.zst"
+    },
+    "2024-02-15": {
+      "bytes": 227075322,
+      "name": "ais-2024-02-15.csv.zst",
+      "sha256": "8c7f900d3ec77441c393b2088fb088390b455b3ff4bf9828d8a6e92bab0cf4fa",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-15.csv.zst"
+    },
+    "2024-02-16": {
+      "bytes": 210770116,
+      "name": "ais-2024-02-16.csv.zst",
+      "sha256": "6196292470931fae34205cd80ab2ac5efd5af0c2d81bf6820137aa6db681b107",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-16.csv.zst"
+    },
+    "2024-02-17": {
+      "bytes": 201597993,
+      "name": "ais-2024-02-17.csv.zst",
+      "sha256": "7a0a202df1cd0ecfbb01fe9a52aca2ca611cfbffdefb3fe6a235aa09b1423845",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-17.csv.zst"
+    },
+    "2024-02-18": {
+      "bytes": 198274488,
+      "name": "ais-2024-02-18.csv.zst",
+      "sha256": "2b8800662112dbb45d0d486c13c055a62239307a990d0a2bd5255f5cfb9f318d",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-18.csv.zst"
+    },
+    "2024-02-19": {
+      "bytes": 219272120,
+      "name": "ais-2024-02-19.csv.zst",
+      "sha256": "8fed1b48afe65df7d941b501f349896b316666e8c95213a35a1acd4b3a2f412b",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-19.csv.zst"
+    },
+    "2024-02-20": {
+      "bytes": 213232302,
+      "name": "ais-2024-02-20.csv.zst",
+      "sha256": "e96f131406c0a23434a0b253f07a5b7d047541adc2af56ca1bd14baf93c0ff97",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-20.csv.zst"
+    },
+    "2024-02-21": {
+      "bytes": 209425818,
+      "name": "ais-2024-02-21.csv.zst",
+      "sha256": "bef33566ebb36324a4beee0742f15674eae4232e151b361c3e97f35e15e2568d",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-21.csv.zst"
+    },
+    "2024-02-22": {
+      "bytes": 216305610,
+      "name": "ais-2024-02-22.csv.zst",
+      "sha256": "97ba8b5f45a9e992c04c9079ee4cffc21467e01f98653633632d9f3f045082dc",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-22.csv.zst"
+    },
+    "2024-02-23": {
+      "bytes": 205518455,
+      "name": "ais-2024-02-23.csv.zst",
+      "sha256": "35acc8a7302a48fcb4c8c5c38329141e715f43ce600717586ec6f379eb2453d4",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-23.csv.zst"
+    },
+    "2024-02-24": {
+      "bytes": 223247136,
+      "name": "ais-2024-02-24.csv.zst",
+      "sha256": "07b398943ef8f7baa5b369ada6a675298496cd3d3a76a32b9d857501054d0c97",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-24.csv.zst"
+    },
+    "2024-02-25": {
+      "bytes": 238704362,
+      "name": "ais-2024-02-25.csv.zst",
+      "sha256": "e97e6964e13577883d0d694df727c6d5c164eb1bf8f87a90a4b49322009e6f0e",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-25.csv.zst"
+    },
+    "2024-02-26": {
+      "bytes": 247350739,
+      "name": "ais-2024-02-26.csv.zst",
+      "sha256": "d11d0267dbb8335268ecd03752f887299c16925b97bd576e5482b0c3db11e690",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-26.csv.zst"
+    },
+    "2024-02-27": {
+      "bytes": 244339596,
+      "name": "ais-2024-02-27.csv.zst",
+      "sha256": "6f3e2e8ccc092aa4b82f71579cac69feb925cd9024f4c4b37137fd795c9e8389",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-27.csv.zst"
+    },
+    "2024-02-28": {
+      "bytes": 216441819,
+      "name": "ais-2024-02-28.csv.zst",
+      "sha256": "23320ab8c3a9a65617173d60b016f668c4709e762974808ac855a8f2feb01c88",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-28.csv.zst"
+    },
+    "2024-02-29": {
+      "bytes": 198843760,
+      "name": "ais-2024-02-29.csv.zst",
+      "sha256": "97e706361796fe40e06123533275feea919042ce20fb6359b562181921f73cb6",
+      "url": "https://noaaocm.blob.core.windows.net/ais/csv2/csv2024/ais-2024-02-29.csv.zst"
+    }
+  },
+  "kind": "q1_month_spec",
+  "month": "2024-02",
+  "provenance": {
+    "derived_from": {
+      "config_hash": "00172a02a29e41bf",
+      "dark_gap_min_minutes": 60,
+      "spec_file": "docs/q1_month_spec_2024-02.json",
+      "spec_sha256": "2bead6d2688708ae56e8efc8561fd324ae3d041cc3b4596b88dbba1889cd0ed9"
+    },
+    "downloaded": [],
+    "known_days_matched": [
+      "2024-01-04",
+      "2024-01-05",
+      "2024-01-06",
+      "2024-01-07",
+      "2024-01-08",
+      "2024-01-09",
+      "2024-01-10",
+      "2024-01-11",
+      "2024-01-12",
+      "2024-01-13",
+      "2024-01-14",
+      "2024-01-15",
+      "2024-01-16",
+      "2024-01-17",
+      "2024-01-18",
+      "2024-01-19",
+      "2024-01-20",
+      "2024-01-21",
+      "2024-01-22",
+      "2024-01-23",
+      "2024-01-24",
+      "2024-01-25",
+      "2024-01-26",
+      "2024-01-27",
+      "2024-01-28",
+      "2024-01-29",
+      "2024-01-30",
+      "2024-01-31",
+      "2024-02-01",
+      "2024-02-02",
+      "2024-02-03",
+      "2024-02-04",
+      "2024-02-05",
+      "2024-02-06",
+      "2024-02-07",
+      "2024-02-08",
+      "2024-02-09",
+      "2024-02-10",
+      "2024-02-11",
+      "2024-02-12",
+      "2024-02-13",
+      "2024-02-14",
+      "2024-02-15",
+      "2024-02-16",
+      "2024-02-17",
+      "2024-02-18",
+      "2024-02-19",
+      "2024-02-20",
+      "2024-02-21",
+      "2024-02-22",
+      "2024-02-23",
+      "2024-02-24",
+      "2024-02-25",
+      "2024-02-26",
+      "2024-02-27",
+      "2024-02-28",
+      "2024-02-29"
+    ],
+    "method": "derived from a reviewed month spec: same files and SHA-256s, only dark_gap_min_minutes changed; nothing downloaded (PO release on #11)",
+    "reused_local": []
+  },
+  "region": {
+    "east": -73.3,
+    "margin_km": 10.0,
+    "name": "ny_bight",
+    "north": 40.9,
+    "south": 40.2,
+    "west": -74.3
+  },
+  "source_sha256": {
+    "2024-01-04": "eb992aa170212de05cacd560fb051c98a22c0bf9dc369fd769914472a124fd5d",
+    "2024-01-05": "d38ea2cde286afc3ef59d00352c964cad9e8ad8af28e56105ea78122b0fccbf3",
+    "2024-01-06": "9379bc811da981e586b65d9caed6ae584602ec96fa0e57cfa3e9e3a49d5d1845",
+    "2024-01-07": "7cc88eebafb1a85867bd2f8c72e6640fe1a4f7876083ae0c71a044c7070bca5f",
+    "2024-01-08": "8918e3f1d065de1c6600e09e7e1c27a1879d3b6b6205e6b9446e87947ca03ab4",
+    "2024-01-09": "3c222a57354ef6fc04c96e11694a838a2925abeb94c12fe2852bd4c1847c5d2a",
+    "2024-01-10": "17561b3cf9259b24e426d5c7d081300e6927ade6b6a6faae493aa0af21526270",
+    "2024-01-11": "2e394b1edadfc6bbd388e947660738398fd6183ccb541d7936a248ed50069ec3",
+    "2024-01-12": "940a0e707becb8b6a83e04d66da6980bd2d2e92045940f907c1b50cfe6d7ef57",
+    "2024-01-13": "977dd902f023ab861c3c318171612c5f1be5abbbe3a0266fa18586f1809d72dd",
+    "2024-01-14": "2fd0fafeeefd2c79d3318b6eda318977d568e8ec3687c966378cb99a0b60dc4b",
+    "2024-01-15": "f5129a8b8036b1b40240672115e452fa9ac47d9a85b7e8b90428ff02b19b9716",
+    "2024-01-16": "64be9acebc91e9bb09bcd8298b3ff34481c1ce15e95e4923344679718ad4ce72",
+    "2024-01-17": "676fc17f3886b3ca0ac001148a3114f8473e0faf5db1b866b7a6eb55360b679a",
+    "2024-01-18": "d40d4265d6379684e8ec101dd49ef51af42b885866056c301a21a8149cc67153",
+    "2024-01-19": "53c9c4d941ce35d95d3e4717ada6015b68d0953957aac0000ec1372b02e9eb97",
+    "2024-01-20": "82cdae3648af66b688a9f564ee96e73e80cf32fecbf8cc9cdc07fcac31d1d481",
+    "2024-01-21": "73911d739e07d62b7c3fb01e1e79199e93e8235a746fdd522ead5dbd65ad7cbd",
+    "2024-01-22": "4a8e7f411cc0922c4885500f7907a1e89e18a6893944867077d0dc97479010d7",
+    "2024-01-23": "e6280f92e81bf4aa4de7256eab312332258e4018a91e733e1b17af64de676b7d",
+    "2024-01-24": "73a31bc8fa12992b2aab3d69328e6a1d8c150cebcb170a6511a0cd6096deff66",
+    "2024-01-25": "508946118a4344796058a20d867c2c05ad1ecf60f2e107056297bcd51258f3a0",
+    "2024-01-26": "2212c17ae4e6b686d169e6e0e6a18b184b53bbd2b645acc93c45231c596eff36",
+    "2024-01-27": "28f2dce0ae82f858f7265913caf4a3339e1c0699f3c0772442167407e284554a",
+    "2024-01-28": "2a4708d605e6fb195b38d9ffab24e2c1c724cf7656fdc185edb947fad144a69b",
+    "2024-01-29": "7db2273f889d5615daa7ae1133ccef817c2bba4285e68921714a136485d6936c",
+    "2024-01-30": "add901990bc0a5348562f00e7c8c2ad71a36b9139aec8f6781f3bb31881cb6b4",
+    "2024-01-31": "dead4c7819e1f36fa97c53be7c26b660a05c17d8d45c6e7549fe8e8865bd93d0",
+    "2024-02-01": "1c4b98f2a930cc428e2e7d35367285c19a1ca2d7ee171d5736e5a517272877ef",
+    "2024-02-02": "c67b24d2a6d4efd73dbb44afffde331b549f9311ac2ae617c89b859dbf21af43",
+    "2024-02-03": "d25c88c454fec8b4365d5487f71aaedd6d44df60f3da1aa9e4cbc9e409add329",
+    "2024-02-04": "eaec1beec65cad9d33570c8706a955b5006336b9f0f95b4af81ade85036398e8",
+    "2024-02-05": "a613ea4342e4a08fcdb706c495338fe42dd7e1ee98624b2774c0cb457610a0e4",
+    "2024-02-06": "3e6ca42f078315b3a8fea3f284cf9f2bd32f111f451562b46658328ed8f5b570",
+    "2024-02-07": "b2b50ea67e05ad4c29bfcc6856a2b4c46e9b1139497677643762977bde380240",
+    "2024-02-08": "21d16c79d4ce81e3ec48bfe9f6b23c04ad5f7f383bb8d0732bae907441b6200d",
+    "2024-02-09": "56e4e3412c28c1c3d03b0546fa83f57394f49536aebd51595fc171bd8851e1db",
+    "2024-02-10": "710c92235f9880646cbac8894ac9c4f8c9dbab3ae3c29139d3611ecbc1c8e547",
+    "2024-02-11": "66729c7c709ca2b4350a6244fdb0062acd68cbc83915576d40b158126118926c",
+    "2024-02-12": "1ce5d9489ddb8af28459b92f20139018f963d1b02f6d25f87c066951f8e54934",
+    "2024-02-13": "2e3ff4d57dc2bb038b924f851e290e196766176a6d4801882465ba09a6dc3ed9",
+    "2024-02-14": "d68ae74dd426e1e57ffeeec33817a8ffa01b2dda4ebb31dc068da15318e28c75",
+    "2024-02-15": "8c7f900d3ec77441c393b2088fb088390b455b3ff4bf9828d8a6e92bab0cf4fa",
+    "2024-02-16": "6196292470931fae34205cd80ab2ac5efd5af0c2d81bf6820137aa6db681b107",
+    "2024-02-17": "7a0a202df1cd0ecfbb01fe9a52aca2ca611cfbffdefb3fe6a235aa09b1423845",
+    "2024-02-18": "2b8800662112dbb45d0d486c13c055a62239307a990d0a2bd5255f5cfb9f318d",
+    "2024-02-19": "8fed1b48afe65df7d941b501f349896b316666e8c95213a35a1acd4b3a2f412b",
+    "2024-02-20": "e96f131406c0a23434a0b253f07a5b7d047541adc2af56ca1bd14baf93c0ff97",
+    "2024-02-21": "bef33566ebb36324a4beee0742f15674eae4232e151b361c3e97f35e15e2568d",
+    "2024-02-22": "97ba8b5f45a9e992c04c9079ee4cffc21467e01f98653633632d9f3f045082dc",
+    "2024-02-23": "35acc8a7302a48fcb4c8c5c38329141e715f43ce600717586ec6f379eb2453d4",
+    "2024-02-24": "07b398943ef8f7baa5b369ada6a675298496cd3d3a76a32b9d857501054d0c97",
+    "2024-02-25": "e97e6964e13577883d0d694df727c6d5c164eb1bf8f87a90a4b49322009e6f0e",
+    "2024-02-26": "d11d0267dbb8335268ecd03752f887299c16925b97bd576e5482b0c3db11e690",
+    "2024-02-27": "6f3e2e8ccc092aa4b82f71579cac69feb925cd9024f4c4b37137fd795c9e8389",
+    "2024-02-28": "23320ab8c3a9a65617173d60b016f668c4709e762974808ac855a8f2feb01c88",
+    "2024-02-29": "97e706361796fe40e06123533275feea919042ce20fb6359b562181921f73cb6"
+  },
+  "source_snapshot": "9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877"
+}

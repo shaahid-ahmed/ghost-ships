@@ -1298,6 +1298,42 @@ writer was `--write-doc`), so this slice adds:
   evidence for the full year and not a release for any other month (#11 items 7-8).
 
 
+
+### GS-06 U2 February 30-minute re-run and frame (T1; PO release on #11, 2026-12-14)
+
+The one run the release allowed, made with the #113 tooling; no other month and no default changed.
+- Spec: `q1_month.py respec --spec docs/q1_month_spec_2024-02.json --dark-gap-min-minutes 30`:
+  config hash `103f1a7a9ad134a5` (from `00172a02a29e41bf`), 57 days, same files, SHA-256s and source
+  snapshot `9624f0725a9aa26cf8ed0ac75278fa8892311a17b7d06d319ce0f610a3c32877`; spec sha256
+  `ecf15bdfe800b4733ce81d8634e401b87d5bb9e1d1b0efdee13d071b2b751eee`.
+- Capacity at launch (#11 item 5), read on the master just before: `hdfs dfs -count -q
+  /user/ak12486_nyu_edu` 15,180,175,127 B used of 536,870,912,000; `hdfs dfs -df /`
+  1,399,825,534,976 B available, 63% used.
+- Run: `run_q1_spark_yarn.sh --reuse-raw .../q1-spark/month-202402a/raw --root
+  .../q1-spark/feb-2024-dg30-20261214 --executors 4 --executor-memory 2g` (the reviewed February
+  settings). All 57 raw files (11,744,318,085 B) were streamed from HDFS and matched the spec before
+  Spark started; nothing was fetched or uploaded. YARN `application_1788279331828_16871`: FINISHED,
+  SUCCEEDED, 1,712.3 s wall, 21,043,572 MB-seconds.
+- Record: `report --record-out docs/q1_month_run_2024-02_dark_gap_30.json --spec-out
+  docs/q1_month_spec_2024-02_dark_gap_30.json` (record sha256
+  `c99caacccdd44d12e2e32e8c671e599b961fb28664b693561d2b9fb187f1492a`). All 16 checks pass; 25,651
+  events, every one in one accounting bucket; 6,411 counted gaps (4,769 `supported`, 145
+  `coverage_drop`, 1,497 `unknown`, unknown fraction 0.2335). Status `incomplete` (exit 3), missing
+  only `pilot_run`: there is no 30-minute pilot, by design. `gs14_completeness` refuses the record for
+  four reasons (threshold re-run, not passed, no preselected pilot day, another config);
+  `docs/gs14_completeness_2024.json` is unchanged.
+- Frame: `gs06_review_frame.py --subthreshold --record <the record> --slices` one `calibration`
+  window (2024-02-01 to 2024-03-01, the record's region). 724 unflagged units holding 949 silences of
+  30 to under 60 min: stationary 30–45 min 465, stationary 45–60 min 181, moving 30–45 min 46, moving
+  45–60 min 32. Excluded (summary `excluded`): 365 touching a gap of 60 min or more, 3,755 outside the window.
+  Summary (identifier-free) committed as `docs/gs06_u2_subthreshold_frame_2024-02.json` (receipt
+  `5155f972…`). The private frame (MMSIs, sha256
+  `42c7f3d23e976b3b71cc9312f3796f5f8ec75cff1bf501a0ad5edec93534178f`) and the record were handed to
+  GS-10 in an owner-only HDFS folder with a one-user read ACL; the ACL is removed once copied.
+- Not: pooled with the 60-minute strata, a GS-14 month, a detector accuracy result, capacity
+  evidence for the year, or a release for any other month. No labels exist yet; the draw and the
+  review are GS-10's.
+
 ### GS-14 one record per month (T1; PO review on #113, 2026-12-14)
 
 `q1_month.py report --write-doc` wrote every month to the single constant `docs/q1_month_run.json`
