@@ -144,7 +144,7 @@ GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO is
 |---|---|
 | **Seasonal row model** | Accept the 4 measured days (Jan 2, Apr 15, Jul 15, Oct 15) as a defensible seasonal sample. Peak worst-case conservatively covers the full year. A full 366-day row census requires the full ingestion, which cannot precede this capacity approval. |
 | **Replication** | R=1 for academic coursework data. No durability requirement; matches what was measured on the cluster (`hdfs dfs -stat` observed replication 1 on probe output). |
-| **Retention/cleanup** | Implement a per-publish generation cleanup step — after successfully swapping the `selected.json` pointer, delete the previously selected generation directory. **Code merged:** `hdfs_publication.publish_hdfs_snapshot(cleanup_previous=True)` deletes only the generation the previous pointer named, after the new pointer is read back, and reports the outcome (every exception, including py4j's `Py4JJavaError` from a real HDFS failure); 10 synthetic tests. **Gate still open:** no real-HDFS verification exists yet, and the one-day publish script uses a fresh root, so the step has never run on the cluster. The per-day fresh scenario (~940 GiB) is conditional on this policy. |
+| **Retention/cleanup** | Implement a per-publish generation cleanup step — after successfully swapping the `selected.json` pointer, delete the previously selected generation directory. **Code merged:** `hdfs_publication.publish_hdfs_snapshot(cleanup_previous=True)` deletes only the generation the previous pointer named, after the new pointer is read back, and reports the outcome (every exception, including py4j's `Py4JJavaError` from a real HDFS failure); 10 synthetic tests. **Gate 2 evidence:** #116 verified this cleanup on the real namenode in a dedicated smoke root. The per-day fresh scenario (~940 GiB) is conditional on this policy. |
 | **Other owners' quota** | Independent measurement of each teammate's home quota/free/used is a **GS-14 stop gate**, not a GS-13 blocker. Homes are `drwx------`; the PO cannot read them. Each consenting participant runs `hdfs dfs -count -q /user/<HDFS_PRINCIPAL>` under their own login and shares the output before their shard is finalised. The PO's quota is directly measured; ak12486's 13.9 G used is author-reported and accepted as an order-of-magnitude reference only. |
 | **Gold sizing** | gold = 0 B (stage not yet built). Re-evaluate after GS-10/GS-15 produce gold output. The 0 B figure in the projection is honest, not an omission. |
 | **Spill/scratch** | Per-day conversion scratch is bounded at one day's peak typed-bronze (~669 MiB, local Mac measurement). Replay checkpoints are local scratch only (outside HDFS quota per the shard_plan contract). Neither affects the HDFS quota model. |
@@ -157,12 +157,37 @@ GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO is
    the second with `cleanup_previous=True`; the first generation was deleted, the second was
    selected and read back, and the report said `previous: gen-a, removed: true, reason: removed`.
    Receipt: `docs/gs13_cleanup_smoke_run.json`. A crash between the swap and the delete, and
-   concurrent writers, remain unproven. *Implemented and unit-tested (`cleanup_previous=True`); the on-HDFS verification is still outstanding.*
+   concurrent writers, remain unproven.
 3. Cluster-wide free space is re-measured at job launch and must exceed scenario total + transient + 100 GiB reserve.
 4. Gold sizing is estimated from at least one actual detector-day run (GS-10/GS-15).
 5. PO issues a written GS-14 run-release decision after all stop gates are confirmed.
 
 **GS-13 approval finding:** With the decisions above recorded, the pilot worksheet covers all acceptance criteria items (retained replicated data, spill, conversion scratch, old/new snapshots, state, 30% reserved headroom, runtime range). The worksheet does not and cannot approve execution; that is GS-14's gate after the stop gates above are met.
+
+## GS-14 pilot releases and evidence
+
+The [written pilot release](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7713475178)
+covers the preselected March–December evaluation days and their four baseline
+files per pilot. The [March–April month release](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7712336104)
+applies to shard 1. Keep the run-scope checks, including the live free-space
+read-back, with each run.
+
+- The [March pilot report](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7714853958)
+  records a private event file's measured size from one NY Bight detector day on
+  the cluster master. One-day event bytes meet the sizing measurement specified
+  for gate 4. An annual storage estimate still needs coverage of the retained
+  production outputs.
+- The [May and June update](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7719763200)
+  reports the May pilot complete and the June preflight blocked by the released
+  local disk cap. The June request awaits a separate written release.
+- The owners reported both [September and October](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7754809257)
+  and both [November](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7719447305)
+  and [December](https://github.com/shaahid-ahmed/ghost-ships/issues/15#issuecomment-7719940382)
+  pilots complete. These are owner-reported runs.
+
+Only an accepted month record advances the
+[annual completeness checker](gs14_completeness_2024.json). It currently accepts
+29 of 366 evaluation days, all in February.
 
 ## What is still unmeasured (remaining reference — these block GS-14 execution, not GS-13 completion)
 
@@ -238,7 +263,7 @@ cleanup policy, an old generation can remain for every day.
 (Cross-check: the measured raw compressed total is 83.69 GiB across 366 files; the
 peak row-model raw projection over-provisions above that, as intended for a worst case.)
 
-**Finding:** For a **fresh first publish or per-day cleanup** (cleanup not yet implemented), the **mean-rows scenario** (809.9 GiB) **fits** the dated cluster-free snapshot at R1 when the 30% headroom formula is applied (required 1,157.0 GiB < 1,321.6 GiB free). The peak scenario (939.9 GiB) requires 1,342.7 GiB with 30% headroom, which **exceeds** the measured cluster-free snapshot — it is a sensitivity case only. One retained old generation per day (~1,481 GiB) and R3 do not fit under any model. Neither fit authorises a run.
+**Finding:** For a **fresh first publish or per-day cleanup**, the **mean-rows scenario** (809.9 GiB) **fits** the dated cluster-free snapshot at R1 when the 30% headroom formula is applied (required 1,157.0 GiB < 1,321.6 GiB free). The peak scenario (939.9 GiB) requires 1,342.7 GiB with 30% headroom, which **exceeds** the measured cluster-free snapshot — it is a sensitivity case only. One retained old generation per day (~1,481 GiB) and R3 do not fit under any model. Neither fit authorises a run.
 
 The **GS-13 approval finding** (see the PO decisions section above): the mean-rows scenario passes the 30% headroom formula and GS-13 is **completed**. GS-14 must not bulk ingest until every GS-14 stop gate is verified and the PO issues a written run-release decision.
 

@@ -3,6 +3,10 @@
 Status (from `tasks.json`): **GS-00, GS-01, GS-02, GS-03, GS-04, GS-05, GS-06, GS-07, GS-08, GS-09, GS-11, GS-12, GS-13 and GS-16 completed; GS-17 in progress; remaining tasks planned**.
 No task is closed merely because a pilot step worked; see [implementation progress](implementation_progress.md). T1–T5 are role labels, not assignments to particular people. GS-00 completed 2026-11-19: deadline 2026-11-29, 5-person team, stack/signed scope instructor-approved. The original M1 11-22 and M2 11-25 targets were missed; M3 11-27 remains unverified. See [PLAN §8](../PLAN.md) for the unsatisfied gates and scope rule.
 
+GS-14 remains planned. The checker accepts February's 29 evaluation days.
+The [capacity worksheet](capacity_worksheet.md#gs-14-pilot-releases-and-evidence)
+tracks which pilot results were reported and the scope of each written run release.
+
 Machine-readable source: `tasks.json`. Each row carries a testable exit condition. The
 grading view — per-member question ownership, course-technology coverage, report and demo
 slots — is in [course alignment](course_alignment.md); the per-iteration interface ladder
