@@ -7,21 +7,11 @@ Every PR also updates README.md content in the same PR. The required `stdlib-tes
 checks this against the PR merge base; reviewers verify accuracy, not just a changed file.
 Merged temporary source branches are automatically deleted by GitHub repository settings.
 
-**Status (2026-12-12):** GS-01/02/03/04 and GS-12 are complete; GS-05
-remains in progress, GS-13 capacity is unapproved, and the full-year lake and
-deployed demo are NOT complete. GS-05 source→typed row-value parity matched
-all **7,292,731** Jan-2 physical rows. Merged #49 added local silver
-publication, deterministic event/carry contracts and one-day YARN/HDFS
-`heard_at`/`positions` read-back (7,292,731 rows each, app `_16250`); #51
-added row-level cleanly-framed quarantine (issue #22 closed). The local POSIX
-atomic snapshot publisher is **not** an HDFS selected-snapshot/recovery
-implementation; 2024-export sentinel authority remains unresolved (see
-[source/field contract](docs/data_dictionary.md)). A draft
-`lake.hdfs_publication` protocol is synthetic-only: no backend, cross-host
-lock or remote verifier has yet been cluster-tested. It does not complete the
-selected-HDFS-snapshot gate.
-Full-year execution belongs to GS-14 after GS-13 approval; the one-day run
-does not prove annual capacity. [GS-05 evidence](docs/implementation_progress.md).
+**Status (2026-12-16):** GS-05 and the GS-13 capacity assessment are complete.
+GS-05 evidence covers one published silver day, including YARN read-back, row-level
+quarantine and the HDFS selected-generation recovery exercise. The GS-14 checker
+accepts February's 29 evaluation days. The full-year lake and deployed demo are
+still pending. See [implementation evidence](docs/implementation_progress.md).
 NYU Spark/YARN/HDFS runtime evidence and versions: [cluster environment](docs/nyu_environment.md).
 Decisions and open gates: [execution board](docs/execution_board.md).
 Concrete loopholes and their disposition: [review](docs/plan_review.md).
@@ -463,7 +453,14 @@ never infinite speedup. If Spark loses at every tested size, that is a legitimat
 
 ## 8. Milestones, ownership and stop/go gates
 
-The deadline was **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **As of 2026-12-12, these delivery dates are missed targets, not completed milestones.** GS-05 has merged one-day typed/silver evidence and a YARN read-back, but no selected HDFS snapshot/recovery; GS-13 capacity is not approved. The PO directed a five-person, per-owner-quota sharding plan rather than a silent cut of the approved 366-day year; see [capacity worksheet](docs/capacity_worksheet.md). Other owners' live quota and cross-user access are unverified, and the shared filesystem has only 1.3 TiB available at the last read. Do not bulk ingest until those gates, seasonal measurements and explicit per-owner consent are recorded. The team/instructor must explicitly approve any revised scope; a partial demo must be labeled partial.
+The deadline was **2026-11-29 (confirmed GS-00)**: hard demo from a deployed site. The baseline calendar set on 2026-11-19 was M0 11-19, M1 lake 11-22, M2 detectors+U2 11-25, M3 full-year+U3 11-27 and M4 demo 11-29. **These delivery dates are missed targets.** GS-13 approved the capacity assessment for
+a five-owner shard plan. GS-14 still requires per-owner quota, consent and narrow
+ACL evidence, a fresh check of shared free space at job launch, and a written
+release for each run scope. The existing March–December releases distinguish
+one-day pilots from the separate March–April month release for shard 1. See the
+[capacity worksheet](docs/capacity_worksheet.md#gs-14-pilot-releases-and-evidence).
+The team and instructor must explicitly approve any revised scope. Label partial
+coverage as partial.
 
 | Gate | Owner role | Deliverable / exit evidence |
 |---|---|---|

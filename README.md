@@ -64,6 +64,14 @@ review—not proof of intent, illegal activity or physical transfers**.
 | U4 console redesign and interactive map (GS-17, this PR) | Follow-up to #105 for the demo. **One dark console across all four pages** (overview, gap map, close-pair map, labelling): shared top bar and page navigation, cyan selection and active state, the validated dark data palette. **Overview (`u4_demo.html`):** a left sidebar of the five questions and the GFW panel (arrow keys move between them, Next view at its foot), and receipt paths behind a **Show receipts** switch; every figure stays traceable on hover, and the honesty copy and receipt invariants are unchanged. **Interactive map on Q1 and Q2:** MapLibre GL 4.7.1, vendored in `dashboard/vendor/maplibre-gl/` with its BSD-3 licence (npm tarball integrity checked), so it runs offline: the coastline is the snapshot's Natural Earth line, no tiles are fetched. Pan, zoom, hover and click popups, category chips with live counts (Q1 supported / coverage_drop / unknown plus the count not mappable; Q2 candidate / open / below_min_span / unknown), endpoints only (no route or line), and **vessel IDs are never shown** on the map. It reads the private local snapshots (`dashboard/data/u1_snapshot.json`, `u2_close_pairs.json`); without them the panel says so and every receipt figure still loads. **Gap map, close-pair map, labelling page:** restyled through their stylesheets and header only; their original scripts are byte-identical and their browser tests pass. `make ui` now serves `dashboard/` with `--directory` instead of `cd dashboard` (a relative `.venv/bin/python` broke after the `cd`); the loopback test now also pins that. | Local demo only, as #105: not part of the public presentation build, no full year. The map is one day per question (2024-02-05 gaps, 2024-01-02 close pairs), not the month. The labelling page's restyle changes its file hash: the two GS-07 calibration vote files record the previous page (`f60ab7…`, still in git history); the merge checks the evidence bundle, not the page. |
 | Local quality checks | Pure-Python tests, document contracts and GitHub Actions | These do not establish detector accuracy or full-pipeline correctness |
 
+### GS-14 pilot evidence
+
+The annual checker accepts **29 of 366 evaluation days** from the February dev
+month. The March–December pilot reports on #15 are separate one-day cross-checks
+for their respective months. A day enters the annual count through a month
+record accepted by the checker. See the [pilot releases, reports and June resource
+blocker](docs/capacity_worksheet.md#gs-14-pilot-releases-and-evidence).
+
 One AIS detector has run on the cluster: GS-06 Q1 on Spark/YARN from raw HDFS files, first as the
 one-day pilot (identical to the oracle), then for the February 2024 dev month in one region (29
 evaluation days, 17 report checks pass, the pilot day reproduced; runner-reported execution, raw-file
