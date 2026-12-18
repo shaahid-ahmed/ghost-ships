@@ -227,6 +227,34 @@ hour before its end. A one-day window simply cannot close gaps that run past mid
   times when the whole neighbourhood goes quiet, and Q1 then attributes the silence to reception
   rather than to the vessel.
 
+### Sub-threshold control for the review (U2)
+
+The 60-minute threshold is a hypothesis (4.1), so the review also needs to see what it leaves out.
+For that, the February inputs were run once more with only `dark_gap_min_minutes` lowered to 30
+(PO release on #11). Nothing was downloaded: the 57 raw files already on HDFS were re-hashed
+against the reviewed spec and read in place, and only the threshold and its config hash
+(`103f1a7a9ad134a5`) changed. One YARN application (`_16871`, FINISHED / SUCCEEDED, 1,712 s wall)
+produced 25,651 events, all 16 report checks passing
+([q1_month_run_2024-02_dark_gap_30.json](../q1_month_run_2024-02_dark_gap_30.json)). The record is
+labelled a threshold re-run: it is not a second result for February, and the year checker refuses
+it.
+
+From that run, GS-10 gets a control frame of silences the detector does not report: 724 review
+units holding 949 silences of 30 to under 60 minutes, none touching a silence of an hour or more,
+in four strata declared before any counting
+([summary](../gs06_u2_subthreshold_frame_2024-02.json)):
+
+| Stratum | Units |
+|---|---:|
+| stationary, 30–45 min | 465 |
+| stationary, 45–60 min | 181 |
+| moving, 30–45 min | 46 |
+| moving, 45–60 min | 32 |
+
+Reviewers' labels on a sample of these units will show whether real dark events sit just below
+the threshold. Until then the frame is a sampling frame, not a result, and it is never pooled with
+the 60-minute counts.
+
 ### Lake reader on a real published day
 
 Q1 has not yet run on the GS-05 lake, because only one day of it is published. That day was used
@@ -265,11 +293,33 @@ checks the input for one day; it runs no detection (one day with no baseline cou
 
 ## 6 (T1 part) — Full-year run (GS-14)
 
-**Not run.** GS-14 (all 366 days of 2024, with checksum and detector-completion manifests, where a
-missing day blocks any full-year claim) depends on GS-10 (the evaluation protocol) and GS-13
-(approved full-year capacity), and neither is complete, so no full-year result can be reported.
+**Not complete.** GS-14 (all 366 days of 2024, with checksum and detector-completion manifests,
+where a missing day blocks any full-year claim) still depends on GS-10, the evaluation protocol.
+The year checker accepts one month record, February's, so it counts **29 of 366** evaluation days
+and reports the year `incomplete` ([gs14_completeness_2024.json](../gs14_completeness_2024.json)).
+GS-13 has since completed the capacity assessment for a five-owner shard plan, but that is not
+permission to run: each run needs a written PO release and a fresh free-space check at launch
+([capacity worksheet](../capacity_worksheet.md), releases on #15).
 
-What was measured instead is one month in one region: one YARN application with 4 single-core
+What exists beyond February:
+
+- **Pilot days fixed in advance.** February keeps its reviewed pilot (2024-02-05); every other
+  month's one-day pilot was chosen by a seeded hash before that month ran, and the PO signed off
+  the list ([gs14_pilot_days_2024.json](../gs14_pilot_days_2024.json)). The month report and the year
+  checker reject any other day, so no month can be checked against a pilot picked after its
+  results were seen.
+- **Pilots under the written release.** Owners ran their own one-day pilots, each a single-core
+  run on five verified source files, and reported them on #15. The 2024-05-09 pilot used
+  1,294,779,667 B of source files, took 25 minutes and produced 3,130 events, 184 of them counted
+  gaps on the day (163 `supported`, 21 `unknown`). The 2024-06-28 pilot is blocked: its five
+  source days need 1,429,349,626 B, above the release's 1.3 GiB local cap, which was not raised.
+  These are owner-reported cross-checks. A pilot adds no days to the year count; only an accepted
+  month record does.
+- **One record per month, written once.** The month report and the pilot summary now write one
+  file per month and refuse to replace February's reviewed files (#117, #119), so a later month
+  cannot overwrite the evidence the checker relies on.
+
+The only timed run is still February, one month in one region: one YARN application with 4 single-core
 executors, 2,123 s wall time by YARN's own report. The job's own timers give 1,272 s for reading,
 hashing, parsing and selecting from the 57 compressed files in Python and 847 s for detection and
 output; the remaining ~5 s of YARN's wall time falls outside both timed phases (startup and shutdown)
@@ -279,8 +329,8 @@ read by the author on the cluster master and recorded in
 numbers describe that one run on a shared cluster.
 They are not a scaling measurement (one configuration, non-splittable inputs, parsing-bound), and
 we do not extrapolate them to a year: the study region is one small box while a full-year run would
-cover the whole US release, and GS-13 has not approved the space, replication or headroom such a
-run needs.
+cover the whole US release, and GS-13's fit estimates storage for the shard plan, not this job's
+runtime at year scale.
 
 ---
 
@@ -292,3 +342,6 @@ run needs.
 - Stationary vs moving split and anchorage/port context on the month's counted gaps.
 - A second region away from a major port, to see whether `supported` behaves differently offshore.
 - Holdout review of a sample of `supported` and `unknown` gaps (GS-10), to test the thresholds.
+- Labels on the sub-threshold control frame (GS-10), to see what the 60-minute threshold misses.
+- Month records beyond February, each with its preselected pilot and a written release; the
+  June pilot is blocked by the local disk cap.
